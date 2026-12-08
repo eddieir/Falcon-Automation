@@ -47,6 +47,8 @@ A `SHIPPED` row proves the behaviour the test asserts and nothing wider. Evidenc
 | CAP-28 | Open healing benchmark and live certification (Phase 20) | PHASE-PLANS: Phase 20 | PLANNED | `docs/PHASE-PLANS.md` | None. |
 | CAP-29 | Team control plane, identity and role-based access (Phases 21, 26) | README: Review and reporting | PLANNED | `docs/PHASE-PLANS.md` | Falcon ships no managed control plane, identity service or RBAC. |
 | CAP-30 | Governed agentic test creation, failure classification, cross-browser depth (Phases 23-25) | PHASE-PLANS: Phases 23-25 | PLANNED | `docs/PHASE-PLANS.md` | None. |
+| CAP-31 | Static Playwright TypeScript import and export | README: Documentation | PARTIAL | `tests/regression/p19-migrate-import.check.cjs`, `tests/regression/p19-migrate-export.check.cjs`, `tests/regression/p19-migrate-fixture-run.check.cjs` | A small documented subset. Verified on Falcon-authored fixtures only, not third-party suites. |
+| CAP-32 | One-command local demo with setup checks | README: Documentation | PARTIAL | `tests/regression/p19-onboarding.check.cjs` | Loopback fixture only. The container example is not verified. |
 
 ## Evidence gaps
 

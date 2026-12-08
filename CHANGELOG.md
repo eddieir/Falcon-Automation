@@ -6,6 +6,16 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## Healing evidence and Playwright interoperability (#83-#88)
+
+- **Benchmark:** the healing corpus has case categories and a deterministic metrics file. Baseline and post-change results are in `docs/benchmarks/`. The corpus is Falcon-authored and says nothing about accuracy on other applications.
+- **Review:** a stale approve, reject or rollback reports the current revision (CLI and dashboard), and both list prior decisions. These are a local log, not proof of who acted.
+- **Import and export (new):** `npm run migrate:import` and `npm run migrate:export` handle a [subset of Playwright TypeScript](docs/playwright-migration.md) without running the source. Adds `typescript` 5.9.3 as a runtime dependency.
+- **Onboarding (new):** `npm run demo` and [troubleshooting](docs/TROUBLESHOOTING.md).
+- Matching thresholds, existing exit codes and stored locator files are unchanged. To roll back, revert the commits; no data migration is involved.
+
+---
+
 ## PostgreSQL TLS/mTLS proven against a real server (#114, G-02)
 
 - **New:** CI job `db-tls` starts a digest-pinned PostgreSQL 16 with certificates generated at run time (never committed, removed after the job) and runs `tests/db/TlsConnectionTest.js` (`npm run test:db:tls`). It covers TLS with a trusted CA, full mTLS confirmed server-side, rejection of an untrusted CA, refusal without a client certificate, a missing CA file, the explicit `SSL_REJECT_UNAUTHORIZED=false` opt-out, partial certificate variables, and `DB_SSL=false` against a TLS-only server. Without the TLS variables the test skips locally and fails in CI.

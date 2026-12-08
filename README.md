@@ -108,6 +108,8 @@ Local matching needs previously captured evidence with a stable identifier. It i
 
 ## Quick start
 
+For a one-command local check with no API key, run `npm run demo` after installing. See [Five-minute start](docs/onboarding.md).
+
 **Prerequisites:** Git, Node.js **22 or newer**, and npm. CI uses Node.js 24.
 
 > **Use a local fixture, staging, or disposable test environment.** Discovery clicks links and buttons and fills real controls. These actions can change application data, even before a recovery proposal is approved. Do not point autonomous exploration at production.
@@ -249,6 +251,9 @@ The current review audit records decision channels such as CLI and dashboard, no
 | [Capability truth table](docs/CAPABILITY-TRUTH-TABLE.md) | Every promised capability tagged SHIPPED, PARTIAL, PLANNED or UNVERIFIED, with evidence, limits and open gaps. |
 | [Competitive evidence register](docs/research/competitive-evidence-method.md) | How competitor claims are sourced, dated and graded; unknown is not the same as absent. |
 | [Competitive benchmark protocol](docs/research/competitive-benchmark-protocol.md) | Neutral workloads, scoring rules, the scorer and a local run against Playwright, Selenium and Cypress, with its limits. |
+| [Five-minute start](docs/onboarding.md) | Local demo, moving existing specs, and a container example. |
+| [Playwright migration](docs/playwright-migration.md) | The supported TypeScript subset, export rules and diagnostics. |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Demo, import and export failures. |
 | [Release history](CHANGELOG.md) | Delivered changes and fixes. |
 | [Development plans](docs/PHASE-PLANS.md) | Phase plans and implementation context. |
 | [Delivery plan](docs/roadmap/ROADMAP.md) | Milestone timeline, decision gates, risks, and the full delivery chart. |
