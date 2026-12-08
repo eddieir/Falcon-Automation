@@ -145,9 +145,10 @@ test("dashboard: hostile selector is inert; keyboard approve of a stale proposal
   await approve.focus();
   await page.keyboard.press("Enter");
   await page.getByRole("status").filter({ hasText: current }).waitFor({ state: "attached" });
+  // Focus returns only after the list has refreshed, so wait for it before pressing again.
+  await page.waitForFunction(() => document.activeElement.closest("#locator-header") !== null);
   assert.ok(alerts.some((m) => m.includes(current)));
   assert.ok(!memory.getEntry(key).approvedAlternative);
-  assert.equal(await page.evaluate(() => document.activeElement.closest("#locator-header") !== null), true);
 
   await page.getByRole("button", { name: /^Approve candidate for/ }).press("Enter");
   await page.getByRole("status").filter({ hasText: "approve succeeded" }).waitFor({ state: "attached" });
