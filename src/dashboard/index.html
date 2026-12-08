@@ -402,6 +402,10 @@
      `.pending-*`/`.flaky-*` above — Tier 2.5 entries carry a three-state
      trust (trusted/unproven/revoked) that neither of those panels has, and
      keeping the markup distinct keeps it visibly distinct from Tier 3. */
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
   #locator-section {
     padding: 0 24px 24px;
     display: flex;
@@ -714,6 +718,7 @@
   <div id="locator-header">
     <span>Scoped locator evidence (Tier 2.5) — trusted / unproven / revoked</span>
   </div>
+  <div id="locator-status" role="status" aria-live="polite" class="sr-only"></div>
   <div id="locator-entries-list">
     <div id="locator-empty">No scoped locator identities tracked yet.</div>
   </div>
@@ -1306,17 +1311,34 @@
         <span class="locator-identity">${escapeHtml(locatorIdentityLabel(entry.identity))}</span>
         <div class="locator-detail">last seen ${escapeHtml(entry.lastSeen)}</div>
         ${pendingBlock}
+        ${decisionHistoryBlock(entry.decisionHistory)}
         </div>
       </div>
       <div class="locator-actions">
         ${canDecide
-          ? `<button class="btn btn-approve" data-action="approve" data-key="${escapeHtml(entry.key)}" data-proposal-id="${escapeHtml(pending.proposalId)}">Approve</button>
-             <button class="btn btn-reject" data-action="reject" data-key="${escapeHtml(entry.key)}" data-proposal-id="${escapeHtml(pending.proposalId)}">Reject</button>`
+          ? `<button class="btn btn-approve" data-action="approve" data-key="${escapeHtml(entry.key)}" data-proposal-id="${escapeHtml(pending.proposalId)}" aria-label="Approve candidate for ${escapeHtml(locatorIdentityLabel(entry.identity))}">Approve</button>
+             <button class="btn btn-reject" data-action="reject" data-key="${escapeHtml(entry.key)}" data-proposal-id="${escapeHtml(pending.proposalId)}" aria-label="Reject candidate for ${escapeHtml(locatorIdentityLabel(entry.identity))}">Reject</button>`
           : ""}
-        <button class="btn btn-reject" data-action="rollback" data-key="${escapeHtml(entry.key)}" data-revision="${escapeHtml(entry.revision)}">Rollback</button>
+        <button class="btn btn-reject" data-action="rollback" data-key="${escapeHtml(entry.key)}" data-revision="${escapeHtml(entry.revision)}" aria-label="Rollback ${escapeHtml(locatorIdentityLabel(entry.identity))}">Rollback</button>
       </div>
     `;
     return row;
+  }
+
+  // Prior decisions — a local review log of who acted here and when, never
+  // proof of the actor's real identity.
+  function decisionHistoryBlock(decisionHistory) {
+    if (!Array.isArray(decisionHistory) || decisionHistory.length === 0) {
+      return `<div class="locator-detail">prior decisions (local review log): (none)</div>`;
+    }
+    const rows = decisionHistory
+      .map((row) => {
+        const proposed = row && row.proposal && row.proposal.selector ? ` proposed=${escapeHtml(row.proposal.selector)}` : "";
+        const note = row && row.note ? ` — ${escapeHtml(row.note)}` : "";
+        return `<li>${escapeHtml(row?.at ?? "(unknown time)")} ${escapeHtml(row?.kind ?? "(unknown)")} by ${escapeHtml(row?.actor ?? "(unknown)")}${proposed}${note}</li>`;
+      })
+      .join("");
+    return `<div class="locator-detail">prior decisions (local review log, not identity proof):</div><ul class="locator-detail">${rows}</ul>`;
   }
 
   function renderLocatorEntries() {
@@ -1369,6 +1391,23 @@
     return div;
   }
 
+  function announceLocatorStatus(message) {
+    const el = $("locator-status");
+    if (el) el.textContent = message;
+  }
+
+  // After a decision re-renders the list (replaceChildren discards the
+  // clicked button), restore focus to the header so a keyboard user never
+  // loses their place — the header is always present, unlike any one entry's
+  // buttons, which may disappear (e.g. approved/revoked rows drop Approve/Reject).
+  function restoreLocatorFocus() {
+    const header = document.querySelector("#locator-header span");
+    if (header) {
+      header.setAttribute("tabindex", "-1");
+      header.focus();
+    }
+  }
+
   $("locator-entries-list").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
@@ -1379,9 +1418,21 @@
         ? { expectedRevision: button.dataset.revision, note: prompt("Optional note for this rollback:") || undefined }
         : { proposalId: button.dataset.proposalId };
       await locatorDecision(action, key, extra);
+      announceLocatorStatus(`${action} succeeded for ${key}.`);
     } catch (err) {
-      button.disabled = false;
-      alert(`Failed to ${action}: ${err.message}`);
+      // 409: never a silent success — name the current revision and refetch
+      // so the operator sees fresh state instead of acting on stale data.
+      if (err.currentRevision) {
+        announceLocatorStatus(`${action} failed: ${err.message}. Current revision is ${err.currentRevision} — refreshed.`);
+        alert(`Failed to ${action}: ${err.message}. Current revision is ${err.currentRevision}.`);
+        await refreshLocator();
+      } else {
+        button.disabled = false;
+        announceLocatorStatus(`${action} failed: ${err.message}.`);
+        alert(`Failed to ${action}: ${err.message}`);
+      }
+    } finally {
+      restoreLocatorFocus();
     }
   });
 
@@ -1404,7 +1455,10 @@
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify({ key, ...extra }),
     });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(body.error || res.statusText), { currentRevision: body.currentRevision });
+    }
     // No live socket broadcast for locator decisions (LocatorMemory is a
     // plain store with no event emitter, unlike HealingTrust/
     // FlakinessTracker) — refetch directly instead of waiting on an event.

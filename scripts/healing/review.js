@@ -152,6 +152,19 @@ function printLocatorEntry(entry) {
       console.log(`      ${row?.at ?? "(unknown time)"} by ${sanitizeField(row?.actor ?? "(unknown)")}${note}`);
     }
   }
+  // Prior decisions: this is a local review log, not proof of
+  // identity — it records what an operator did here, not who the operator
+  // actually is.
+  if (Array.isArray(entry.decisionHistory) && entry.decisionHistory.length) {
+    console.log("    prior decisions (local review log, not identity proof):");
+    for (const row of entry.decisionHistory) {
+      const note = row && row.note ? ` — ${sanitizeField(row.note)}` : "";
+      const proposed = row?.proposal?.selector ? ` proposed=${sanitizeField(row.proposal.selector)}` : "";
+      console.log(`      ${sanitizeField(row?.at ?? "(unknown time)")} ${sanitizeField(row?.kind ?? "(unknown)")} by ${sanitizeField(row?.actor ?? "(unknown)")}${proposed}${note}`);
+    }
+  } else {
+    console.log("    prior decisions: (none)");
+  }
 }
 
 async function main() {

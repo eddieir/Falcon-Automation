@@ -897,7 +897,15 @@ class Dashboard {
                     const decision = await this._locatorMemory.decide(kind, key, {
                         proposalId, expectedRevision, actor: "dashboard", note: typeof note === "string" ? note : undefined,
                     });
-                    if (!decision.ok) return res.status(decision.status).json({ error: decision.error });
+                    if (!decision.ok) {
+                        // 409/stale responses carry `currentRevision` so an
+                        // authorized caller can refresh instead of guessing
+                        // (M85-2: only ever surfaced here, behind the token
+                        // check above — a 401 above never reaches this line).
+                        const body = { error: decision.error };
+                        if (typeof decision.currentRevision === "string") body.currentRevision = decision.currentRevision;
+                        return res.status(decision.status).json(body);
+                    }
                     try {
                         const e = decision.entry || {};
                         const id = e.identity || {};
