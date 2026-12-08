@@ -26,6 +26,7 @@
 const path = require("node:path");
 
 const LlmConfig = require(path.join("..", "..", "src", "core", "llm", "LlmConfig.js"));
+const Tier3Reply = require(path.join("..", "..", "src", "core", "AIHealer", "Tier3Reply.js"));
 
 /** @returns {boolean} true iff live provider checks are opted into globally. */
 function liveChecksEnabled() {
@@ -97,26 +98,15 @@ function buildSyntheticPrompt() {
 }
 
 /**
- * Parse a provider's reply using the exact rule Tier 3 uses: a bare 1-3
- * digit number, else the reply is rejected (AC4 malformed/out-of-range).
+ * Parse a provider's reply with Tier 3's own parser (AIHealer uses the same
+ * function), so the malformed/out-of-range assertion tests production code,
+ * not a copy of it.
  * @param {string} reply
  * @param {number} candidateCount
  * @returns {{accepted:true, index:number}|{accepted:false, reason:string}}
  */
 function parseCandidateReply(reply, candidateCount) {
-    const trimmed = typeof reply === "string" ? reply.trim() : null;
-    if (trimmed === null || trimmed === "" || trimmed.toLowerCase() === "null") {
-        return { accepted: false, reason: "model_declined" };
-    }
-    const match = /^(\d{1,3})$/.exec(trimmed);
-    if (!match) {
-        return { accepted: false, reason: "invalid_reply" };
-    }
-    const index = Number(match[1]);
-    if (index < 0 || index >= candidateCount) {
-        return { accepted: false, reason: "index_out_of_range" };
-    }
-    return { accepted: true, index };
+    return Tier3Reply.parseTier3Reply(reply, candidateCount);
 }
 
 /**

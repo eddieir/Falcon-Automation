@@ -3,6 +3,7 @@ const HealingReport = require("./HealingReport");
 const HealingTrust = require("./HealingTrust");
 const Middleware = require("../Middleware");
 const AdaptiveRetry = require("./AdaptiveRetry");
+const { parseTier3Reply } = require("./Tier3Reply");
 const ConfigManager = require("../ConfigManager");
 const LlmProviderRegistry = require("../llm/LlmProviderRegistry");
 const { constructSdkClient } = require("../llm/transport/sdkConstruct");
@@ -945,18 +946,12 @@ class AIHealer {
                 return null;
             }
 
-            const reply = result.text;
-            const trimmed = typeof reply === "string" ? reply.trim() : null;
-            if (trimmed !== null && (trimmed === "" || trimmed.toLowerCase() === "null")) {
-                this._lastTier3Rejection = "model_declined";
+            const parsed = parseTier3Reply(result.text, list.length);
+            if (!parsed.accepted) {
+                this._lastTier3Rejection = parsed.reason;
                 return null;
             }
-            const match = trimmed === null ? null : /^(\d{1,3})$/.exec(trimmed);
-            if (!match) {
-                this._lastTier3Rejection = "invalid_reply";
-                return null;
-            }
-            const chosen = list[Number(match[1])];
+            const chosen = list[parsed.index];
             if (!chosen) {
                 this._lastTier3Rejection = "index_out_of_range";
                 return null;
