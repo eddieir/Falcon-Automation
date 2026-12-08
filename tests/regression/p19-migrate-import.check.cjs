@@ -146,7 +146,7 @@ test("M86-4: a planted fake secret in a literal never appears on stdout or stder
     timeout: 10000,
   });
   assert.equal(r.status, 0);
-  const secretNeedle = "sk-test-FAKE1234567890abcdefFAKE";
+  const secretNeedle = "canary-value-must-not-be-echoed";
   assert.doesNotMatch(r.stdout, new RegExp(secretNeedle));
   assert.doesNotMatch(r.stderr, new RegExp(secretNeedle));
   // The plan file itself legitimately carries the plan value (it is the

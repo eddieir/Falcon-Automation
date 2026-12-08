@@ -21,7 +21,7 @@ console.log = () => {};
 console.warn = () => {};
 
 const SALT = "p19-explain-salt";
-const FAKE_TOKEN = "sk-test-PLANTED0000000000000000";
+const FAKE_TOKEN = "canary-value-must-not-be-echoed";
 const HOSTILE = '#x<img src=x onerror="window.__pwned=1">';
 
 const identity = LocatorIdentity.buildIdentity({
