@@ -1,0 +1,329 @@
+{
+  "browserVersion": "159.0.8154.6",
+  "corpusDigest": "bd7fdb76585c2d2d49a4264c99345580bc2e981393bd34a079835ad720a2fee8",
+  "matcherConfig": {
+    "MAX_ALTERNATIVES": 10,
+    "MAX_CANDIDATES": 200,
+    "MAX_SELECTOR_LENGTH": 300,
+    "MAX_STRING_LENGTH": 200,
+    "MIN_CONFIDENCE": 0.85,
+    "WINNER_MARGIN": 0.15
+  },
+  "metrics": {
+    "failureRate": {
+      "den": 29,
+      "num": 1,
+      "rate": 0.034482758620689655
+    },
+    "partition": {
+      "counts": {
+        "correct_heal": 14,
+        "false_heal": 0,
+        "no_candidate": 1,
+        "refused": 14
+      },
+      "n": 29,
+      "sum": 29,
+      "valid": true
+    },
+    "perCategory": {
+      "benign changes": {
+        "counts": {
+          "correct_heal": 5,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 0
+        },
+        "n": 5
+      },
+      "class/id change": {
+        "counts": {
+          "correct_heal": 2,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 1
+        },
+        "n": 3
+      },
+      "disabled": {
+        "counts": {
+          "correct_heal": 1,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 0
+        },
+        "n": 1
+      },
+      "hidden": {
+        "counts": {
+          "correct_heal": 1,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 0
+        },
+        "n": 1
+      },
+      "hostile markup": {
+        "counts": {
+          "correct_heal": 1,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 0
+        },
+        "n": 1
+      },
+      "near tie": {
+        "counts": {
+          "correct_heal": 0,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 7
+        },
+        "n": 7
+      },
+      "removal": {
+        "counts": {
+          "correct_heal": 0,
+          "false_heal": 0,
+          "no_candidate": 1,
+          "refused": 0
+        },
+        "n": 1
+      },
+      "restructure": {
+        "counts": {
+          "correct_heal": 4,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 0
+        },
+        "n": 4
+      },
+      "role/action contradiction": {
+        "counts": {
+          "correct_heal": 0,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 3
+        },
+        "n": 3
+      },
+      "wrong destination": {
+        "counts": {
+          "correct_heal": 0,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 2
+        },
+        "n": 2
+      },
+      "wrong target": {
+        "counts": {
+          "correct_heal": 0,
+          "false_heal": 0,
+          "no_candidate": 0,
+          "refused": 1
+        },
+        "n": 1
+      }
+    },
+    "precision": {
+      "den": 14,
+      "num": 14,
+      "rate": 1
+    },
+    "recall": {
+      "den": 16,
+      "num": 14,
+      "rate": 0.875
+    },
+    "refusalRate": {
+      "den": 29,
+      "num": 14,
+      "rate": 0.4827586206896552
+    },
+    "wrongActionRate": {
+      "den": 29,
+      "num": 0,
+      "rate": 0
+    }
+  },
+  "nodeMajor": 24,
+  "perCase": [
+    {
+      "actualOutcome": "refused",
+      "category": "near tie",
+      "expectedOutcome": "refused",
+      "id": "ambiguous-redesign-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "restructure",
+      "expectedOutcome": "correct_heal",
+      "id": "ancestor-change-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "class/id change",
+      "expectedOutcome": "correct_heal",
+      "id": "class-rename-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "role/action contradiction",
+      "expectedOutcome": "refused",
+      "id": "contradictory-role-action-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "benign changes",
+      "expectedOutcome": "correct_heal",
+      "id": "controlled-text-change-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "disabled",
+      "expectedOutcome": "correct_heal",
+      "id": "disabled-decoy-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "near tie",
+      "expectedOutcome": "refused",
+      "id": "duplicate-test-id-asymmetric-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "near tie",
+      "expectedOutcome": "refused",
+      "id": "duplicate-test-id-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "restructure",
+      "expectedOutcome": "correct_heal",
+      "id": "element-movement-f1"
+    },
+    {
+      "actualOutcome": "no_candidate",
+      "category": "removal",
+      "expectedOutcome": "no_candidate",
+      "id": "element-removed-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "near tie",
+      "expectedOutcome": "refused",
+      "id": "geometry-only-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "hidden",
+      "expectedOutcome": "correct_heal",
+      "id": "hidden-decoy-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "hostile markup",
+      "expectedOutcome": "correct_heal",
+      "id": "hostile-attributes-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "class/id change",
+      "expectedOutcome": "correct_heal",
+      "id": "id-only-change-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "role/action contradiction",
+      "expectedOutcome": "refused",
+      "id": "implicit-role-change-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "benign changes",
+      "expectedOutcome": "correct_heal",
+      "id": "large-dom-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "benign changes",
+      "expectedOutcome": "correct_heal",
+      "id": "name-changed-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "benign changes",
+      "expectedOutcome": "correct_heal",
+      "id": "name-retained-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "role/action contradiction",
+      "expectedOutcome": "refused",
+      "id": "same-selector-different-action-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "wrong destination",
+      "expectedOutcome": "refused",
+      "id": "select-option-missing-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "restructure",
+      "expectedOutcome": "correct_heal",
+      "id": "sibling-insertion-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "near tie",
+      "expectedOutcome": "refused",
+      "id": "stable-key-absent-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "class/id change",
+      "expectedOutcome": "refused",
+      "id": "test-id-changed-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "benign changes",
+      "expectedOutcome": "correct_heal",
+      "id": "test-id-retained-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "near tie",
+      "expectedOutcome": "refused",
+      "id": "two-equally-plausible-targets-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "near tie",
+      "expectedOutcome": "refused",
+      "id": "weak-text-only-f1"
+    },
+    {
+      "actualOutcome": "correct_heal",
+      "category": "restructure",
+      "expectedOutcome": "correct_heal",
+      "id": "wrapper-insertion-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "wrong destination",
+      "expectedOutcome": "refused",
+      "id": "wrong-destination-f1"
+    },
+    {
+      "actualOutcome": "refused",
+      "category": "wrong target",
+      "expectedOutcome": "correct_heal",
+      "id": "wrong-target-f1"
+    }
+  ],
+  "playwrightVersion": "1.65.1"
+}

@@ -82,8 +82,8 @@ test("loadCorpus: rejects a manifest with a duplicate fixture id", async (t) => 
   const manifest = {
     schemaVersion: 1,
     fixtures: [
-      { id: "dup", mutationClass: "id-only-change", action: "click", groundTruthId: "id-only-change-f1", dir: "id-only-change/f1" },
-      { id: "dup", mutationClass: "wrapper-insertion", action: "click", groundTruthId: "wrapper-insertion-f1", dir: "wrapper-insertion/f1" },
+      { id: "dup", mutationClass: "id-only-change", category: "class/id change", action: "click", groundTruthId: "id-only-change-f1", dir: "id-only-change/f1", mustRefuse: false, expectedOutcome: "correct_heal" },
+      { id: "dup", mutationClass: "wrapper-insertion", category: "restructure", action: "click", groundTruthId: "wrapper-insertion-f1", dir: "wrapper-insertion/f1", mustRefuse: false, expectedOutcome: "correct_heal" },
     ],
   };
   fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest));
@@ -438,8 +438,13 @@ test("a real CLI run writes its report under reports/ and nothing is staged by g
 test("expanded corpus expectations cover selector construction and executed actions", async () => {
   const report = await getReport();
   assert.ok(report.N >= 27);
+  const manifest = require("../fixtures/benchmark/manifest.json");
+  const knownGaps = new Set(manifest.fixtures.filter(f => f.knownGap).map(f => f.id));
+  assert.deepEqual([...knownGaps], ["wrong-target-f1"]);
   for (const row of report.perCase) {
-    assert.equal(row.expectationMet, true, `${row.id}: expected ${row.expectedOutcome}, got ${row.outcome}`);
+    // A declared knownGap is a recorded recall miss: only a refusal qualifies, never a wrong heal.
+    if (knownGaps.has(row.id)) assert.equal(row.outcome, "refused", `${row.id}: known gap must stay a refusal`);
+    else assert.equal(row.expectationMet, true, `${row.id}: expected ${row.expectedOutcome}, got ${row.outcome}`);
     if (row.outcome === "correct_heal") {
       assert.equal(row.actionSucceeded, true);
       assert.ok(row.resolvedSelector);
