@@ -683,7 +683,7 @@ class LocatorMemory {
 
   decide(kind,key,{proposalId,expectedRevision,actor="dashboard",note}={}) {
     const operation=async () => {
-      const fail=(status,error)=>({ok:false,status,entry:null,error});
+      const fail=(status,error,extra)=>({ok:false,status,entry:null,error,...extra});
       if(!["approve","reject","rollback"].includes(kind) || !V.string(actor,128) || (note!==undefined && (typeof note!=="string" || note.length>500))) return fail(400,"invalid decision");
       if(kind !== "rollback" && !V.string(proposalId,64)) return fail(400,"proposalId required");
       // Rollback is pinned to the whole-entry revision, never to a proposal
@@ -695,7 +695,13 @@ class LocatorMemory {
       const current=this.entries.get(key);
       if(!current) return fail(404,"identity missing");
       const expected=kind === "rollback" ? current.approvedAlternative || current.pendingCandidate : current.pendingCandidate;
-      if(kind === "rollback" ? this._revision(current) !== expectedRevision : current.trust === "revoked" || !expected || expected.proposalId !== proposalId) return fail(409,"stale or revoked proposal");
+      // 84-A5: a 409 on a stale/revoked proposal always names the CURRENT
+      // revision of the entry as it stands right now, so a caller holding a
+      // stale `expectedRevision`/`proposalId` can re-read and retry rather
+      // than being told only that it failed. `currentRevision` is computed
+      // fresh from `current` (never cached), so it can never itself go stale
+      // between the check above and this response.
+      if(kind === "rollback" ? this._revision(current) !== expectedRevision : current.trust === "revoked" || !expected || expected.proposalId !== proposalId) return fail(409,"stale or revoked proposal",{currentRevision:this._revision(current)});
       // Stage using the same pure state transformations as the low-level API.
       const oldEntries=this.entries,oldRejections=this.rejections,oldQueue=this._queue;
       this.entries=new Map([...oldEntries].map(([k,v])=>[k,_clone(v)])); this.rejections=_clone(oldRejections);

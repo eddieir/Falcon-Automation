@@ -243,7 +243,12 @@ async function main() {
                 expectedRevision: kind === "rollback" ? secondArg : undefined, note: thirdArg,
             });
             if (!decision.ok) {
-                console.error(`Locator decision failed (${decision.status}): ${sanitizeField(decision.error)}`);
+                // 84-A5: on a stale/revoked 409, name the current revision so
+                // the operator can re-read and retry rather than guessing.
+                const staleSuffix = decision.status === 409 && typeof decision.currentRevision === "string"
+                    ? ` Stale: current revision is ${sanitizeField(decision.currentRevision)}.`
+                    : "";
+                console.error(`Locator decision failed (${decision.status}): ${sanitizeField(decision.error)}.${staleSuffix}`);
                 process.exitCode = 1;
                 return;
             }
