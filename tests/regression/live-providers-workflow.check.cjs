@@ -180,6 +180,17 @@ describe("live-providers workflow", () => {
     );
   });
 
+  it("F1b: job runs in the protected live-providers environment so keys are environment secrets", () => {
+    const content = fs.readFileSync(WORKFLOW_PATH, "utf8");
+    const jobMatch = content.match(/\n {2}live-providers:[ \t]*\n([\s\S]*)/);
+    assert.ok(jobMatch, "must find live-providers job body");
+    assert.match(
+      jobMatch[1],
+      /^ {4}environment:\s*live-providers\s*$/m,
+      "live-providers job must declare 'environment: live-providers' so the keys are gated by the environment's reviewers and branch policy",
+    );
+  });
+
   it("AC6: ci.yml has no reference to live-providers or test:live-providers", () => {
     const ciContent = fs.readFileSync(CI_PATH, "utf8");
     assert.doesNotMatch(ciContent, /live-providers/, "ci.yml must not reference live-providers");

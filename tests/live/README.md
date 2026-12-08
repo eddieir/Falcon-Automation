@@ -56,6 +56,23 @@ version, per-assertion pass/fail, and token usage. No key material and no
 raw prompt containing application data is ever written (the prompt is
 always the fixed synthetic candidate set).
 
+## Running it in GitHub Actions
+
+`.github/workflows/live-providers.yml` runs on `workflow_dispatch` and a
+weekly schedule, only on `main`, in the `live-providers` GitHub Environment.
+One-time setup (repository admin):
+
+1. Settings → Environments → **New environment** named `live-providers`.
+2. **Required reviewers**: add the owner. **Deployment branches and tags**:
+   selected branches only, rule `main`.
+3. In that environment (not repository secrets), add
+   `LIVE_OPENAI_API_KEY`, `LIVE_ANTHROPIC_API_KEY` and `LIVE_GEMINI_API_KEY`.
+   Use low-limit keys dedicated to this check.
+4. After the workflow is on `main`: Actions → **Live Provider Checks** →
+   **Run workflow** on `main`, approve the deployment, and keep the
+   `live-provider-evidence` artifact. Only then may CAP-19 move off
+   `UNVERIFIED`, for the providers and date that run covers.
+
 ## Known remaining sub-gaps
 
 Azure OpenAI and the generic OpenAI-compatible provider are not covered by
