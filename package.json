@@ -31,6 +31,7 @@
     "test:regression": "node --test --test-concurrency=1 tests/regression/*.check.cjs",
     "test:browser": "playwright test -c playwright.regression.config.js",
     "test:engines": "node --test --test-concurrency=1 tests/engines/*.check.cjs",
+    "test:live-providers": "node --test tests/live/*.live.cjs",
     "test:coverage": "node --experimental-test-coverage --test --test-concurrency=1 tests/regression/*.check.cjs",
     "healing:benchmark": "node src/core/locator/HealingBenchmark.js",
     "healing:pending": "node scripts/healing/review.js list",
@@ -68,24 +69,25 @@
   "author": "Peyman Iravani",
   "license": "Apache-2.0",
   "dependencies": {
-    "allure-playwright": "^3.14.0",
-    "axios": "^1.21.0",
-    "dotenv": "^18.0.9",
+    "allure-playwright": "^3.15.0",
+    "axios": "^1.21.1",
+    "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "express-rate-limit": "^8.7.3",
-    "openai": "^7.53.0",
+    "express-rate-limit": "^8.7.5",
+    "openai": "^7.62.0",
     "pg": "^8.23.1",
     "pixelmatch": "^8.0.0",
-    "playwright": "1.65.0",
+    "playwright": "1.65.1",
     "pngjs": "^7.0.0",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.0",
+    "@playwright/test": "1.65.1",
     "allure": "^3.33.0",
     "socket.io-client": "^4.8.4"
   },
   "overrides": {
-    "dompurify": "3.4.17"
+    "dompurify": "3.4.17",
+    "ws": "8.23.1"
   }
 }
