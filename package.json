@@ -47,6 +47,8 @@
     "history:check": "node scripts/history.js check",
     "dashboard": "node scripts/dashboard.js",
     "fixture:serve": "node scripts/fixture/server.js",
+    "migrate:import": "node scripts/migrate/import.js",
+    "migrate:export": "node scripts/migrate/export.js",
     "bench:parallel": "node scripts/benchmark/parallel.js",
     "bench:approved-workers": "node scripts/benchmark/approved-workers.js",
     "production:event": "node scripts/production-cycle/append-event.js",
@@ -79,7 +81,8 @@
     "pixelmatch": "^8.0.0",
     "playwright": "1.65.1",
     "pngjs": "^7.0.0",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "typescript": "5.9.3"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

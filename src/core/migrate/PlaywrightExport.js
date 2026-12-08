@@ -1,0 +1,289 @@
+"use strict";
+
+/**
+ * PlaywrightExport — deterministic, idiomatic TypeScript generation from a
+ * PlaywrightImport plan (schemaVersion 1), with optional human-approved
+ * locator repairs looked up from a real `LocatorMemory` instance.
+ *
+ * Every value taken from the plan (names, URLs, locator args, step values)
+ * is emitted through `JSON.stringify`, never string-interpolated into code.
+ * Only assertions and steps already present in the plan are written; this
+ * module creates no new ones.
+ *
+ * A repair is applied to a step only when ALL of the following hold:
+ *   - the step's locator is `page.locator("<one literal string>")` —
+ *     exactly one string argument, nothing else;
+ *   - the step's action is `click`, `fill` or `selectOption` (never `check`,
+ *     never an `expect`);
+ *   - the page URL is statically certain at that point in the test: it was
+ *     set by the most recent `page.goto(...)` (resolved against the
+ *     caller's `baseUrl` if the goto URL is relative) and no `click`,
+ *     `check` or `selectOption` has executed since — any of those three can
+ *     navigate, so the URL is no longer certain once one of them has run;
+ *   - `LocatorIdentity.buildIdentity()` for that exact
+ *     `{url, action, originalSelector}` matches a `LocatorMemory` entry
+ *     with `getApprovedAlternatives()` returning a usable alternative.
+ * Anything else is left out of the generated file and recorded in the diff
+ * as skipped.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const crypto = require("crypto");
+const LocatorIdentity = require("../locator/LocatorIdentity");
+
+const SCHEMA_VERSION = 1;
+
+// Plan action -> LocatorIdentity action. `check` is deliberately absent:
+// LocatorIdentity.ALLOWED_ACTIONS has no "check", and a repair must never be
+// attempted for it.
+const REPAIRABLE_ACTIONS = { click: "click", fill: "type", selectOption: "select" };
+
+// Actions after which the page's URL can no longer be treated as certain,
+// because any of them may trigger navigation.
+const URL_INVALIDATING_ACTIONS = new Set(["click", "check", "selectOption"]);
+
+class ExportError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.name = "ExportError";
+    this.code = code;
+  }
+}
+
+function sha256(buf) {
+  return crypto.createHash("sha256").update(buf).digest("hex");
+}
+
+/**
+ * Load a `LocatorMemory` instance from `memoryPath` without ever mutating
+ * the caller's own file: the bytes are copied into a throwaway temp file
+ * first, and the store is pointed at that copy. `LocatorMemory` can persist
+ * on load (quarantining rows, rotating the rejections ledger, generating a
+ * salt), so loading it directly against the real path would risk writing to
+ * a file this process has no business modifying.
+ *
+ * Throws if `memoryPath` cannot be read at all (ENOENT or any other access
+ * failure) — a missing/unreadable memory file must fail the export loudly,
+ * never fall back to a silent no-repair pass.
+ */
+async function loadApprovalsMemory(memoryPath, env) {
+  const LocatorMemory = require("../locator/LocatorMemory");
+  const original = await fs.promises.readFile(memoryPath); // throws if unreadable
+  try {
+    JSON.parse(original.toString("utf8")); // LocatorMemory would treat bad JSON as an empty store
+  } catch {
+    throw new ExportError(`${memoryPath}: memory file is not valid JSON`, "EXP007");
+  }
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "falcon-approvals-"));
+  try {
+    const copy = path.join(tmpDir, "locator_memory.json");
+    await fs.promises.writeFile(copy, original, { mode: 0o600 });
+    const memory = new LocatorMemory({ memoryPath: copy, env });
+    await memory._queue;
+    const status = memory.envelopeStatus();
+    if (status.blocked) throw new ExportError(`${memoryPath}: ${status.reason}`, "EXP007");
+    return memory;
+  } finally {
+    await fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** A deterministic, filesystem-safe slug derived only from the test id (never from free text). */
+function slugFromId(id) {
+  if (!/^t\d{4,}$/.test(id)) throw new ExportError(`invalid test id: ${id}`, "EXP002");
+  return `${id}.spec.ts`;
+}
+
+const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/**
+ * Emit an object literal whose values all come from the plan. Keys that are
+ * valid JS identifiers are left unquoted for idiomatic output; anything else
+ * (and every value) goes through `JSON.stringify`, so a key or value can
+ * never be used to break out of the literal.
+ */
+function emitObjectLiteral(obj) {
+  const parts = Object.keys(obj)
+    .sort()
+    .map((k) => {
+      const keyText = IDENTIFIER_RE.test(k) ? k : JSON.stringify(k);
+      return `${keyText}: ${JSON.stringify(obj[k])}`;
+    });
+  return `{ ${parts.join(", ")} }`;
+}
+
+function emitLocator(locator) {
+  const argsText = locator.args
+    .map((a) => (a.type === "object" ? emitObjectLiteral(a.value) : JSON.stringify(a.value)))
+    .join(", ");
+  return `page.${locator.method}(${argsText})`;
+}
+
+function emitStep(step, repairLocator, lines) {
+  if (step.kind === "goto") {
+    lines.push(`  await page.goto(${JSON.stringify(step.url)});`);
+    return;
+  }
+  const locator = repairLocator || step.locator;
+  const locatorText = emitLocator(locator);
+  if (step.kind === "action") {
+    const argsText = step.args.map((v) => JSON.stringify(v)).join(", ");
+    lines.push(`  await ${locatorText}.${step.action}(${argsText});`);
+    return;
+  }
+  if (step.kind === "expect") {
+    const argsText = step.args.map((v) => JSON.stringify(v)).join(", ");
+    lines.push(`  await expect(${locatorText}).${step.check}(${argsText});`);
+  }
+}
+
+/** Resolve `goto`'s URL to an absolute http(s) URL, or null if it can't be. */
+function resolveGotoUrl(url, baseUrl) {
+  try {
+    return new URL(url).toString();
+  } catch {
+    // relative — only resolvable with an explicit base.
+  }
+  if (!baseUrl) return null;
+  try {
+    return new URL(url, baseUrl).toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve a repair for one action step, or null. Always records exactly one
+ * diff entry for the step: `source` (no repair attempted or available),
+ * `skipped-repair:<reason>` (a repair was attempted but refused), or
+ * `approved-repair` (applied).
+ */
+function resolveRepair(step, approvals, currentUrl, diff, test) {
+  const record = (reason) => diff.push({ file: test.file, line: step.line, reason });
+
+  if (!approvals || step.kind !== "action" || !Object.hasOwn(REPAIRABLE_ACTIONS, step.action)) {
+    record("source");
+    return null;
+  }
+  const locator = step.locator;
+  if (locator.method !== "locator" || locator.args.length !== 1 || locator.args[0].type !== "string") {
+    record("source");
+    return null;
+  }
+  if (!currentUrl) {
+    record("skipped-repair:url-unknown");
+    return null;
+  }
+  const built = LocatorIdentity.buildIdentity({
+    url: currentUrl,
+    action: REPAIRABLE_ACTIONS[step.action],
+    originalSelector: locator.args[0].value,
+  });
+  if (built.status !== "built") {
+    record(`skipped-repair:${built.reason}`);
+    return null;
+  }
+  const alternatives = approvals.getApprovedAlternatives(built.identity);
+  const approvedAlternative = Array.isArray(alternatives) ? alternatives[0] : null;
+  if (!approvedAlternative || typeof approvedAlternative.selector !== "string" || approvedAlternative.selector.length === 0) {
+    record("source");
+    return null;
+  }
+  record(`approved-repair:${approvals.getEntry(LocatorIdentity.serialiseIdentity(built.identity)).revision}`);
+  return { method: "locator", args: [{ type: "string", value: approvedAlternative.selector }] };
+}
+
+function renderTest(test, approvals, baseUrl, diff) {
+  const lines = [];
+  lines.push(`test(${JSON.stringify(test.name)}, async ({ page }) => {`);
+  let currentUrl = null; // null = the page's URL is not statically certain here
+  for (const step of test.steps) {
+    if (step.kind === "goto") {
+      currentUrl = resolveGotoUrl(step.url, baseUrl);
+      diff.push({ file: test.file, line: step.line, reason: "source" });
+      emitStep(step, null, lines);
+      continue;
+    }
+    const repairLocator = resolveRepair(step, approvals, currentUrl, diff, test);
+    emitStep(step, repairLocator, lines);
+    if (step.kind === "action" && URL_INVALIDATING_ACTIONS.has(step.action)) currentUrl = null;
+  }
+  lines.push("});");
+  return lines.join("\n");
+}
+
+function renderFile(test, approvals, baseUrl, diff) {
+  const header = ['import { test, expect } from "@playwright/test";', ""];
+  const body = renderTest(test, approvals, baseUrl, diff);
+  return header.concat(body, "").join("\n");
+}
+
+/**
+ * @param {object} plan - a PlaywrightImport plan document (`{schemaVersion, plan}`)
+ * @param {{approvals?: {getApprovedAlternatives(identity:object):Array<object>}, baseUrl?: string}} approvalOpts
+ * @param {{outDir: string, root: string, force?: boolean}} writeOpts
+ */
+async function exportSpecs(plan, { approvals, baseUrl } = {}, { outDir, root, force = false } = {}) {
+  if (!plan || plan.schemaVersion !== SCHEMA_VERSION || !Array.isArray(plan.plan)) {
+    throw new ExportError("unknown or missing plan schema", "EXP001");
+  }
+  if (plan.warningCount !== 0) {
+    throw new ExportError("plan has unsupported constructs; exporting it would silently drop steps", "EXP008");
+  }
+  if (!outDir || !root) throw new ExportError("outDir and root are required", "EXP003");
+
+  const resolvedRoot = path.resolve(root);
+  const resolvedOut = path.isAbsolute(outDir) ? path.resolve(outDir) : path.resolve(resolvedRoot, outDir);
+  const rel = path.relative(resolvedRoot, resolvedOut);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) throw new ExportError(`${outDir}: outside root`, "EXP004");
+
+  let exists = true;
+  try {
+    await fs.promises.access(resolvedOut);
+  } catch {
+    exists = false;
+  }
+  if (exists && !force) throw new ExportError(`${outDir} already exists (use force to overwrite)`, "EXP005");
+
+  const tmpDir = `${resolvedOut}.${process.pid}.${Date.now()}.tmp`;
+  const files = [];
+  const diff = [];
+  try {
+    await fs.promises.mkdir(tmpDir, { recursive: false });
+    const sortedTests = [...plan.plan].sort((a, b) => a.id.localeCompare(b.id));
+    for (const test of sortedTests) {
+      const name = slugFromId(test.id);
+      const text = renderFile(test, approvals, baseUrl, diff);
+      const target = path.join(tmpDir, name);
+      await fs.promises.writeFile(target, text, { mode: 0o600, flag: "wx" });
+      files.push({ path: name, sha256: sha256(Buffer.from(text, "utf8")) });
+    }
+    diff.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file.localeCompare(b.file)));
+    const diffDocument = buildDiffDoc(diff);
+    await fs.promises.writeFile(path.join(tmpDir, "diff.json"), JSON.stringify(diffDocument, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+    files.push({ path: "diff.json", sha256: sha256(Buffer.from(JSON.stringify(diffDocument, null, 2) + "\n", "utf8")) });
+
+    if (exists) await fs.promises.rm(resolvedOut, { recursive: true, force: true });
+    await fs.promises.rename(tmpDir, resolvedOut);
+  } catch (e) {
+    await fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    if (e instanceof ExportError) throw e;
+    throw new ExportError(`export failed: ${e.message}`, "EXP006");
+  }
+
+  return { files: files.sort((a, b) => a.path.localeCompare(b.path)), diff: buildDiffDoc(diff) };
+}
+
+function buildDiffDoc(diff) {
+  return { schemaVersion: SCHEMA_VERSION, entries: diff };
+}
+
+module.exports = {
+  SCHEMA_VERSION,
+  ExportError,
+  exportSpecs,
+  loadApprovalsMemory,
+  slugFromId,
+};
