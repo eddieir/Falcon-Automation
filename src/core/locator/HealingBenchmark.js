@@ -737,11 +737,17 @@ async function buildMetricsArtifact({ corpusDir, fixtures, perCase, browserVersi
  * already exists as a symlink, rather than silently writing through it to
  * wherever it points. */
 async function _assertNotSymlink(targetPath) {
+  if (path.basename(targetPath).slice(-5) !== ".json" || targetPath.split(/[\\/]/).includes("..")) {
+    throw new Error(`HealingBenchmark: --metrics-out must be a .json file path without ".." segments: ${targetPath}`);
+  }
   let st;
   try {
     st = await fs.lstat(targetPath);
   } catch {
     return; // does not exist yet - nothing to refuse
+  }
+  if (st.isDirectory()) {
+    throw new Error(`HealingBenchmark: --metrics-out is a directory: ${targetPath}`);
   }
   if (st.isSymbolicLink()) {
     throw new Error(`HealingBenchmark: refusing to write --metrics-out through a symlinked target: ${targetPath}`);
@@ -771,6 +777,7 @@ async function _main() {
   // written artifact. Default behavior (no flag) is unchanged.
   const providersFlag = getFlag("--providers", null);
   const metricsOutPath = getFlag("--metrics-out", null);
+  if (metricsOutPath) await _assertNotSymlink(metricsOutPath);
 
   Logger.info(`HealingBenchmark: running corpus at ${corpusDir}`);
   const report = await runBenchmark({ corpusDir, headless });

@@ -366,3 +366,57 @@ test("confirmed: an approved/trusted selector is revalidated against the live DO
   const noLiveCandidates = CandidateMatcher.evaluate({ storedSignature: stored, liveCandidates: [], action: "click" });
   assert.equal(noLiveCandidates.status, "no_candidate");
 });
+
+// ---------------------------------------------------------------------------
+// 4. Proposal expiry: an old pending proposal cannot be approved.
+// ---------------------------------------------------------------------------
+
+function ageProposal(memory, key, days) {
+  const entry = memory.entries.get(key);
+  entry.pendingCandidate.lastSeen = new Date(Date.now() - days * 86400000).toISOString();
+}
+
+test("84 expiry: a proposal older than the window cannot be approved, but can be rejected", async (t) => {
+  const { dir, track } = tempWithDrain(t);
+  const LocatorMemory = loadLocatorMemory();
+  const memory = track(new LocatorMemory({ memoryPath: makeMemoryPath(dir), env: { FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "7" } }));
+  const identity = identityFor("https://example.com/checkout", "click", "#pay");
+  const { key, proposalId } = await seedPendingCandidate(memory, identity, "#pay-new");
+
+  ageProposal(memory, key, 8);
+  assert.equal(memory.list()[key].proposalExpired, true);
+  const refused = await memory.decide("approve", key, { actor: "qa-lead", proposalId });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.expired, true);
+  assert.equal(refused.currentRevision, memory.getEntry(key).revision);
+  assert.equal(memory.getEntry(key).trust, "unproven", "an expired proposal must not change trust");
+
+  const rejected = await memory.decide("reject", key, { actor: "qa-lead", proposalId });
+  assert.equal(rejected.ok, true, "an expired proposal can still be rejected");
+});
+
+test("84 expiry: a proposal inside the window, the default window and 0 (off) behave as documented", async (t) => {
+  const { dir, track } = tempWithDrain(t);
+  const LocatorMemory = loadLocatorMemory();
+  const make = (env, name) => track(new LocatorMemory({ memoryPath: path.join(dir, name), env }));
+  const identity = identityFor("https://example.com/checkout", "click", "#pay");
+
+  const fresh = make({ FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "7" }, "a.json");
+  const a = await seedPendingCandidate(fresh, identity, "#pay-new");
+  ageProposal(fresh, a.key, 6);
+  assert.equal((await fresh.decide("approve", a.key, { actor: "qa-lead", proposalId: a.proposalId })).ok, true);
+
+  const dflt = make({}, "b.json");
+  assert.equal(dflt.proposalTtlDays(), 30);
+  const b = await seedPendingCandidate(dflt, identity, "#pay-new");
+  ageProposal(dflt, b.key, 31);
+  assert.equal((await dflt.decide("approve", b.key, { actor: "qa-lead", proposalId: b.proposalId })).status, 409);
+
+  const off = make({ FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "0" }, "c.json");
+  const c = await seedPendingCandidate(off, identity, "#pay-new");
+  ageProposal(off, c.key, 4000);
+  assert.equal((await off.decide("approve", c.key, { actor: "qa-lead", proposalId: c.proposalId })).ok, true);
+
+  assert.equal(make({ FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "-3" }, "d.json").proposalTtlDays(), 30, "an invalid value falls back to the default");
+});

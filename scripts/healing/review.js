@@ -19,6 +19,15 @@ const { sanitizeField } = require(path.join("..", "..", "src", "core", "util", "
 // already part of LocatorMemory's public constructor, not a new capability.
 const locatorMemory = new LocatorMemory({ memoryPath: process.env.FALCON_TEST_LOCATOR_MEMORY_PATH });
 
+function ageNote(lastSeen) {
+    const seen = Date.parse(lastSeen);
+    if (!Number.isFinite(seen)) return "";
+    const days = Math.floor((Date.now() - seen) / 86400000);
+    const ttl = locatorMemory.proposalTtlDays();
+    const expired = locatorMemory.proposalExpired({ lastSeen });
+    return ` (${days}d old${ttl > 0 ? `, approvable for ${ttl}d${expired ? ": EXPIRED, cannot be approved" : ""}` : ""})`;
+}
+
 function printList(entries) {
     if (entries.length === 0) {
         console.log("No healing fixes awaiting review.");
@@ -113,7 +122,7 @@ function printLocatorList(entries) {
     console.log(`    runner-up: ${sanitizeField(entry.pendingCandidate.runnerUp?.selector ?? "none")}`);
     console.log(`    evidence: ${sanitizeField(JSON.stringify(entry.pendingCandidate.evidence || {}))}`);
     console.log(`    alternatives: ${sanitizeField(JSON.stringify(entry.pendingCandidate.alternativesConsidered || []))}`);
-    console.log(`    seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}`);
+    console.log(`    seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}${ageNote(entry.pendingCandidate.lastSeen)}`);
     const previouslyRejected = entry.pendingCandidate.previouslyRejected;
     if (previouslyRejected && previouslyRejected.count > 0) {
       const lastBy = sanitizeField(previouslyRejected.lastRejectedBy ?? "(unknown)");
@@ -136,7 +145,7 @@ function printLocatorEntry(entry) {
     console.log(`      proposal: ${sanitizeField(entry.pendingCandidate.proposalId)}`);
     console.log(`      proposed: ${sanitizeField(entry.pendingCandidate.selector)}`);
     console.log(`      scores: ${describeContributions(entry.pendingCandidate.contributions)}`);
-    console.log(`      seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}`);
+    console.log(`      seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}${ageNote(entry.pendingCandidate.lastSeen)}`);
     const previouslyRejected = entry.pendingCandidate.previouslyRejected;
     if (previouslyRejected && previouslyRejected.count > 0) {
       const lastBy = sanitizeField(previouslyRejected.lastRejectedBy ?? "(unknown)");

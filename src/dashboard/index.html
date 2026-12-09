@@ -1286,7 +1286,7 @@
         <div class="locator-detail">evidence: ${escapeHtml(JSON.stringify(pending.evidence || {}))}</div>
         <div class="locator-detail">alternatives: ${escapeHtml(JSON.stringify(pending.alternativesConsidered || []))}</div>
         <div class="locator-detail">scores: ${escapeHtml(locatorContributionsLabel(pending.contributions))}</div>
-        <div class="locator-detail">seen ${pending.occurrences}× · last ${fmt(new Date(pending.lastSeen).getTime())}</div>
+        <div class="locator-detail">seen ${pending.occurrences}× · last ${fmt(new Date(pending.lastSeen).getTime())}${entry.proposalExpired ? " · expired, reject it or let the matcher propose it again" : ""}</div>
         ${rejectedWarning}
       `
       : `<div class="locator-detail">no pending candidate</div>`;

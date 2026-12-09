@@ -10,8 +10,9 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 - **Benchmark:** the healing corpus has case categories and a deterministic metrics file. Baseline and post-change results are in `docs/benchmarks/`. The corpus is Falcon-authored and says nothing about accuracy on other applications.
 - **Review:** a stale approve, reject or rollback reports the current revision (CLI and dashboard), and both list prior decisions. These are a local log, not proof of who acted.
+- **Proposal expiry (new):** a pending locator proposal can no longer be approved 30 days after the matcher last saw it (`FALCON_LOCATOR_PROPOSAL_TTL_DAYS`, `0` turns it off). It can still be rejected, and the CLI and dashboard show its age. `--metrics-out` now accepts only a `.json` path without `..` segments.
 - **Import and export (new):** `npm run migrate:import` and `npm run migrate:export` handle a [subset of Playwright TypeScript](docs/playwright-migration.md) without running the source. Adds `typescript` 5.9.3 as a runtime dependency.
-- **Onboarding (new):** `npm run demo` and [troubleshooting](docs/TROUBLESHOOTING.md).
+- **Onboarding (new):** `npm run demo`, [troubleshooting](docs/TROUBLESHOOTING.md), a `Dockerfile.demo` that was built and run, and a CI job `onboarding-demo` that measures a cold start on Node 22 and 24.
 - Matching thresholds, existing exit codes and stored locator files are unchanged. To roll back, revert the commits; no data migration is involved.
 
 ---

@@ -16,7 +16,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const os = require("node:os");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { root, temp } = require("./helpers.cjs");
 
 const HealingBenchmark = require(path.join(root, "src", "core", "locator", "HealingBenchmark.js"));
@@ -262,3 +263,17 @@ test("CLI --metrics-out: refuses to write through a symlinked target", async (t)
     "a symlinked --metrics-out destination must make the CLI exit non-zero"
   );
 }, { timeout: 120000 });
+
+test("CLI --metrics-out: refuses a path with .. segments or one that is not a .json file", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-metrics-out-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const bad of [`${dir}${path.sep}..${path.sep}escape.json`, path.join(dir, "metrics.txt"), dir]) {
+    const r = spawnSync(
+      process.execPath,
+      [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", path.join(dir, "r.json"), "--metrics-out", bad],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(r.status, 0, `${bad} must be refused`);
+  }
+  assert.equal(fs.existsSync(path.join(path.dirname(dir), "escape.json")), false);
+});
