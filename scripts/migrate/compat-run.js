@@ -78,12 +78,17 @@ async function playwright(dir, baseURL) {
     `const { defineConfig } = require(${JSON.stringify(path.join(ROOT, "node_modules/@playwright/test"))});\n` +
     `module.exports = defineConfig({ testDir: ${JSON.stringify(dir)}, use: { baseURL: ${JSON.stringify(baseURL)}, headless: true, proxy: { server: "http://127.0.0.1:9", bypass: ${JSON.stringify(bypass)} } }, workers: 1, retries: 0, reporter: [["json"]] });\n`);
   const exec = () => run(process.execPath, [path.join(ROOT, "node_modules/@playwright/test/cli.js"), "test", "-c", config], { cwd: dir });
-  const parse = (r) => { try { return JSON.parse(r.stdout).stats; } catch { return null; } };
+  const parse = (r) => { try { return JSON.parse(r.stdout); } catch { return null; } };
   let r = await exec();
-  let stats = parse(r);
+  let doc = parse(r);
   // A run that left no report at all (the browser or the runner died under load) says nothing about the tests: try once more.
-  if (!stats) { r = await exec(); stats = parse(r); }
-  return { ...r, expected: stats ? stats.expected : 0, unexpected: stats ? stats.unexpected : 0, total: stats ? stats.expected + stats.unexpected + stats.skipped + stats.flaky : 0 };
+  if (!doc) { r = await exec(); doc = parse(r); }
+  const stats = doc ? doc.stats : null;
+  // The messages of tests that failed, so a failure caused by the network can be told from a failed expectation.
+  const messages = [];
+  const walk = (suite) => { for (const sp of suite.specs || []) for (const t of sp.tests || []) for (const res of t.results || []) if (res.status !== "passed") messages.push(String((res.error && res.error.message) || "").slice(0, 400)); for (const s of suite.suites || []) walk(s); };
+  if (doc) for (const s of doc.suites || []) walk(s);
+  return { ...r, messages, expected: stats ? stats.expected : 0, unexpected: stats ? stats.unexpected : 0, total: stats ? stats.expected + stats.unexpected + stats.skipped + stats.flaky : 0 };
 }
 
 async function compatRun({ manifestPath, dir, fixtureDir }) {
@@ -142,8 +147,8 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
         const mutOut = path.join(work, `${m.id}-mutated`);
         await exportSpecs(mutatedPlan, {}, { outDir: mutOut, root: work });
         const fail = await playwright(mutOut, baseURL);
-        entry.mutationRun = { mutated, expected: fail.expected, unexpected: fail.unexpected, status: fail.status };
-        entry.mutationFails = mutated === granular.plan.length && fail.unexpected === granular.plan.length && fail.expected === 0 && !/ERR_ABORTED|net::ERR/.test(fail.stdout + fail.stderr);
+        entry.mutationRun = { mutated, expected: fail.expected, unexpected: fail.unexpected, status: fail.status, firstMessage: fail.messages[0] || "", stderrTail: fail.stderr.slice(-300) };
+        entry.mutationFails = mutated === granular.plan.length && fail.unexpected === granular.plan.length && fail.expected === 0 && !/ERR_ABORTED|net::ERR/.test(fail.messages.join("\n"));
       }
       report.files.push(entry);
     }

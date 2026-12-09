@@ -47,7 +47,7 @@ test("supported constructs: import, export, typecheck, round trip, local run, an
   const e = report.files[0];
   assert.equal(e.strict.imported, true, JSON.stringify(e.strict.unsupported));
   assert.equal(e.testsImported.length, 1);
-  assert.deepEqual([e.typecheck, e.roundTrip, e.localRunPassed, e.mutationFails, e.sourceUnchanged], [true, true, true, true, true]);
+  assert.deepEqual([e.typecheck, e.roundTrip, e.localRunPassed, e.mutationFails, e.sourceUnchanged], [true, true, true, true, true], JSON.stringify(e.mutationRun));
 });
 
 test("a test using something that is not statically known is left out, never half-imported", async () => {
