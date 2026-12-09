@@ -101,7 +101,13 @@ async function writeAtomic(target, text) {
   }
 }
 
+const USAGE = `usage: import.js <file|dir>... --root <dir> --out <plan.json> [--mode strict|warn|tests]
+  Reads Playwright TypeScript as data (never runs it) and writes a migration plan.
+  strict (default) refuses any unsupported construct; warn lists them; tests keeps the supported tests and lists the rest.
+`;
+
 async function main(argv) {
+  if (argv.includes("--help") || argv.includes("-h")) { process.stdout.write(USAGE); return 0; }
   let args;
   try {
     args = parseArgs(argv);

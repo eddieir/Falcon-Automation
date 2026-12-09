@@ -32,7 +32,12 @@ function parseArgs(argv) {
   return out;
 }
 
+const USAGE = `usage: export.js --plan <plan.json> --out <dir> --root <dir> [--approvals <locator memory>] [--base-url <url>] [--force]
+  Writes Playwright specs from a migration plan. A locator repair is used only if it was approved for the exact page.
+`;
+
 async function main(argv) {
+  if (argv.includes("--help") || argv.includes("-h")) { process.stdout.write(USAGE); return 0; }
   let args;
   try {
     args = parseArgs(argv);

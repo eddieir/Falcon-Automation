@@ -781,6 +781,11 @@ async function writeMetricsOut(real, text, rootRaw) {
  */
 async function _main() {
   const args = process.argv.slice(2);
+  if (args.includes("--help") || args.includes("-h")) {
+    // eslint-disable-next-line no-console
+    console.log("usage: HealingBenchmark.js [--out <report.json>] [--corpus <dir>] [--headed] [--metrics-out <file.json>] [--metrics-root <dir>]");
+    return;
+  }
   const getFlag = (name, fallback) => {
     const idx = args.indexOf(name);
     return idx !== -1 && args[idx + 1] ? args[idx + 1] : fallback;
@@ -871,8 +876,8 @@ async function _main() {
 
 if (require.main === module) {
   _main().catch((err) => {
-    Logger.error(`HealingBenchmark: run failed - ${err.message}`);
-    // A bad --metrics-out is an operator mistake: say so briefly, without a stack trace.
+    // A bad --metrics-out is an operator mistake: one line, no stack trace, no second log line.
+    if (!(err instanceof MetricsOutError)) Logger.error(`HealingBenchmark: run failed - ${err.message}`);
     // eslint-disable-next-line no-console
     console.error(err instanceof MetricsOutError ? err.message : err);
     process.exitCode = err instanceof MetricsOutError ? 2 : 1;

@@ -37,20 +37,37 @@ async function run(cmd, args, opts) {
   }
 }
 
+/**
+ * Serve a fixture directory. With `<dir>/<id>/routes.json` (a map of pathname to a file name or
+ * `{ "redirect": "/to" }`) the pages for that manifest entry are used; otherwise `<name>.html` by the last path segment.
+ */
 function serve(fixtureDir) {
+  const state = { id: null };
   const server = http.createServer((req, res) => {
-    const name = path.basename(new URL(req.url, "http://x").pathname) || "index";
-    const file = path.join(fixtureDir, `${name}.html`);
-    fs.promises.readFile(file).then(
-      (body) => { res.writeHead(200, { "content-type": "text/html" }); res.end(body); },
-      () => { res.writeHead(404); res.end("not found"); },
-    );
+    const pathname = new URL(req.url, "http://x").pathname;
+    (async () => {
+      const scoped = state.id && path.join(fixtureDir, state.id);
+      let routes = null;
+      if (scoped) routes = await fs.promises.readFile(path.join(scoped, "routes.json"), "utf8").then(JSON.parse, () => null);
+      if (routes) {
+        const r = Object.hasOwn(routes, pathname) ? routes[pathname] : null;
+        if (r && typeof r === "object" && typeof r.redirect === "string") { res.writeHead(302, { location: r.redirect }); return res.end(); }
+        if (typeof r === "string" && path.basename(r) === r) { res.writeHead(200, { "content-type": "text/html" }); return res.end(await fs.promises.readFile(path.join(scoped, r))); }
+        res.writeHead(404); return res.end("not found");
+      }
+      const name = path.basename(pathname) || "index";
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(await fs.promises.readFile(path.join(fixtureDir, `${name}.html`)));
+    })().catch(() => { if (!res.headersSent) res.writeHead(404); res.end("not found"); });
   });
+  server.state = state;
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
 // Only a path on the fixture itself: resolved like a browser would (so "/\\host" and "//host" are caught), same origin required.
 const isLocalPath = (u) => { try { return new URL(u, "http://fixture.invalid").origin === "http://fixture.invalid" && u.startsWith("/"); } catch { return false; } };
+// Same value, regardless of the order an object's keys were written in (the exporter sorts them).
+const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
 const stripLines = (steps) => steps.map(({ line, ...rest }) => rest);
 
 async function playwright(dir, baseURL) {
@@ -59,8 +76,11 @@ async function playwright(dir, baseURL) {
   const bypass = new URL(baseURL).host;
   await fs.promises.writeFile(config,
     `const { defineConfig } = require(${JSON.stringify(path.join(ROOT, "node_modules/@playwright/test"))});\n` +
-    `module.exports = defineConfig({ testDir: ${JSON.stringify(dir)}, use: { baseURL: ${JSON.stringify(baseURL)}, headless: true, proxy: { server: "http://127.0.0.1:9", bypass: ${JSON.stringify(bypass)} } }, workers: 1, retries: 0, reporter: [["line"]] });\n`);
-  return run(process.execPath, [path.join(ROOT, "node_modules/@playwright/test/cli.js"), "test", "-c", config], { cwd: dir });
+    `module.exports = defineConfig({ testDir: ${JSON.stringify(dir)}, use: { baseURL: ${JSON.stringify(baseURL)}, headless: true, proxy: { server: "http://127.0.0.1:9", bypass: ${JSON.stringify(bypass)} } }, workers: 1, retries: 0, reporter: [["json"]] });\n`);
+  const r = await run(process.execPath, [path.join(ROOT, "node_modules/@playwright/test/cli.js"), "test", "-c", config], { cwd: dir });
+  let stats = null;
+  try { stats = JSON.parse(r.stdout).stats; } catch { /* no report: counted as not passed */ }
+  return { ...r, expected: stats ? stats.expected : 0, unexpected: stats ? stats.unexpected : 0, total: stats ? stats.expected + stats.unexpected + stats.skipped + stats.flaky : 0 };
 }
 
 async function compatRun({ manifestPath, dir, fixtureDir }) {
@@ -78,6 +98,7 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
       entry.hashMatches = sha256(bytes) === m.sha256;
       if (!entry.hashMatches) { report.files.push({ ...entry, error: "source hash does not match the manifest" }); continue; }
 
+      server.state.id = m.id;
       const strict = await importSpecs([m.file], { root });
       entry.strict = { imported: strict.warningCount === 0, unsupported: strict.inventory.filter((i) => i.class === "unsupported").map((i) => `${i.code} ${i.construct}`) };
       const granular = await importSpecs([m.file], { root, granularity: "test" });
@@ -103,20 +124,20 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
         const specFiles = (await fs.promises.readdir(out)).filter((f) => f.endsWith(".spec.ts"));
         const again = await importSpecs(specFiles.map((f) => path.relative(work, path.join(out, f))), { root: work });
         entry.roundTrip = again.warningCount === 0 && again.plan.length === granular.plan.length
-          && again.plan.every((t, i) => t.name === granular.plan[i].name && JSON.stringify(stripLines(t.steps)) === JSON.stringify(stripLines(granular.plan[i].steps)));
+          && again.plan.every((t, i) => t.name === granular.plan[i].name && JSON.stringify(canon(stripLines(t.steps))) === JSON.stringify(canon(stripLines(granular.plan[i].steps)))
+          && JSON.stringify(canon(t.use ?? null)) === JSON.stringify(canon(granular.plan[i].use ?? null)));
         const pass = await playwright(out, baseURL);
-        entry.localRunPassed = pass.status === 0;
-        // Change one expected text in each exported test; the run must fail.
+        entry.localRunPassed = pass.status === 0 && pass.expected === granular.plan.length && pass.unexpected === 0;
+        // Negate the last expectation of every test in the plan and export it again: each test must now fail.
+        const mutatedPlan = JSON.parse(JSON.stringify(granular));
         let mutated = 0;
-        for (const f of specFiles) {
-          const p = path.join(out, f);
-          const text = await fs.promises.readFile(p, "utf8");
-          // Append a marker to the first literal text a locator looks for (JSON.parse of an escaped string is safe here).
-          const changed = text.replace(/(getByText|getByRole)\(("(?:[^"\\]|\\.)*")/, (m0, a, b) => `${a}(${JSON.stringify(`${JSON.parse(b)} (changed)`)}`);
-          if (changed !== text) { await fs.promises.writeFile(p, changed); mutated++; }
+        for (const t of mutatedPlan.plan) {
+          for (let i = t.steps.length - 1; i >= 0; i--) if (t.steps[i].kind === "expect") { t.steps[i].negate = !t.steps[i].negate; mutated++; break; }
         }
-        const fail = await playwright(out, baseURL);
-        entry.mutationFails = mutated === specFiles.length && fail.status !== 0 && !/ERR_ABORTED|net::ERR/.test(fail.stdout + fail.stderr);
+        const mutOut = path.join(work, `${m.id}-mutated`);
+        await exportSpecs(mutatedPlan, {}, { outDir: mutOut, root: work });
+        const fail = await playwright(mutOut, baseURL);
+        entry.mutationFails = mutated === granular.plan.length && fail.unexpected === granular.plan.length && fail.expected === 0 && !/ERR_ABORTED|net::ERR/.test(fail.stdout + fail.stderr);
       }
       report.files.push(entry);
     }
@@ -138,6 +159,7 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
 }
 
 async function main(argv) {
+  if (argv.includes("--help") || argv.includes("-h")) { process.stdout.write("usage: compat-run.js --manifest <file> --dir <dir> --fixture <dir> --out <report.json>\n"); return 0; }
   const a = {};
   for (let i = 0; i < argv.length; i += 2) a[argv[i].replace(/^--/, "")] = argv[i + 1];
   if (!a.manifest || !a.dir || !a.fixture || !a.out) { process.stderr.write("usage: compat-run.js --manifest <file> --dir <dir> --fixture <dir> --out <report.json>\n"); return 2; }

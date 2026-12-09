@@ -692,8 +692,10 @@ class LocatorMemory {
 
   proposalExpired(pending, now = Date.now()) {
     const ttl = this.proposalTtlDays();
-    const seen = Date.parse(pending && pending.lastSeen);
-    return ttl > 0 && Number.isFinite(seen) && now - seen > ttl * 86400000;
+    if (!(ttl > 0) || !pending) return false;
+    const seen = Date.parse(pending.lastSeen);
+    // Fail closed: a time that cannot be read, or one more than a day ahead of the clock (so it would never age out), counts as expired.
+    return !Number.isFinite(seen) || seen - now > 86400000 || now - seen > ttl * 86400000;
   }
 
   decide(kind,key,{proposalId,expectedRevision,actor="dashboard",note}={}) {

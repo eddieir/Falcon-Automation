@@ -192,7 +192,7 @@ test("diagnostics never echo source text", (t) => {
     const r = spawnSync(process.execPath, [IMPORT_CLI, "leak.spec.ts", "--root", dir, "--out", out, "--mode", mode], { encoding: "utf8" });
     const written = fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "";
     assert.ok(!(r.stdout + r.stderr + written).includes(canary), mode);
-    assert.match(r.stderr, /IMP001 (FirstStatement|VariableStatement)/);
+    assert.match(r.stderr, /IMP001 (call that is not awaited|ExpressionStatement)/);
   }
 });
 
@@ -260,4 +260,16 @@ test("CLI tests mode: keeps what is supported, lists the rest, and exits 3 when 
   const none = cli([path.join(dir, "none.spec.ts"), "--root", dir, "--out", path.join(dir, "n.json"), "--mode", "tests"]);
   assert.equal(none.status, 3);
   assert.ok(!fs.existsSync(path.join(dir, "n.json")));
+});
+
+test("--help on the migration commands prints usage, exits 0 and touches nothing; real failures keep exit 2", async (t) => {
+  const dir = fs.realpathSync(temp());
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const script of ["import.js", "export.js", "compat-run.js"]) {
+    const r = spawnSync(process.execPath, [path.join(root, "scripts/migrate", script), "--help"], { encoding: "utf8", cwd: dir });
+    assert.equal(r.status, 0, script);
+    assert.match(r.stdout, new RegExp(`^usage: ${script.replace(".", "\\.")}`), script);
+  }
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.equal(cli(["--bogus"]).status, 2);
 });

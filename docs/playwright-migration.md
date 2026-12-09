@@ -22,14 +22,21 @@ diagnostics are read.
 
 | Source construct | Normalized plan shape | Class |
 |---|---|---|
-| `import { test, expect } from "@playwright/test"` | — | supported |
-| `test('name', async ({ page }) => {...})` | `{id, name, file, line, steps}` | supported |
-| `test.describe('group', () => {...})` | name prefixed `group › ` | mapped |
-| `test.beforeEach(async ({ page }) => {...})` | steps prepended to every test in scope | mapped |
-| `page.goto('literal')` | `{kind:"goto", url}` | supported |
-| `page.locator(...)`, `.getByRole(...)`, `.getByTestId(...)`, `.getByText(...)`, `.getByLabel(...)`, `.getByPlaceholder(...)` — literal string/boolean args only | `{method, args}` | supported |
-| `.click()`, `.fill('lit')`, `.selectOption('lit')`, `.check()` | `{kind:"action", action, locator, args}` | supported |
-| `expect(<locator>).toBeVisible()/toHaveText('lit')/toContainText('lit')/toHaveAttribute('attr','lit')` | `{kind:"expect", locator, check, args}` | supported (maps to the same check vocabulary as `src/core/PlanFile.js`) |
+| `import { test, expect } from "@playwright/test"` (not renamed, not redefined) | — | supported |
+| `test('name', async ({ page }) => {...})` — only the `page` fixture | `{id, name, file, line, steps, use?}` | supported |
+| `test.describe('group', ...)`, `test.describe.parallel(...)` | name prefixed `group › `; `parallel` is imported as a plain `describe` (the scheduling mode is not carried over) | mapped |
+| `test.beforeEach(async ({ page }) => {...})` with supported statements | steps prepended to every test in scope | mapped |
+| `test.use({...})` with only `storageState: { cookies: [], origins: [] }`, `viewport`, `locale`, `timezoneId`, `colorScheme` | `use`, written as `test.use(...)` at the top of the exported file | mapped |
+| `const x = <literal>` (module, describe or test scope): string, non-negative integer, boolean, regular expression, or a template whose parts are all such constants | resolved at import; never `let`/`var`, never a call | mapped |
+| `page.goto(<string>)` | `{kind:"goto", url}` | supported |
+| `page.locator`, `getByRole`, `getByTestId`, `getByText`, `getByLabel`, `getByPlaceholder`, optionally chained (up to 4 more locator calls); string or regular-expression arguments; options `name`, `exact`, `level`, `checked`, `disabled`, `expanded`, `pressed`, `selected`, `includeHidden`, `hasText`, `hasNotText` | `{method, args, chain?}` | supported |
+| `.click()`, `.dblclick()`, `.hover()`, `.check()`, `.uncheck()`, `.clear()`, `.fill(s)`, `.selectOption(s)`, `.press(s)` | `{kind:"action", action, locator, args}` | supported |
+| `await expect(<locator>)[.not].toBeVisible/Hidden/Enabled/Disabled/Checked()`, `.toHaveText/ContainText/Value(s \| /re/)`, `.toHaveAttribute(name, s \| /re/)`, `.toHaveCount(n)`; `await expect(page)[.not].toHaveURL/toHaveTitle(s \| /re/)`; optional last argument `{ timeout: n }` | `{kind:"expect", locator or target:"page", check, args, negate?, options?}` | supported |
+
+Every `await` is required; a call that is not awaited is rejected. The exact shapes live in
+`src/core/migrate/PlanShapes.js` and are shared by the importer and the exporter, so a plan edited
+by hand is held to the same rules (a regular expression must be a valid body between slashes with
+valid flags, numbers are non-negative integers, a timeout is at most 10 minutes).
 
 ## Rejected / unsupported (never silently dropped)
 
@@ -37,8 +44,8 @@ Every statement that is not in the table above is recorded in the
 inventory with `class: "unsupported"` and one of these diagnostic codes:
 
 - `IMP001` — unsupported construct (loops, conditionals, `test.only`/`test.skip`,
-  `page.evaluate`, non-page awaited calls, fixtures, `test.use`, anything
-  outside the table).
+  `page.evaluate`, non-page awaited calls, fixtures other than `page`, `test.use` options
+  outside the five listed, anything outside the table).
 - `IMP002` — a matched call used a non-literal argument (a template literal
   with `${}`, a variable, a function call, a spread).
 - `IMP003` — an `import` from anything other than `@playwright/test`.
@@ -108,19 +115,44 @@ arguments apart. `PlanFile.js` is unchanged and untouched by this work.
 
 ## Compatibility with specs written by other people
 
-Ten specs from four public repositories were chosen with a rule fixed before any import result was
-seen: repositories with a Playwright TypeScript test directory, taken in descending star count; at most
-three spec files per repository in path order; files up to 10 KB; at most ten files in total. Each file
-was fetched at an exact commit, checked against a SHA-256 manifest, and never executed. Nothing was run
-against the repositories' own sites. Licences are MIT (fastapi/full-stack-fastapi-template,
-belnadris/angular-electron) and Apache-2.0 (microsoft/playwright-mcp, e2e-inc/e2e); the sources are not
-copied into this repository.
+Specs from public repositories were fetched at exact commits as data, checked against a SHA-256
+manifest and never executed, installed or run against the projects' own sites. Provenance (repository,
+commit, licence, path, hash) and per-file results for both corpora are in
+`docs/benchmarks/playwright-compat-results.json`; the sources are not copied here. Every generated test
+is type-checked with the repository's own `tsc`, imported again (steps, locators, options and order
+equal), run in Chromium against a local page written for it (`tests/fixtures/migrate/public-fixture*`),
+and run again with its last expectation negated, which must fail every time.
+
+**Classification.** A file counts as a Playwright spec only if it imports `test` from `@playwright/test`
+or from a project wrapper around it. Unit tests written for another runner (Jasmine, Jest) are listed in
+the first corpus, reported as not importable, and were excluded from the second.
+
+**Selection (first corpus, chosen before any result was seen).** Repositories with a Playwright
+TypeScript test directory in descending star count, at most three spec files each in path order, files up
+to 10 KB, at most ten files.
+
+**Selection (second corpus, chosen before any change to the importer).** Five public repositories with
+a Playwright end-to-end directory (found by a repository search for small Playwright suites, in descending
+star count; two with no e2e directory or only unit tests were skipped), taking every spec file in that directory:
+15 files. Licences are MIT and Apache-2.0.
+
+### Reasons tests were not migrated (before the second round of changes)
+
+In the first corpus, the largest blockers were `test.use(...)` (18 tests), then `test` coming from a
+project wrapper (8), values that are not known without running code such as helpers, `Date.now()`, faker
+or the environment (6), and a fixture other than `page` (2). The second round added what was resolvable
+statically from that list: constants and literal templates, regular expressions, locator chains and
+options, page assertions, negation, timeouts, `describe.parallel` and a fixed set of `test.use` options.
+Wrapper imports, other fixtures and runtime values stay unsupported on purpose: Falcon does not run the
+project's code to find out what they mean.
+
+### First corpus (10 files, 4 repositories)
 
 | Id | Repository | File | Licence | Imported whole in strict mode | Tests imported | Tests not migrated |
 | --- | --- | --- | --- | --- | --- | --- |
-| P01 | fastapi/full-stack-fastapi-template | `frontend/tests/admin.spec.ts` | MIT | no | 2 | 10 |
+| P01 | fastapi/full-stack-fastapi-template | `frontend/tests/admin.spec.ts` | MIT | no | 3 | 9 |
 | P02 | fastapi/full-stack-fastapi-template | `frontend/tests/items.spec.ts` | MIT | no | 2 | 7 |
-| P03 | fastapi/full-stack-fastapi-template | `frontend/tests/login.spec.ts` | MIT | no | 0 | 9 |
+| P03 | fastapi/full-stack-fastapi-template | `frontend/tests/login.spec.ts` | MIT | no | 2 | 7 |
 | P04 | microsoft/playwright-mcp | `tests/capabilities.spec.ts` | Apache-2.0 | no | 0 | 4 |
 | P05 | microsoft/playwright-mcp | `tests/cli.spec.ts` | Apache-2.0 | no | 0 | 2 |
 | P06 | microsoft/playwright-mcp | `tests/click.spec.ts` | Apache-2.0 | no | 0 | 1 |
@@ -129,21 +161,50 @@ copied into this repository.
 | P09 | belnadris/angular-electron | `src/app/app.component.spec.ts` | MIT | no | 0 | 0 |
 | P10 | belnadris/angular-electron | `src/app/core/services/electron/electron.service.spec.ts` | MIT | no | 0 | 0 |
 
-Result: **0 of 10 files import whole in strict mode.** With
-`--mode tests`, 4 tests from 2 files import, and
-36 tests are listed as not migrated. The four that import are the fully static tests
-in the two fastapi-template specs (`goto`, literal locators, `toBeVisible`). The rest use helper
-functions, local imports, custom fixtures, `test.use`, `beforeAll`/`afterEach`, variables, template
-strings, `process.env` or assertions the importer does not know. Two of the ten are Jasmine unit tests
-that were not Playwright specs at all, and are reported as not importable, not dropped from the table.
+Before: 0 of 10 files whole, 4 of 40 tests.
+After: **0 of 10 files whole, 7 of 40 tests.**
+Nothing fails to count: the 33 tests that are still out stay listed, per test, with the reason.
 
-The four imported tests were exported, type-checked with the repository's own `tsc`, re-imported (names,
-steps, locators and order equal), run against a local fixture page written for this purpose, and run
-again with one expected text changed, which failed each time. All ten source files had the same hash
-after the run. Reproduce with `node scripts/migrate/compat-run.js --manifest <manifest> --dir <fetched
-files> --fixture tests/fixtures/migrate/public-fixture --out <report>`; the manifest lists repository,
-commit, licence, path and hash for every file. A Falcon-written fixture exercises the same runner in
-`tests/regression/p19-migrate-compat.check.cjs`.
+### Second corpus (15 files, 5 repositories)
 
-What this does and does not show: a small, static slice of real specs migrates faithfully. Most real
-specs do not, and the importer says so per test. It is not evidence that a typical suite migrates.
+| Id | Repository | File | Licence | Imported whole in strict mode | Tests imported | Tests not migrated |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q01 | ixartz/Next-js-Boilerplate | `tests/e2e/Counter.e2e.ts` | MIT | no | 0 | 2 |
+| Q02 | ixartz/Next-js-Boilerplate | `tests/e2e/I18n.e2e.ts` | MIT | yes | 2 | 0 |
+| Q03 | ixartz/Next-js-Boilerplate | `tests/e2e/Sanity.check.e2e.ts` | MIT | yes | 3 | 0 |
+| Q04 | ixartz/Next-js-Boilerplate | `tests/e2e/Visual.e2e.ts` | MIT | no | 0 | 5 |
+| Q05 | BearStudio/start-ui-web | `e2e/api-schema.spec.ts` | MIT | no | 0 | 2 |
+| Q06 | BearStudio/start-ui-web | `e2e/login.spec.ts` | MIT | no | 0 | 3 |
+| Q07 | BearStudio/start-ui-web | `e2e/mcp.spec.ts` | MIT | no | 0 | 4 |
+| Q08 | BearStudio/start-ui-web | `e2e/oauth.spec.ts` | MIT | no | 0 | 6 |
+| Q09 | BearStudio/start-ui-web | `e2e/users.spec.ts` | MIT | no | 0 | 4 |
+| Q10 | imbhargav5/nextbase-nextjs-supabase-starter | `apps/web/e2e/anon/access-to-pages.spec.ts` | MIT | yes | 2 | 0 |
+| Q11 | imbhargav5/nextbase-nextjs-supabase-starter | `apps/web/e2e/anon/public-pages.spec.ts` | MIT | yes | 4 | 0 |
+| Q12 | imbhargav5/nextbase-nextjs-supabase-starter | `apps/web/e2e/user/access-to-pages.spec.ts` | MIT | yes | 4 | 0 |
+| Q13 | imbhargav5/nextbase-nextjs-supabase-starter | `apps/web/e2e/user/private-items.spec.ts` | MIT | no | 1 | 1 |
+| Q14 | salmanshahriar/Next-Elite | `e2e/home.spec.ts` | MIT | no | 2 | 2 |
+| Q15 | netzwerg/react-you-do-you | `src/e2e/snapshot.spec.ts` | MIT | no | 0 | 1 |
+
+**5 of 15 files import whole in strict mode; 18 of 48 tests import.**
+Files that import whole, per repository:
+
+| Repository | Files whole | Tests imported |
+| --- | --- | --- |
+| ixartz/Next-js-Boilerplate | 2 of 4 | 5 of 12 |
+| BearStudio/start-ui-web | 0 of 5 | 0 of 19 |
+| imbhargav5/nextbase-nextjs-supabase-starter | 3 of 4 | 11 of 12 |
+| salmanshahriar/Next-Elite | 0 of 1 | 2 of 4 |
+| netzwerg/react-you-do-you | 0 of 1 | 0 of 1 |
+
+Two independent repositories migrate whole spec files end to end within the supported subset:
+ixartz/Next-js-Boilerplate (`I18n.e2e.ts`, `Sanity.check.e2e.ts`) and imbhargav5/nextbase-nextjs-supabase-starter
+(three of its four spec files). No repository's complete end-to-end directory migrates: the remaining files use
+a project wrapper (`e2e/utils`, `@chromatic-com/playwright`), the `request` fixture, `faker`, `Date.now()` or a
+`sync-fetch` call at load time, and are refused for that, per test.
+
+All sources had the same hash after both runs. Run again with `node scripts/migrate/compat-run.js --manifest <manifest> --dir <fetched files> --fixture <fixture dir> --out <report>`.
+The fixture pages are written for the imported tests only; a passing local run shows that the generated
+test does what the source said against a page built to match it, not that the source passes against the real project.
+
+What this does and does not show: static, page-only Playwright specs migrate faithfully, and each limit is reported per test.
+Most suites in these ten projects still do not migrate whole, and nothing here is evidence about a typical suite.

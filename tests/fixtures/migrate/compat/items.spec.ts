@@ -21,7 +21,7 @@ test("floating call", async ({ page }) => {
 });
 
 test.describe("with hooks", () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ extraHTTPHeaders: { "x-fixture": "1" } });
   test("inside a describe that changes its context", async ({ page }) => {
     await page.goto("/items");
   });

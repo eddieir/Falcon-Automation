@@ -21,10 +21,10 @@ const locatorMemory = new LocatorMemory({ memoryPath: process.env.FALCON_TEST_LO
 
 function ageNote(lastSeen) {
     const seen = Date.parse(lastSeen);
-    if (!Number.isFinite(seen)) return "";
-    const days = Math.floor((Date.now() - seen) / 86400000);
     const ttl = locatorMemory.proposalTtlDays();
     const expired = locatorMemory.proposalExpired({ lastSeen });
+    if (!Number.isFinite(seen)) return ttl > 0 ? " (age unknown: EXPIRED, cannot be approved)" : "";
+    const days = Math.floor((Date.now() - seen) / 86400000);
     return ` (${days}d old${ttl > 0 ? `, approvable for ${ttl}d${expired ? ": EXPIRED, cannot be approved" : ""}` : ""})`;
 }
 

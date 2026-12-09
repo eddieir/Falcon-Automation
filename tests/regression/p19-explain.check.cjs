@@ -154,3 +154,17 @@ test("dashboard: hostile selector is inert; keyboard approve of a stale proposal
   await page.getByRole("status").filter({ hasText: "approve succeeded" }).waitFor({ state: "attached" });
   assert.equal(memory.getEntry(key).approvedAlternative.selector, "[data-testid=pay-v2]");
 });
+
+test("Dashboard.stop() finishes even when a client holds a half-sent request open", { timeout: 20000 }, async () => {
+  const net = require("node:net");
+  const d = new Dashboard({ port: 0, locatorMemory: new LocatorMemory({ memoryPath: path.join(temp(), "m.json"), env: { FALCON_LOCATOR_SALT: SALT } }) });
+  await d.start();
+  const sock = net.connect(d.port, "127.0.0.1");
+  await new Promise((resolve) => sock.once("connect", resolve));
+  sock.write("GET / HTTP/1.1\r\nHost: x\r\n"); // headers never finish
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const started = Date.now();
+  await d.stop();
+  sock.destroy();
+  assert.ok(Date.now() - started < 5000, "stop() must not wait for a client that never finishes");
+});

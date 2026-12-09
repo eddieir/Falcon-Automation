@@ -28,17 +28,10 @@ const MAX_FILES = 500;
 const MAX_FILE_BYTES = 1024 * 1024; // 1 MiB per source file
 const MAX_DEPTH = 32;
 
-const SUPPORTED_LOCATOR_METHODS = [
-  "locator",
-  "getByRole",
-  "getByTestId",
-  "getByText",
-  "getByLabel",
-  "getByPlaceholder",
-];
-const SUPPORTED_ACTION_METHODS = ["click", "fill", "selectOption", "check"];
-const SUPPORTED_EXPECT_CHECKS = ["toBeVisible", "toHaveText", "toContainText", "toHaveAttribute"];
-
+const Shapes = require("./PlanShapes");
+const { stepShapeOk, regexLiteralOk } = Shapes;
+const SUPPORTED_LOCATOR_METHODS = Shapes.LOCATOR_METHODS;
+const ACTION_ARITY = Object.fromEntries(Object.entries(Shapes.ACTIONS).map(([k, v]) => [k, v.length]));
 
 class ImportError extends Error {
   constructor(message, code) {
@@ -88,37 +81,50 @@ function isPageIdentifier(node) {
   return ts.isIdentifier(node) && node.text === "page";
 }
 
-// Option keys a locator method accepts, with the value type each must have.
-const LOCATOR_OPTIONS = {
-  locator: null,
-  getByTestId: null,
-  getByRole: { name: "string", exact: "boolean", checked: "boolean", disabled: "boolean", expanded: "boolean", includeHidden: "boolean", pressed: "boolean", selected: "boolean" },
-  getByText: { exact: "boolean" },
-  getByLabel: { exact: "boolean" },
-  getByPlaceholder: { exact: "boolean" },
-};
-const ACTION_ARITY = { click: 0, fill: 1, selectOption: 1, check: 0 };
-const CHECK_ARITY = { toBeVisible: 0, toHaveText: 1, toContainText: 1, toHaveAttribute: 2 };
 
-/** One string argument, plus at most one option object limited to the method's own keys. */
-function locatorShapeOk(method, args) {
-  if (!Object.hasOwn(LOCATOR_OPTIONS, method) || !Array.isArray(args) || args.length < 1 || args.length > 2) return false;
-  if (!args[0] || args[0].type !== "string" || typeof args[0].value !== "string") return false;
-  if (args.length === 1) return true;
-  const allowed = LOCATOR_OPTIONS[method];
-  const o = args[1];
-  if (!allowed || !o || o.type !== "object" || !o.value || typeof o.value !== "object" || Array.isArray(o.value)) return false;
-  return Object.keys(o.value).every((k) => Object.hasOwn(allowed, k) && typeof o.value[k] === allowed[k]);
+/**
+ * A value that can be known without running anything: a string or number literal, a template whose
+ * substitutions are all such values, a validated regular expression literal, or a `const` declared that way.
+ * Returns a string, an integer, a boolean, `{ pattern, flags }`, or undefined.
+ */
+function resolveValue(node, consts) {
+  if (!node) return undefined;
+  if (ts.isStringLiteralLike(node)) return node.text;
+  if (ts.isNumericLiteral(node)) { const n = Number(node.text); return Number.isInteger(n) && n >= 0 ? n : undefined; }
+  if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (ts.isRegularExpressionLiteral(node)) {
+    const i = node.text.lastIndexOf("/");
+    const pattern = node.text.slice(1, i);
+    const flags = node.text.slice(i + 1);
+    return regexLiteralOk(pattern, flags) ? { pattern, flags } : undefined;
+  }
+  if (ts.isIdentifier(node)) return consts && consts.has(node.text) ? consts.get(node.text) : undefined;
+  if (ts.isParenthesizedExpression(node)) return resolveValue(node.expression, consts);
+  if (ts.isTemplateExpression(node)) {
+    let out = node.head.text;
+    for (const span of node.templateSpans) {
+      const v = resolveValue(span.expression, consts);
+      if (typeof v !== "string" && typeof v !== "number") return undefined;
+      out += String(v) + span.literal.text;
+    }
+    return out;
+  }
+  return undefined;
 }
 
-/** The exact shape the exporter is willing to write; shared so a hand-edited plan gets the same check. */
-function stepShapeOk(step) {
-  const strings = (list, n) => Array.isArray(list) && list.length === n && list.every((v) => typeof v === "string");
-  const locatorOk = (l) => !!l && SUPPORTED_LOCATOR_METHODS.includes(l.method) && locatorShapeOk(l.method, l.args);
-  if (step?.kind === "goto") return typeof step.url === "string";
-  if (step?.kind === "action") return Object.hasOwn(ACTION_ARITY, step.action) && locatorOk(step.locator) && strings(step.args, ACTION_ARITY[step.action]);
-  if (step?.kind === "expect") return Object.hasOwn(CHECK_ARITY, step.check) && locatorOk(step.locator) && strings(step.args, CHECK_ARITY[step.check]);
-  return false;
+/** `const a = <value>, b = <value>;` with plain identifiers; the names and values, or null. */
+function constDeclarations(stmt, consts) {
+  if (!ts.isVariableStatement(stmt) || !(stmt.declarationList.flags & ts.NodeFlags.Const)) return null;
+  if (stmt.modifiers && stmt.modifiers.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) return null;
+  const out = [];
+  for (const d of stmt.declarationList.declarations) {
+    if (!ts.isIdentifier(d.name) || !d.initializer || ["page", "test", "expect"].includes(d.name.text)) return null;
+    const v = resolveValue(d.initializer, consts);
+    if (v === undefined) return null;
+    out.push([d.name.text, v]);
+  }
+  return out;
 }
 
 const KIND_NAMES = [
@@ -138,41 +144,70 @@ function kindName(node) {
   return ts.SyntaxKind[node.kind];
 }
 
-function classifyLocatorExpr(node) {
-  // page.locator('x') | page.getByRole('x', {...}) | ... — literal args only.
-  if (!ts.isCallExpression(node)) return null;
-  const callee = node.expression;
-  if (!ts.isPropertyAccessExpression(callee)) return null;
-  if (!isPageIdentifier(callee.expression)) return null;
-  const method = callee.name.text;
+/** Plan form of one resolved value inside a locator call. */
+function planArg(v) {
+  if (typeof v === "string") return { type: "string", value: v };
+  if (v && typeof v === "object") return { type: "regex", pattern: v.pattern, flags: v.flags };
+  return undefined;
+}
+
+function classifyCall(node, consts) {
+  const method = node.expression.name.text;
   if (!SUPPORTED_LOCATOR_METHODS.includes(method)) return null;
   const args = [];
   for (const a of node.arguments) {
-    if (ts.isStringLiteralLike(a)) {
-      args.push({ type: "string", value: a.text });
-    } else if (ts.isObjectLiteralExpression(a)) {
+    if (ts.isObjectLiteralExpression(a)) {
       const obj = {};
       for (const prop of a.properties) {
         if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) return { nonLiteral: true };
-        if (ts.isStringLiteralLike(prop.initializer)) obj[prop.name.text] = prop.initializer.text;
-        else if (prop.initializer.kind === ts.SyntaxKind.TrueKeyword) obj[prop.name.text] = true;
-        else if (prop.initializer.kind === ts.SyntaxKind.FalseKeyword) obj[prop.name.text] = false;
-        else return { nonLiteral: true };
+        const v = resolveValue(prop.initializer, consts);
+        if (v === undefined) return { nonLiteral: true };
+        obj[prop.name.text] = v;
       }
       args.push({ type: "object", value: obj });
     } else {
-      return { nonLiteral: true };
+      const v = planArg(resolveValue(a, consts));
+      if (!v) return { nonLiteral: true };
+      args.push(v);
     }
   }
-  if (!locatorShapeOk(method, args)) return { nonLiteral: true };
+  if (!Shapes.locatorOk({ method, args })) return { nonLiteral: true };
   return { method, args };
 }
 
+function classifyLocatorExpr(node, consts) {
+  // page.locator('x') | page.getByRole('x', {...}).getByText('y') | ... literal (or constant) args only.
+  const calls = [];
+  let cur = node;
+  while (ts.isCallExpression(cur) && ts.isPropertyAccessExpression(cur.expression)) {
+    calls.unshift(cur);
+    cur = cur.expression.expression;
+  }
+  if (!isPageIdentifier(cur) || calls.length === 0 || calls.length > 1 + Shapes.MAX_CHAIN) return null;
+  const parsed = [];
+  for (const c of calls) {
+    const r = classifyCall(c, consts);
+    if (!r) return null;
+    if (r.nonLiteral) return r;
+    parsed.push(r);
+  }
+  const [root, ...chain] = parsed;
+  return chain.length ? { ...root, chain } : root;
+}
+
+const planLocator = (l) => (l.chain ? { method: l.method, args: l.args, chain: l.chain } : { method: l.method, args: l.args });
+
 /** Walk a statement inside a test body; push one inventory entry and at most one plan step. */
-function classifyStatement(stmt, sf, relFile, inventory, steps, bindings) {
+function classifyStatement(stmt, sf, relFile, inventory, steps, bindings, consts) {
   const at = locPos(sf, stmt);
   const push = (code, construct, cls) => inventory.push({ code, construct, file: relFile, line: at.line, class: cls });
 
+  const declared = constDeclarations(stmt, consts);
+  if (declared) {
+    for (const [name, v] of declared) consts.set(name, v);
+    push("OK", "const <literal>", "supported");
+    return;
+  }
   if (!ts.isExpressionStatement(stmt)) {
     push("IMP001", kindName(stmt), "unsupported");
     return;
@@ -195,8 +230,8 @@ function classifyStatement(stmt, sf, relFile, inventory, steps, bindings) {
     isPageIdentifier(expr.expression.expression) &&
     expr.expression.name.text === "goto"
   ) {
-    const url = literalString(expr.arguments[0]);
-    if (expr.arguments.length !== 1 || url === undefined) {
+    const url = resolveValue(expr.arguments[0], consts);
+    if (expr.arguments.length !== 1 || typeof url !== "string") {
       push("IMP002", "page.goto(<non-literal>)", "unsupported");
       return;
     }
@@ -205,40 +240,62 @@ function classifyStatement(stmt, sf, relFile, inventory, steps, bindings) {
     return;
   }
 
-  // expect(<locator>).<check>(...)
-  if (ts.isPropertyAccessExpression(expr.expression) && ts.isCallExpression(expr.expression.expression)) {
-    const inner = expr.expression.expression;
-    if (ts.isIdentifier(inner.expression) && inner.expression.text === "expect") {
-      const locExpr = inner.arguments[0];
-      const locator = inner.arguments.length === 1 && locExpr ? classifyLocatorExpr(locExpr) : null;
+  // expect(<locator or page>)[.not].<check>(...[, { timeout }])
+  if (ts.isPropertyAccessExpression(expr.expression)) {
+    let negate = false;
+    let target = expr.expression.expression;
+    if (ts.isPropertyAccessExpression(target) && target.name.text === "not") { negate = true; target = target.expression; }
+    if (ts.isCallExpression(target) && ts.isIdentifier(target.expression) && target.expression.text === "expect") {
+      const subject = target.arguments[0];
       const check = expr.expression.name.text;
       if (!bindings.expect) {
         push("IMP003", "expect is not imported from @playwright/test", "unsupported");
         return;
       }
-      if (!locator || locator.nonLiteral) {
-        push("IMP002", `expect(...).${check}`, "unsupported");
-        return;
-      }
-      if (!Object.hasOwn(CHECK_ARITY, check)) {
+      if (!Object.hasOwn(Shapes.CHECKS, check)) {
         push("IMP001", `expect(...).${check}`, "unsupported");
         return;
       }
+      const spec = Shapes.CHECKS[check];
+      const onPage = target.arguments.length === 1 && subject && isPageIdentifier(subject);
+      const locator = target.arguments.length === 1 && subject && !onPage ? classifyLocatorExpr(subject, consts) : null;
+      if ((spec.target === "page" && !onPage) || (spec.target === "locator" && (!locator || locator.nonLiteral)) || (!onPage && !locator)) {
+        push("IMP002", `expect(...).${check}`, "unsupported");
+        return;
+      }
+      const argNodes = [...expr.arguments];
+      let options;
+      const last = argNodes[argNodes.length - 1];
+      if (argNodes.length === spec.args.length + 1 && last && ts.isObjectLiteralExpression(last)) {
+        const props = last.properties;
+        const t = props.length === 1 && ts.isPropertyAssignment(props[0]) && ts.isIdentifier(props[0].name) && props[0].name.text === "timeout" ? resolveValue(props[0].initializer, consts) : undefined;
+        if (typeof t !== "number" || t > Shapes.MAX_TIMEOUT_MS) {
+          push("IMP002", `expect(...).${check}(unsupported options)`, "unsupported");
+          return;
+        }
+        options = { timeout: t };
+        argNodes.pop();
+      }
       const checkArgs = [];
-      for (const a of expr.arguments) {
-        const v = literalString(a);
-        if (v === undefined) {
+      for (const a of argNodes) {
+        const v = resolveValue(a, consts);
+        if (v === undefined || typeof v === "boolean") {
           push("IMP002", `expect(...).${check}(<non-literal>)`, "unsupported");
           return;
         }
         checkArgs.push(v);
       }
-      if (checkArgs.length !== CHECK_ARITY[check]) {
+      const step = onPage
+        ? { kind: "expect", target: "page", check, args: checkArgs, line: at.line }
+        : { kind: "expect", locator: planLocator(locator), check, args: checkArgs, line: at.line };
+      if (negate) step.negate = true;
+      if (options) step.options = options;
+      if (!stepShapeOk(step)) {
         push("IMP002", `expect(...).${check}(unexpected arguments)`, "unsupported");
         return;
       }
       push("OK", `expect(...).${check}`, "supported");
-      steps.push({ kind: "expect", locator: { method: locator.method, args: locator.args }, check, args: checkArgs, line: at.line });
+      steps.push(step);
       return;
     }
   }
@@ -248,15 +305,15 @@ function classifyStatement(stmt, sf, relFile, inventory, steps, bindings) {
     const action = expr.expression.name.text;
     const target = expr.expression.expression;
     if (Object.hasOwn(ACTION_ARITY, action) && ts.isCallExpression(target)) {
-      const locator = classifyLocatorExpr(target);
+      const locator = classifyLocatorExpr(target, consts);
       if (!locator || locator.nonLiteral) {
         push("IMP002", `<locator>.${action}(<non-literal locator>)`, "unsupported");
         return;
       }
       const args = [];
       for (const a of expr.arguments) {
-        const v = literalString(a);
-        if (v === undefined) {
+        const v = resolveValue(a, consts);
+        if (typeof v !== "string") {
           push("IMP002", `<locator>.${action}(<non-literal>)`, "unsupported");
           return;
         }
@@ -267,12 +324,44 @@ function classifyStatement(stmt, sf, relFile, inventory, steps, bindings) {
         return;
       }
       push("OK", `<locator>.${action}`, "supported");
-      steps.push({ kind: "action", action, locator: { method: locator.method, args: locator.args }, args, line: at.line });
+      steps.push({ kind: "action", action, locator: planLocator(locator), args, line: at.line });
       return;
     }
   }
 
   push("IMP001", kindName(stmt), "unsupported");
+}
+
+/** The one option object a test.use() may carry, as plan form, or null when anything in it is outside the allowed few. */
+function parseUse(call, consts) {
+  if (!ts.isCallExpression(call) || call.arguments.length !== 1 || !ts.isObjectLiteralExpression(call.arguments[0])) return null;
+  const out = {};
+  const num = (n) => { const v = resolveValue(n, consts); return typeof v === "number" ? v : undefined; };
+  for (const prop of call.arguments[0].properties) {
+    if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) return null;
+    const k = prop.name.text;
+    const init = prop.initializer;
+    if (k === "storageState") {
+      const emptyArray = (n) => n && ts.isArrayLiteralExpression(n) && n.elements.length === 0;
+      if (!ts.isObjectLiteralExpression(init) || init.properties.length !== 2) return null;
+      const m = Object.fromEntries(init.properties.map((p) => [ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) ? p.name.text : "", p.initializer]));
+      if (!emptyArray(m.cookies) || !emptyArray(m.origins)) return null;
+      out.storageState = "empty";
+    } else if (k === "viewport") {
+      if (!ts.isObjectLiteralExpression(init) || init.properties.length !== 2) return null;
+      const m = Object.fromEntries(init.properties.map((p) => [ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) ? p.name.text : "", p.initializer]));
+      const width = num(m.width), height = num(m.height);
+      if (width === undefined || height === undefined) return null;
+      out.viewport = { width, height };
+    } else if (k === "locale" || k === "timezoneId" || k === "colorScheme") {
+      const v = resolveValue(init, consts);
+      if (typeof v !== "string") return null;
+      out[k] = v;
+    } else {
+      return null;
+    }
+  }
+  return Shapes.useOk(out) ? out : null;
 }
 
 /** `async ({ page }) =>` : one destructured parameter of plain shorthand fixtures that includes `page`. */
@@ -288,7 +377,7 @@ function hasPageBinding(fn) {
   return hasPage;
 }
 
-function collectTestBody(fn, sf, relFile, inventory, bindings) {
+function collectTestBody(fn, sf, relFile, inventory, bindings, outerConsts) {
   const steps = [];
   if (!fn || !ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) {
     inventory.push({ code: "IMP001", construct: "test callback is not a function literal", file: relFile, line: locPos(sf, fn || { getStart: () => 0 }).line, class: "unsupported" });
@@ -302,7 +391,8 @@ function collectTestBody(fn, sf, relFile, inventory, bindings) {
     inventory.push({ code: "IMP001", construct: "test callback without a plain { page } fixture binding", file: relFile, line: locPos(sf, fn).line, class: "unsupported" });
     return steps;
   }
-  for (const stmt of fn.body.statements) classifyStatement(stmt, sf, relFile, inventory, steps, bindings);
+  const consts = new Map(outerConsts); // a const declared in this body is not visible outside it
+  for (const stmt of fn.body.statements) classifyStatement(stmt, sf, relFile, inventory, steps, bindings, consts);
   return steps;
 }
 
@@ -394,6 +484,8 @@ function walkFile(text, relFile, inventory, tests, omitted) {
     if (!ts.isExpressionStatement(stmt) || !ts.isCallExpression(stmt.expression)) return null;
     const c = stmt.expression.expression;
     if (ts.isPropertyAccessExpression(c) && ts.isIdentifier(c.expression) && c.expression.text === "test" && c.name.text === "describe") return stmt.expression;
+    // test.describe.parallel(...) migrates as a plain describe: its scheduling mode is not carried over.
+    if (ts.isPropertyAccessExpression(c) && c.name.text === "parallel" && ts.isPropertyAccessExpression(c.expression) && ts.isIdentifier(c.expression.expression) && c.expression.expression.text === "test" && c.expression.name.text === "describe") return stmt.expression;
     return null;
   }
   function testMember(stmt) {
@@ -410,20 +502,30 @@ function walkFile(text, relFile, inventory, tests, omitted) {
     visit(node);
   }
 
-  function walkStatements(statements, prefix, beforeEach, taint) {
+  function walkStatements(statements, prefix, beforeEach, taint, outerConsts, outerUse) {
+    const consts = new Map(outerConsts);
+    let use = { ...outerUse };
     const local = analyseBindings(statements);
     if (local.shadowed.has("test") || local.shadowed.has("expect")) taint.push({ code: "IMP003", construct: "test or expect is redefined in this scope" });
     // Anything that can change how this scope's tests behave taints all of them, wherever it sits in the scope.
     for (const stmt of statements) {
       const m = testMember(stmt);
       const isTest = ts.isExpressionStatement(stmt) && ts.isCallExpression(stmt.expression) && ts.isIdentifier(stmt.expression.expression) && stmt.expression.expression.text === "test";
-      const harmless = ts.isImportDeclaration(stmt) || DECLARATION_ONLY(stmt) || isTest || ["beforeEach", "describe", "only", "skip", "fixme"].includes(m);
+      const harmless = ts.isImportDeclaration(stmt) || (m === "use" && ts.isExpressionStatement(stmt) && parseUse(stmt.expression, consts) !== null) || DECLARATION_ONLY(stmt) || isTest || describeCall(stmt) !== null || ["beforeEach", "describe", "only", "skip", "fixme"].includes(m);
       if (!harmless) taint.push({ code: "IMP001", construct: m !== null ? `test.${m}(...)` : kindName(stmt) });
+    }
+    for (const stmt of statements) {
+      const declared = constDeclarations(stmt, consts);
+      if (declared) for (const [name, v] of declared) consts.set(name, v);
+    }
+    for (const stmt of statements) {
+      // test.use() applies to the whole scope, wherever it sits in it, like a hook.
+      if (testMember(stmt) === "use") { const u = parseUse(stmt.expression, consts); if (u) use = { ...use, ...u }; }
     }
     const hooks = statements.filter((s) => testMember(s) === "beforeEach");
     for (const stmt of hooks) {
       const hookInventory = [];
-      const hookSteps = collectTestBody(stmt.expression.arguments[0], sf, relFile, hookInventory, bindings);
+      const hookSteps = collectTestBody(stmt.expression.arguments[0], sf, relFile, hookInventory, bindings, consts);
       const bad = hookInventory.filter((e) => e.class === "unsupported");
       inventory.push(...hookInventory);
       if (bad.length) taint.push({ code: bad[0].code, construct: `test.beforeEach contains ${bad[0].construct}` });
@@ -444,7 +546,7 @@ function walkFile(text, relFile, inventory, tests, omitted) {
           continue;
         }
         inventory.push({ code: "OK", construct: "test.describe", file: relFile, line: at.line, class: "mapped" });
-        walkStatements(cb.body.statements, prefix ? `${prefix} › ${name}` : name, beforeEach, taint.slice());
+        walkStatements(cb.body.statements, prefix ? `${prefix} › ${name}` : name, beforeEach, taint.slice(), consts, use);
         continue;
       }
       if (member === null && ts.isExpressionStatement(stmt) && ts.isCallExpression(stmt.expression) && ts.isIdentifier(stmt.expression.expression) && stmt.expression.expression.text === "test") {
@@ -456,7 +558,7 @@ function walkFile(text, relFile, inventory, tests, omitted) {
           continue;
         }
         const testInventory = [];
-        const steps = call.arguments.length === 2 ? collectTestBody(testCallbackArg(call), sf, relFile, testInventory, bindings) : [];
+        const steps = call.arguments.length === 2 ? collectTestBody(testCallbackArg(call), sf, relFile, testInventory, bindings, consts) : [];
         if (call.arguments.length !== 2) testInventory.push({ code: "IMP001", construct: "test with options or a different argument list", file: relFile, line: at.line, class: "unsupported" });
         inventory.push(...testInventory);
         const reasons = [
@@ -464,7 +566,11 @@ function walkFile(text, relFile, inventory, tests, omitted) {
           ...testInventory.filter((e) => e.class === "unsupported").map((e) => ({ code: e.code, construct: e.construct })),
         ];
         const fullName = prefix ? `${prefix} › ${name}` : name;
-        tests.push({ name: fullName, file: relFile, line: at.line, steps: [...beforeEach, ...steps], reasons });
+        tests.push({ name: fullName, file: relFile, line: at.line, steps: [...beforeEach, ...steps], reasons, use: Object.keys(use).length ? use : undefined });
+        continue;
+      }
+      if (member === "use" && parseUse(stmt.expression, consts) !== null) {
+        inventory.push({ code: "OK", construct: "test.use", file: relFile, line: at.line, class: "mapped" });
         continue;
       }
       if (member !== null && ["only", "skip", "fixme"].includes(member)) {
@@ -481,6 +587,10 @@ function walkFile(text, relFile, inventory, tests, omitted) {
         }
         continue;
       }
+      if (constDeclarations(stmt, consts)) {
+        inventory.push({ code: "OK", construct: "const <literal>", file: relFile, line: at.line, class: "mapped" });
+        continue;
+      }
       if (DECLARATION_ONLY(stmt)) {
         // Not carried over; a test that uses what it declares is rejected on its own statements.
         inventory.push({ code: "IMP001", construct: kindName(stmt), file: relFile, line: at.line, class: "unsupported" });
@@ -493,7 +603,7 @@ function walkFile(text, relFile, inventory, tests, omitted) {
     }
   }
 
-  walkStatements(sf.statements, "", [], fileTaint);
+  walkStatements(sf.statements, "", [], fileTaint, new Map(), {});
 }
 
 /**
@@ -544,6 +654,7 @@ async function importSpecs(files, { root, granularity = "file" } = {}) {
     file: t.file,
     line: t.line,
     steps: t.steps,
+    ...(t.use ? { use: t.use } : {}),
   }));
 
   const warningCount = inventory.filter((e) => e.class === "unsupported").length;
@@ -578,8 +689,8 @@ module.exports = {
   MAX_FILES,
   MAX_FILE_BYTES,
   SUPPORTED_LOCATOR_METHODS,
-  SUPPORTED_ACTION_METHODS,
-  SUPPORTED_EXPECT_CHECKS,
+  SUPPORTED_ACTION_METHODS: Object.keys(Shapes.ACTIONS),
+  SUPPORTED_EXPECT_CHECKS: Object.keys(Shapes.CHECKS),
   stepShapeOk,
   ImportError,
   importSpecs,

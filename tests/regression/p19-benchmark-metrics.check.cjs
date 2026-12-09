@@ -304,3 +304,17 @@ test("--metrics-out is confined to --metrics-root: traversal, extension, directo
   assert.equal(good.status, 0, good.stderr);
   assert.ok(fs.statSync(path.join(dir, "out", "good.json")).size > 100);
 });
+
+test("--help prints usage and exits 0 without running the benchmark; a refused --metrics-out is reported once", async (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "falcon-help-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const bench = path.join(root, "src", "core", "locator", "HealingBenchmark.js");
+  const help = spawnSync(process.execPath, [bench, "--help"], { encoding: "utf8", cwd: dir });
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /^usage: HealingBenchmark\.js/);
+  assert.deepEqual(fs.readdirSync(dir), [], "nothing was run or written");
+  const bad = spawnSync(process.execPath, [bench, "--metrics-out", "m.txt"], { encoding: "utf8", cwd: dir });
+  assert.equal(bad.status, 2);
+  assert.equal(((bad.stdout + bad.stderr).match(/--metrics-out must be a \.json file/g) || []).length, 1, "the message appears once");
+  assert.deepEqual(fs.readdirSync(dir), [], "a refused path ran no benchmark");
+});

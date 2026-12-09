@@ -1,0 +1,6 @@
+{
+ "/": "index.html",
+ "/about": "about.html",
+ "/login": "login.html",
+ "/sign-up": "sign-up.html"
+}

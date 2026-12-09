@@ -32,7 +32,7 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const LocatorIdentity = require("../locator/LocatorIdentity");
-const { stepShapeOk } = require("./PlaywrightImport");
+const { stepShapeOk, emitValue, emitLocator, useOk, emitUse } = require("./PlanShapes");
 
 const SCHEMA_VERSION = 1;
 
@@ -43,7 +43,6 @@ const REPAIRABLE_ACTIONS = { click: "click", fill: "type", selectOption: "select
 
 // Every action can change which page the test is on (a click or Enter can
 // navigate, a fill can run script), so none of them leaves the URL certain.
-const URL_INVALIDATING_ACTIONS = new Set(["click", "fill", "check", "selectOption"]);
 
 class ExportError extends Error {
   constructor(message, code) {
@@ -99,7 +98,7 @@ async function loadApprovalsMemory(memoryPath, env) {
  */
 function assertValidPlan(plan) {
   for (const t of plan.plan) {
-    if (!t || typeof t.name !== "string" || typeof t.file !== "string" || !Array.isArray(t.steps) || !t.steps.every(stepShapeOk)) {
+    if (!t || typeof t.name !== "string" || typeof t.file !== "string" || !Array.isArray(t.steps) || !t.steps.every(stepShapeOk) || !useOk(t.use)) {
       throw new ExportError("plan contains a test or step the importer cannot produce", "EXP001");
     }
   }
@@ -117,38 +116,13 @@ function slugFromId(id) {
   return `${id}.spec.ts`;
 }
 
-const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-
-/**
- * Emit an object literal whose values all come from the plan. Keys that are
- * valid JS identifiers are left unquoted for idiomatic output; anything else
- * (and every value) goes through `JSON.stringify`, so a key or value can
- * never be used to break out of the literal.
- */
-function emitObjectLiteral(obj) {
-  const parts = Object.keys(obj)
-    .sort()
-    .map((k) => {
-      const keyText = IDENTIFIER_RE.test(k) ? k : JSON.stringify(k);
-      return `${keyText}: ${JSON.stringify(obj[k])}`;
-    });
-  return `{ ${parts.join(", ")} }`;
-}
-
-function emitLocator(locator) {
-  const argsText = locator.args
-    .map((a) => (a.type === "object" ? emitObjectLiteral(a.value) : JSON.stringify(a.value)))
-    .join(", ");
-  return `page.${locator.method}(${argsText})`;
-}
-
 function emitStep(step, repair, lines) {
   if (step.kind === "goto") {
     lines.push(`  await page.goto(${JSON.stringify(step.url)});`);
     return;
   }
   if (step.kind === "action") {
-    const argsText = step.args.map((v) => JSON.stringify(v)).join(", ");
+    const argsText = step.args.map(emitValue).join(", ");
     // The repair is used only if the page really is the approved scope when the step runs; a requested
     // URL is not proof of the page (redirects, scripts), so any other page falls back to the source locator.
     const locatorText = repair
@@ -157,10 +131,11 @@ function emitStep(step, repair, lines) {
     lines.push(`  await ${locatorText}.${step.action}(${argsText});`);
     return;
   }
-  const locatorText = emitLocator(step.locator);
   if (step.kind === "expect") {
-    const argsText = step.args.map((v) => JSON.stringify(v)).join(", ");
-    lines.push(`  await expect(${locatorText}).${step.check}(${argsText});`);
+    const subject = step.target === "page" ? "page" : emitLocator(step.locator);
+    const parts = step.args.map(emitValue);
+    if (step.options) parts.push(`{ timeout: ${step.options.timeout} }`);
+    lines.push(`  await expect(${subject})${step.negate ? ".not" : ""}.${step.check}(${parts.join(", ")});`);
   }
 }
 
@@ -193,7 +168,7 @@ function resolveRepair(step, approvals, currentUrl, diff, test) {
     return null;
   }
   const locator = step.locator;
-  if (locator.method !== "locator" || locator.args.length !== 1 || locator.args[0].type !== "string") {
+  if (locator.chain || locator.method !== "locator" || locator.args.length !== 1 || locator.args[0].type !== "string") {
     record("source");
     return null;
   }
@@ -241,7 +216,7 @@ function renderTest(test, approvals, baseUrl, diff) {
     }
     const repair = resolveRepair(step, approvals, currentUrl, diff, test);
     emitStep(step, repair, lines);
-    if (step.kind === "action" && URL_INVALIDATING_ACTIONS.has(step.action)) currentUrl = null;
+    if (step.kind === "action") currentUrl = null;
   }
   lines.push("});");
   return lines.join("\n");
@@ -249,6 +224,7 @@ function renderTest(test, approvals, baseUrl, diff) {
 
 function renderFile(test, approvals, baseUrl, diff) {
   const header = ['import { test, expect } from "@playwright/test";', ""];
+  if (test.use) header.push(emitUse(test.use), "");
   const body = renderTest(test, approvals, baseUrl, diff);
   return header.concat(body, "").join("\n");
 }
