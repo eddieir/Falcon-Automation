@@ -99,7 +99,7 @@ async function loadApprovalsMemory(memoryPath, env) {
 function assertValidPlan(plan) {
   const strings = (list) => Array.isArray(list) && list.every((v) => typeof v === "string");
   const validLocator = (l) => !!l && SUPPORTED_LOCATOR_METHODS.includes(l.method) && Array.isArray(l.args)
-    && l.args.every((a) => !!a && (a.type === "string" ? typeof a.value === "string" : a.type === "object" && !!a.value && typeof a.value === "object"));
+    && l.args.every((a) => !!a && (a.type === "string" ? typeof a.value === "string" : a.type === "object" && !!a.value && typeof a.value === "object" && !Array.isArray(a.value)));
   const validStep = (s) => {
     if (s?.kind === "goto") return typeof s.url === "string";
     if (s?.kind === "action") return SUPPORTED_ACTION_METHODS.includes(s.action) && validLocator(s.locator) && strings(s.args);
@@ -280,7 +280,15 @@ async function exportSpecs(plan, { approvals, baseUrl } = {}, { outDir, root, fo
   const existing = await fs.promises.lstat(resolvedOut).catch(() => null);
   const exists = existing !== null;
   if (exists && !force) throw new ExportError(`${outDir} already exists (use force to overwrite)`, "EXP005");
-  if (exists && !(existing.isDirectory() && await fs.promises.access(path.join(resolvedOut, "diff.json")).then(() => true, () => false))) {
+  const isPreviousExport = async () => {
+    try {
+      const diff = JSON.parse(await fs.promises.readFile(path.join(resolvedOut, "diff.json"), "utf8"));
+      return diff.schemaVersion === SCHEMA_VERSION && Array.isArray(diff.entries);
+    } catch {
+      return false;
+    }
+  };
+  if (exists && !(existing.isDirectory() && await isPreviousExport())) {
     throw new ExportError(`${outDir}: not a previous export; refusing to replace it`, "EXP005");
   }
 

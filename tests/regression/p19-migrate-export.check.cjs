@@ -288,3 +288,17 @@ test("--force never replaces the root, a foreign directory or a path behind a sy
   assert.equal(fs.readFileSync(path.join(dir, "src", "code.js"), "utf8"), "keep");
   assert.deepEqual(fs.readdirSync(outside), []);
 });
+
+test("an array-valued locator argument and a look-alike diff.json are refused", async (t) => {
+  const dir = temp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const step = { kind: "action", action: "click", locator: { method: "getByRole", args: [{ type: "object", value: ["x"] }] }, args: [], line: 1 };
+  const plan = { schemaVersion: 1, warningCount: 0, plan: [{ id: "t0001", name: "x", file: "x.spec.ts", steps: [step] }] };
+  await assert.rejects(exportSpecs(plan, {}, { outDir: path.join(dir, "out"), root: dir }), { code: "EXP001" });
+
+  fs.mkdirSync(path.join(dir, "notes"));
+  fs.writeFileSync(path.join(dir, "notes", "diff.json"), "my own file");
+  const good = await importSpecs(["basic.spec.ts"], { root: FIXDIR });
+  await assert.rejects(exportSpecs(good, {}, { outDir: "notes", root: dir, force: true }), { code: "EXP005" });
+  assert.equal(fs.readFileSync(path.join(dir, "notes", "diff.json"), "utf8"), "my own file");
+});
