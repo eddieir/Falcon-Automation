@@ -94,3 +94,10 @@ test("compat run: a manifest entry that points outside the downloaded directory 
   fs.writeFileSync(p, JSON.stringify([{ id: "C01", repo: "x", commit: "0", licence: "n/a", path: "p", file: "../outside.ts", sha256: "0" }]));
   await assert.rejects(compatRun({ manifestPath: p, dir, fixtureDir: FIXTURE }), /outside root/);
 });
+
+test("compat run refuses a manifest id that is not a plain name", async () => {
+  const dir = temp();
+  const manifest = path.join(dir, "m.json");
+  fs.writeFileSync(manifest, JSON.stringify([{ id: "../../etc", path: "a.spec.ts", sha256: "0", file: "a.spec.ts" }]));
+  await assert.rejects(() => compatRun({ manifestPath: manifest, dir, fixtureDir: dir }), /plain names/);
+});

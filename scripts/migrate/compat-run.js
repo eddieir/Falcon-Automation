@@ -85,6 +85,8 @@ async function playwright(dir, baseURL) {
 
 async function compatRun({ manifestPath, dir, fixtureDir }) {
   const manifest = JSON.parse(await fs.promises.readFile(manifestPath, "utf8"));
+  // The id names a directory under the fixture folder, so it must be a plain name.
+  if (!Array.isArray(manifest) || !manifest.every((m) => m && typeof m.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(m.id))) throw new Error("manifest ids must be plain names (letters, digits, - and _)");
   const root = await fs.promises.realpath(dir);
   const report = { schemaVersion: 1, files: [], totals: {} };
   const work = path.join(ROOT, `.falcon-compat-${process.pid}-${Date.now()}`);

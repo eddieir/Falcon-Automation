@@ -87,6 +87,8 @@ function isPageIdentifier(node) {
  * substitutions are all such values, a validated regular expression literal, or a `const` declared that way.
  * Returns a string, an integer, a boolean, `{ pattern, flags }`, or undefined.
  */
+const MAX_RESOLVED_LENGTH = 64 * 1024;
+
 function resolveValue(node, consts) {
   if (!node) return undefined;
   if (ts.isStringLiteralLike(node)) return node.text;
@@ -107,6 +109,8 @@ function resolveValue(node, consts) {
       const v = resolveValue(span.expression, consts);
       if (typeof v !== "string" && typeof v !== "number") return undefined;
       out += String(v) + span.literal.text;
+      // A chain of constants that each repeat the last would double in size every line.
+      if (out.length > MAX_RESOLVED_LENGTH) return undefined;
     }
     return out;
   }

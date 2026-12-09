@@ -164,3 +164,17 @@ test("test.use with a few literal options is carried to the exported file; anyth
     assert.equal(Shapes.useOk(use), false, JSON.stringify(use));
   }
 });
+
+test("a chain of constants that doubles each line is refused, not expanded", async () => {
+  const dir = temp();
+  const lines = ['const c0 = "aaaaaaaaaaaaaaaa";'];
+  for (let i = 1; i <= 40; i++) lines.push(`const c${i} = \`\${c${i - 1}}\${c${i - 1}}\`;`);
+  lines.push('test("big", async ({ page }) => { await page.goto("/"); await page.getByText(c40).click(); });');
+  specIn(dir, "big.spec.ts", lines.join("\n"));
+  const before = process.memoryUsage().heapUsed;
+  const r = await importSpecs(["big.spec.ts"], { root: dir, granularity: "test" });
+  assert.equal(r.plan.length, 0);
+  assert.deepEqual(r.omitted.map((o) => o.name), ["big"]);
+  assert.ok(JSON.stringify(r).length < 100000, "the plan must stay small");
+  assert.ok(process.memoryUsage().heapUsed - before < 100 * 1024 * 1024);
+});
