@@ -77,9 +77,12 @@ async function playwright(dir, baseURL) {
   await fs.promises.writeFile(config,
     `const { defineConfig } = require(${JSON.stringify(path.join(ROOT, "node_modules/@playwright/test"))});\n` +
     `module.exports = defineConfig({ testDir: ${JSON.stringify(dir)}, use: { baseURL: ${JSON.stringify(baseURL)}, headless: true, proxy: { server: "http://127.0.0.1:9", bypass: ${JSON.stringify(bypass)} } }, workers: 1, retries: 0, reporter: [["json"]] });\n`);
-  const r = await run(process.execPath, [path.join(ROOT, "node_modules/@playwright/test/cli.js"), "test", "-c", config], { cwd: dir });
-  let stats = null;
-  try { stats = JSON.parse(r.stdout).stats; } catch { /* no report: counted as not passed */ }
+  const exec = () => run(process.execPath, [path.join(ROOT, "node_modules/@playwright/test/cli.js"), "test", "-c", config], { cwd: dir });
+  const parse = (r) => { try { return JSON.parse(r.stdout).stats; } catch { return null; } };
+  let r = await exec();
+  let stats = parse(r);
+  // A run that left no report at all (the browser or the runner died under load) says nothing about the tests: try once more.
+  if (!stats) { r = await exec(); stats = parse(r); }
   return { ...r, expected: stats ? stats.expected : 0, unexpected: stats ? stats.unexpected : 0, total: stats ? stats.expected + stats.unexpected + stats.skipped + stats.flaky : 0 };
 }
 
@@ -139,6 +142,7 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
         const mutOut = path.join(work, `${m.id}-mutated`);
         await exportSpecs(mutatedPlan, {}, { outDir: mutOut, root: work });
         const fail = await playwright(mutOut, baseURL);
+        entry.mutationRun = { mutated, expected: fail.expected, unexpected: fail.unexpected, status: fail.status };
         entry.mutationFails = mutated === granular.plan.length && fail.unexpected === granular.plan.length && fail.expected === 0 && !/ERR_ABORTED|net::ERR/.test(fail.stdout + fail.stderr);
       }
       report.files.push(entry);
