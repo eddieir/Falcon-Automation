@@ -49,11 +49,13 @@ function serve(fixtureDir) {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
+// Only a path on the fixture itself: resolved like a browser would (so "/\\host" and "//host" are caught), same origin required.
+const isLocalPath = (u) => { try { return new URL(u, "http://fixture.invalid").origin === "http://fixture.invalid" && u.startsWith("/"); } catch { return false; } };
 const stripLines = (steps) => steps.map(({ line, ...rest }) => rest);
 
 async function playwright(dir, baseURL) {
   const config = path.join(dir, "playwright.config.js");
-  // Any request not for the fixture goes to a dead proxy, so nothing can reach another host.
+  // Defence in depth only: non-loopback hosts go to a dead proxy. The real guard is isLocalPath above; Chromium does not proxy loopback by default.
   const bypass = new URL(baseURL).host;
   await fs.promises.writeFile(config,
     `const { defineConfig } = require(${JSON.stringify(path.join(ROOT, "node_modules/@playwright/test"))});\n` +
@@ -85,7 +87,7 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
 
       // Exported specs run in a browser, so a test that names a host (or file:// path) is never run: only
       // paths relative to the local fixture are allowed, and everything else is refused and listed.
-      const absolute = granular.plan.filter((t) => t.steps.some((s) => s.kind === "goto" && !/^\/(?!\/)/.test(s.url)));
+      const absolute = granular.plan.filter((t) => t.steps.some((s) => s.kind === "goto" && !isLocalPath(s.url)));
       if (absolute.length > 0) {
         entry.refusedNotRun = absolute.map((t) => t.name);
         granular.plan = granular.plan.filter((t) => !absolute.includes(t));

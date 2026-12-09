@@ -106,7 +106,7 @@ async function main(argv) {
   try {
     args = parseArgs(argv);
   } catch (e) {
-    process.stderr.write(`${e.message}\n`);
+    process.stderr.write(`${sanitizeField(e.message)}\n`);
     return 2;
   }
   let root;
@@ -124,7 +124,7 @@ async function main(argv) {
     }
     await assertSafeOutput(out, root, files);
   } catch (e) {
-    process.stderr.write(`${e.code || "ERR"}: ${e.message}\n`);
+    process.stderr.write(`${e.code || "ERR"}: ${sanitizeField(e.message)}\n`);
     return 2;
   }
 
@@ -133,10 +133,10 @@ async function main(argv) {
     result = await importSpecs(files, { root, granularity: args.mode === "tests" ? "test" : "file" });
   } catch (e) {
     if (e instanceof ImportError) {
-      process.stderr.write(`${e.code}: ${e.message}\n`);
+      process.stderr.write(`${e.code}: ${sanitizeField(e.message)}\n`);
       return 2;
     }
-    process.stderr.write(`ERR: ${e.message}\n`);
+    process.stderr.write(`ERR: ${sanitizeField(e.message)}\n`);
     return 1;
   }
 
@@ -170,7 +170,7 @@ if (require.main === module) {
   main(process.argv.slice(2))
     .then((code) => process.exit(code))
     .catch((e) => {
-      process.stderr.write(`ERR: ${e.message}\n`);
+      process.stderr.write(`ERR: ${sanitizeField(e.message)}\n`);
       process.exit(1);
     });
 }

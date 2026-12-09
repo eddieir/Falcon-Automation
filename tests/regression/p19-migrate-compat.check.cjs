@@ -71,6 +71,7 @@ test("compat run: a test that goes to an absolute URL is never run, and nothing 
   fs.writeFileSync(path.join(dir, "ext.spec.ts"), [
     'import { expect, test } from "@playwright/test";',
     `test("external", async ({ page }) => { await page.goto("http://127.0.0.1:${other.address().port}/items"); await expect(page.getByRole("heading", { name: "Items" })).toBeVisible(); });`,
+    'test("backslash", async ({ page }) => { await page.goto("/\\\\other.invalid/items"); await expect(page.getByRole("heading", { name: "Items" })).toBeVisible(); });',
     'test("local", async ({ page }) => { await page.goto("/items"); await expect(page.getByRole("heading", { name: "Items" })).toBeVisible(); });',
   ].join("\n"));
   const { p } = manifestFor(dir, "ext.spec.ts");
@@ -78,7 +79,7 @@ test("compat run: a test that goes to an absolute URL is never run, and nothing 
     const report = await compatRun({ manifestPath: p, dir, fixtureDir: FIXTURE });
     const e = report.files[0];
     assert.deepEqual(e.testsImported, ["local"]);
-    assert.deepEqual(e.refusedNotRun, ["external"]);
+    assert.deepEqual(e.refusedNotRun, ["external", "backslash"]);
     assert.ok(e.testsNotMigrated.some((o) => o.name === "external" && /absolute URL/.test(o.reason)));
     assert.equal(e.localRunPassed, true);
     assert.equal(hits, 0, "the other host was never contacted");
