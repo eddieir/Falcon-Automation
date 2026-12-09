@@ -1,0 +1,9 @@
+{
+ "/dashboard": {
+  "redirect": "/login"
+ },
+ "/private-items": {
+  "redirect": "/login"
+ },
+ "/login": "login.html"
+}

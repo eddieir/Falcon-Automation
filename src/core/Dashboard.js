@@ -897,7 +897,15 @@ class Dashboard {
                     const decision = await this._locatorMemory.decide(kind, key, {
                         proposalId, expectedRevision, actor: "dashboard", note: typeof note === "string" ? note : undefined,
                     });
-                    if (!decision.ok) return res.status(decision.status).json({ error: decision.error });
+                    if (!decision.ok) {
+                        // 409/stale responses carry `currentRevision` so an
+                        // authorized caller can refresh instead of guessing
+                        // (M85-2: only ever surfaced here, behind the token
+                        // check above — a 401 above never reaches this line).
+                        const body = { error: decision.error };
+                        if (typeof decision.currentRevision === "string") body.currentRevision = decision.currentRevision;
+                        return res.status(decision.status).json(body);
+                    }
                     try {
                         const e = decision.entry || {};
                         const id = e.identity || {};
@@ -1026,13 +1034,21 @@ class Dashboard {
     async stop() {
         const Middleware = require("./Middleware");
         if (Middleware._emitter === this._emitter) Middleware.setEmitter(null);
+        const server = this._server;
         if (this._io) {
             const io = this._io;
             this._io = null;
-            await new Promise(resolve => io.close(resolve));
+            const ioClosed = new Promise(resolve => io.close(resolve));
+            // io.close() also closes the HTTP server and waits for every open connection; one that never
+            // finishes (a half-sent request, a stuck websocket) would hold shutdown, and the test process
+            // with it, until its own timeout. Drop whatever is still connected once the server stopped listening.
+            server?.closeAllConnections?.();
+            await ioClosed;
         }
-        if (this._server?.listening) {
-            await new Promise(resolve => this._server.close(resolve));
+        if (server?.listening) {
+            const closed = new Promise(resolve => server.close(resolve));
+            server.closeAllConnections?.();
+            await closed;
         }
         this._server = null;
     }

@@ -66,3 +66,7 @@ fixtures/identities.json
 # G-04 live provider check evidence (tests/live/) — never commit, may be
 # regenerated locally with FALCON_LIVE_PROVIDER_TESTS=1.
 /live-evidence/
+
+# npm run demo work directory (removed on exit)
+.falcon-demo-*/
+.falcon-compat-*/

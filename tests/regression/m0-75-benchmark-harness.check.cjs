@@ -91,7 +91,11 @@ test("run file: every workload is covered by every tool the same number of times
 
 test("run file: primary locators are neutral, one per fixture, never the ground-truth attribute", () => {
   const corpus = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "fixtures", "benchmark", "manifest.json"), "utf8"));
-  assert.deepEqual(run.locators.map((l) => l.id).sort(), corpus.fixtures.map((f) => f.id).sort());
+  // Added to the corpus after this run was recorded; the stored results are not rewritten.
+  const addedSinceRun = new Set(["wrong-destination-f1", "wrong-target-f1"]);
+  const measured = corpus.fixtures.map((f) => f.id).filter((id) => !addedSinceRun.has(id));
+  assert.equal(corpus.fixtures.length - measured.length, addedSinceRun.size, "a listed later case no longer exists");
+  assert.deepEqual(run.locators.map((l) => l.id).sort(), measured.sort());
   for (const l of run.locators) {
     assert.ok(l.selector && !/benchmark-ground-truth/.test(l.selector), l.id);
     assert.match(l.basis, /^(data-testid|id|name|aria-label|css-path)/);

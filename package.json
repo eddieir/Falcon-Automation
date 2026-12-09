@@ -24,7 +24,7 @@
     "demo:gate": "node scripts/demo/gate-run.js",
     "demo:record-run": "node scripts/demo/record-run.js",
     "demo:build": "node scripts/demo/media/build.js",
-    "test:demo":"playwright test -c playwright.demo.config.js",
+    "test:demo": "playwright test -c playwright.demo.config.js",
     "demo:record": "npm run test:demo && node docs/demo/build-ui-test-recording.js",
     "report": "allure awesome allure-results -o allure-report && allure open allure-report",
     "test": "npm run test:regression && npm run test:browser",
@@ -47,6 +47,9 @@
     "history:check": "node scripts/history.js check",
     "dashboard": "node scripts/dashboard.js",
     "fixture:serve": "node scripts/fixture/server.js",
+    "migrate:import": "node scripts/migrate/import.js",
+    "migrate:export": "node scripts/migrate/export.js",
+    "demo": "node scripts/onboarding/demo.js",
     "bench:parallel": "node scripts/benchmark/parallel.js",
     "bench:approved-workers": "node scripts/benchmark/approved-workers.js",
     "production:event": "node scripts/production-cycle/append-event.js",
@@ -79,7 +82,8 @@
     "pixelmatch": "^8.0.0",
     "playwright": "1.65.1",
     "pngjs": "^7.0.0",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "typescript": "5.9.3"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

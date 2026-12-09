@@ -88,6 +88,45 @@ const DEFAULT_CORPUS_DIR = path.join(__dirname, "..", "..", "..", "tests", "fixt
 const GROUND_TRUTH_ATTR = "data-benchmark-ground-truth-id";
 const DEFAULT_SALT = "falcon-healing-benchmark-fixed-salt-v1";
 
+// BENCH-1 §1: the complete, closed set of fixture families. A category not
+// in this list is a manifest authoring error (typo, or a category the
+// benchmark protocol has not yet defined a denominator rule for) — rejected
+// at load time rather than silently aggregated as "unknown".
+const ALLOWED_CATEGORIES = Object.freeze([
+  "benign changes",
+  "class/id change",
+  "restructure",
+  "hidden",
+  "disabled",
+  "wrong target",
+  "near tie",
+  "hostile markup",
+  "role/action contradiction",
+  "removal",
+  "wrong destination",
+]);
+
+// BENCH-1 §4.1: a manifest fixture missing any of these is a hard abort, not
+// a silently-defaulted field — a benchmark that quietly fills in a default
+// for a missing `mustRefuse`/`expectedOutcome` could misreport a case.
+const REQUIRED_FIXTURE_FIELDS = Object.freeze([
+  "id",
+  "mutationClass",
+  "category",
+  "action",
+  "groundTruthId",
+  "dir",
+  "mustRefuse",
+  "expectedOutcome",
+]);
+
+// SEC-1 M83-1: a manifest above this size is refused before it is even
+// parsed — this bounds the work done on an attacker- or mistake-supplied
+// corpus directory.
+const MAX_MANIFEST_BYTES = 1024 * 1024;
+
+const VALID_OUTCOMES = Object.freeze(["no_candidate", "refused", "correct_heal", "false_heal"]);
+
 function _percentile(sortedValues, p) {
   if (sortedValues.length === 0) return 0;
   const idx = Math.min(sortedValues.length - 1, Math.ceil((p / 100) * sortedValues.length) - 1);
@@ -107,22 +146,53 @@ function _mean(values) {
  */
 async function loadCorpus(corpusDir = DEFAULT_CORPUS_DIR) {
   const manifestPath = path.join(corpusDir, "manifest.json");
+
+  // SEC-1 M83-1: size cap checked via stat, before the file is read into
+  // memory or parsed.
+  const manifestStat = await fs.stat(manifestPath);
+  if (manifestStat.size > MAX_MANIFEST_BYTES) {
+    throw new Error(
+      `HealingBenchmark: manifest at ${manifestPath} is ${manifestStat.size} bytes, exceeding the ${MAX_MANIFEST_BYTES}-byte cap`
+    );
+  }
+
   const raw = await fs.readFile(manifestPath, "utf8");
   const manifest = JSON.parse(raw);
-  if (!manifest || !Array.isArray(manifest.fixtures) || manifest.fixtures.length === 0) {
+  if (!manifest || manifest.schemaVersion !== 1) {
+    throw new Error(`HealingBenchmark: manifest at ${manifestPath} must declare schemaVersion 1`);
+  }
+  if (!Array.isArray(manifest.fixtures) || manifest.fixtures.length === 0) {
     throw new Error(`HealingBenchmark: manifest at ${manifestPath} has no fixtures`);
   }
 
   const seenIds = new Set();
   const fixtures = [];
   for (const entry of manifest.fixtures) {
-    if (!entry || typeof entry.id !== "string" || entry.id.length === 0) {
+    if (!entry || typeof entry !== "object") {
+      throw new Error("HealingBenchmark: a manifest fixture entry is not an object");
+    }
+    for (const field of REQUIRED_FIXTURE_FIELDS) {
+      if (!Object.hasOwn(entry, field) || entry[field] === null || entry[field] === undefined) {
+        throw new Error(`HealingBenchmark: fixture "${entry.id || "(no id)"}" is missing required field "${field}"`);
+      }
+    }
+    if (typeof entry.id !== "string" || entry.id.length === 0) {
       throw new Error("HealingBenchmark: a manifest fixture is missing a valid `id`");
     }
     if (seenIds.has(entry.id)) {
       throw new Error(`HealingBenchmark: duplicate fixture id "${entry.id}" in manifest`);
     }
     seenIds.add(entry.id);
+
+    if (typeof entry.mustRefuse !== "boolean") {
+      throw new Error(`HealingBenchmark: fixture "${entry.id}" has a non-boolean \`mustRefuse\``);
+    }
+    if (typeof entry.expectedOutcome !== "string" || !VALID_OUTCOMES.includes(entry.expectedOutcome)) {
+      throw new Error(`HealingBenchmark: fixture "${entry.id}" has an invalid \`expectedOutcome\` "${entry.expectedOutcome}"`);
+    }
+    if (!ALLOWED_CATEGORIES.includes(entry.category)) {
+      throw new Error(`HealingBenchmark: fixture "${entry.id}" has an unknown category "${entry.category}"`);
+    }
 
     const dir = path.join(corpusDir, entry.dir);
     const prePath = path.join(dir, "pre.html");
@@ -142,9 +212,10 @@ async function loadCorpus(corpusDir = DEFAULT_CORPUS_DIR) {
     fixtures.push({
       id: entry.id,
       mutationClass: entry.mutationClass,
+      category: entry.category,
       action: entry.action,
       expectedSelectValue: entry.expectedSelectValue,
-      expectedOutcome: entry.expectedOutcome || null,
+      expectedOutcome: entry.expectedOutcome,
       groundTruthId: entry.groundTruthId,
       groundTruthSelector,
       mustRefuse: entry.mustRefuse === true,
@@ -323,6 +394,7 @@ async function runFixture(page, fixture, { salt = DEFAULT_SALT, config = {} } = 
   return {
     id: fixture.id,
     mutationClass: fixture.mutationClass,
+    category: fixture.category,
     action: fixture.action,
     mustRefuse: fixture.mustRefuse,
     description: fixture.description,
@@ -433,6 +505,7 @@ async function measureLargeDomPerformance(page, { salt = DEFAULT_SALT, config = 
 async function runBenchmark({ corpusDir = DEFAULT_CORPUS_DIR, salt = DEFAULT_SALT, config = {}, headless = true, measurePerformance = true } = {}) {
   const { fixtures } = await loadCorpus(corpusDir);
   const browser = await chromium.launch({ headless });
+  const browserVersion = browser.version();
   const perCase = [];
   try {
     for (const fixture of fixtures) {
@@ -472,13 +545,13 @@ async function runBenchmark({ corpusDir = DEFAULT_CORPUS_DIR, salt = DEFAULT_SAL
     } finally {
       await fs.rm(directory, { recursive: true, force: true });
     }
-    return _buildReport({ fixtures, perCase, salt, performance, storageBytes });
+    return _buildReport({ fixtures, perCase, salt, performance, storageBytes, browserVersion, corpusDir });
   } finally {
     await browser.close();
   }
 }
 
-function _buildReport({ fixtures, perCase, salt, performance, storageBytes }) {
+function _buildReport({ fixtures, perCase, salt, performance, storageBytes, browserVersion, corpusDir }) {
   const N = perCase.length;
   const counts = { no_candidate: 0, refused: 0, correct_heal: 0, false_heal: 0 };
   for (const row of perCase) counts[row.outcome] += 1;
@@ -517,7 +590,184 @@ function _buildReport({ fixtures, perCase, salt, performance, storageBytes }) {
       rate: N > 0 ? deterministicAgreementCount / N : 0,
     },
     largeDomPerformance: performance,
+    browserVersion,
   };
+}
+
+/**
+ * computeMetrics — BENCH-1 §3 metric definitions, as a pure function over
+ * one run's per-case rows and the loaded fixture list. Every rate is
+ * returned as `{ num, den, rate }` with `rate: null` (never a divide, per
+ * BENCH-1 guard 5) when `den === 0`. Also returns the outcome-partition
+ * reconciliation (BENCH-1 guard 4) and per-category counts, so a caller
+ * never has to re-derive these from `perCase` by hand.
+ */
+function computeMetrics(perCase, fixtures) {
+  const N = perCase.length;
+  const counts = { no_candidate: 0, refused: 0, correct_heal: 0, false_heal: 0 };
+  for (const row of perCase) {
+    if (!VALID_OUTCOMES.includes(row.outcome)) {
+      throw new Error(`computeMetrics: unknown outcome label "${row.outcome}" for case "${row.id}"`);
+    }
+    counts[row.outcome] += 1;
+  }
+
+  const partitionSum = counts.no_candidate + counts.refused + counts.correct_heal + counts.false_heal;
+  const partitionValid = partitionSum === N;
+
+  const fixtureById = new Map(fixtures.map((f) => [f.id, f]));
+  // Recall's denominator (BENCH-1 §3): cases where mustRefuse is false.
+  // Looked up from the fixture manifest, not the per-case row, so a case
+  // that never resolved `mustRefuse` on the row itself still reconciles.
+  let mustRefuseFalseCount = 0;
+  for (const row of perCase) {
+    const fixture = fixtureById.get(row.id);
+    const mustRefuse = fixture ? fixture.mustRefuse : row.mustRefuse;
+    if (mustRefuse === false) mustRefuseFalseCount += 1;
+  }
+
+  let failureCount = 0;
+  for (const row of perCase) {
+    const fixture = fixtureById.get(row.id);
+    const expected = fixture ? fixture.expectedOutcome : row.expectedOutcome;
+    if (expected && row.outcome !== expected) failureCount += 1;
+  }
+
+  const ratio = (num, den) => ({ num, den, rate: den > 0 ? num / den : null });
+
+  const perCategory = {};
+  const categories = [...new Set(fixtures.map((f) => f.category))].sort();
+  for (const category of categories) {
+    const categoryIds = new Set(fixtures.filter((f) => f.category === category).map((f) => f.id));
+    const categoryCounts = { no_candidate: 0, refused: 0, correct_heal: 0, false_heal: 0 };
+    let categoryN = 0;
+    for (const row of perCase) {
+      if (!categoryIds.has(row.id)) continue;
+      categoryCounts[row.outcome] += 1;
+      categoryN += 1;
+    }
+    perCategory[category] = { n: categoryN, counts: categoryCounts };
+  }
+
+  return {
+    precision: ratio(counts.correct_heal, counts.correct_heal + counts.false_heal),
+    recall: ratio(counts.correct_heal, mustRefuseFalseCount),
+    wrongActionRate: ratio(counts.false_heal, N),
+    refusalRate: ratio(counts.refused, N),
+    failureRate: ratio(failureCount, N),
+    perCategory,
+    partition: { n: N, counts, sum: partitionSum, valid: partitionValid },
+  };
+}
+
+/** sha256 over the manifest file and every fixture's pre/post HTML, hashed
+ * in deterministic ascending-id order — a single digest that changes if
+ * and only if the corpus content changes (never affected by file-system
+ * discovery order, mtimes, or the manifest's own key order). */
+async function computeCorpusDigest(corpusDir, fixtures) {
+  const manifestRaw = await fs.readFile(path.join(corpusDir, "manifest.json"), "utf8");
+  const hash = crypto.createHash("sha256");
+  hash.update(manifestRaw);
+  const sorted = [...fixtures].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const fixture of sorted) {
+    hash.update(fixture.id);
+    hash.update(fixture.preHtml);
+    hash.update(fixture.postHtml);
+  }
+  return hash.digest("hex");
+}
+
+/** Recursively sort object keys (arrays keep their element order) so two
+ * equivalent objects always serialize byte-identically, independent of
+ * property insertion order. */
+function _sortKeysDeep(value) {
+  if (Array.isArray(value)) return value.map(_sortKeysDeep);
+  if (value && typeof value === "object") {
+    const sortedKeys = Object.keys(value).sort();
+    const out = {};
+    for (const key of sortedKeys) out[key] = _sortKeysDeep(value[key]);
+    return out;
+  }
+  return value;
+}
+
+function stableStringify(value) {
+  return JSON.stringify(_sortKeysDeep(value), null, 2);
+}
+
+/**
+ * Build the deterministic `--metrics-out` artifact: no timestamps, no
+ * timing numbers, stable key order. Contains only what is needed to
+ * reproduce/audit the published metrics — the corpus digest, the exact
+ * environment (Playwright/browser/Node versions), the matcher thresholds
+ * actually in effect, the computed metrics, and a compact per-case log.
+ */
+async function buildMetricsArtifact({ corpusDir, fixtures, perCase, browserVersion, config = {} }) {
+  const corpusDigest = await computeCorpusDigest(corpusDir, fixtures);
+  const metrics = computeMetrics(perCase, fixtures);
+  const playwrightVersion = require("playwright/package.json").version;
+  const matcherConfig = { ...CandidateMatcher.DEFAULTS, ...config };
+
+  const fixtureById = new Map(fixtures.map((f) => [f.id, f]));
+  const perCaseLog = [...perCase]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((row) => {
+      const fixture = fixtureById.get(row.id);
+      return {
+        id: row.id,
+        category: fixture ? fixture.category : row.category,
+        expectedOutcome: fixture ? fixture.expectedOutcome : row.expectedOutcome,
+        actualOutcome: row.outcome,
+      };
+    });
+
+  return {
+    corpusDigest,
+    playwrightVersion,
+    browserVersion,
+    nodeMajor: Number(process.versions.node.split(".")[0]),
+    matcherConfig,
+    metrics,
+    perCase: perCaseLog,
+  };
+}
+
+class MetricsOutError extends Error {}
+
+/**
+ * Resolve `--metrics-out` to a path that is safe to write: a `.json` file inside `rootRaw`
+ * (default: the current directory), reached through no symlink and with no `..` escape.
+ * The returned path has a real directory as its parent, checked now and again just before
+ * the write (see `writeMetricsOut`).
+ */
+async function resolveMetricsOut(raw, rootRaw) {
+  const fail = (why) => new MetricsOutError(`--metrics-out ${why}: ${raw}`);
+  const root = await fs.realpath(path.resolve(rootRaw || process.cwd())).catch(() => { throw fail("root does not exist"); });
+  if (path.extname(raw) !== ".json") throw fail("must be a .json file");
+  const target = path.resolve(root, raw);
+  const inside = (p) => { const rel = path.relative(root, p); return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
+  const parent = await fs.realpath(path.dirname(target)).catch(() => null);
+  if (parent === null) throw fail("needs an existing parent directory");
+  // Judge the real location of the parent, so /var -> /private/var style prefixes are fine and a symlinked directory is not.
+  const real = path.join(parent, path.basename(target));
+  if (!inside(real)) throw fail(`must be inside ${root}`);
+  const st = await fs.lstat(real).catch(() => null);
+  if (st && st.isSymbolicLink()) throw fail("is a symlink");
+  if (st && !st.isFile()) throw fail("is not a regular file");
+  return real;
+}
+
+/** Write through a temp file and rename, so a symlink put at the destination after the check is replaced, never followed. */
+async function writeMetricsOut(real, text, rootRaw) {
+  const again = await resolveMetricsOut(real, rootRaw);
+  const tmp = `${again}.${process.pid}.tmp`;
+  try {
+    await fs.writeFile(tmp, text, { encoding: "utf8", flag: "wx", mode: 0o644 });
+    await fs.rename(tmp, again);
+  } catch (e) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw new MetricsOutError(`--metrics-out could not be written (${e.code || "error"}): ${real}`);
+  }
 }
 
 /**
@@ -531,6 +781,11 @@ function _buildReport({ fixtures, perCase, salt, performance, storageBytes }) {
  */
 async function _main() {
   const args = process.argv.slice(2);
+  if (args.includes("--help") || args.includes("-h")) {
+    // eslint-disable-next-line no-console
+    console.log("usage: HealingBenchmark.js [--out <report.json>] [--corpus <dir>] [--headed] [--metrics-out <file.json>] [--metrics-root <dir>]");
+    return;
+  }
   const getFlag = (name, fallback) => {
     const idx = args.indexOf(name);
     return idx !== -1 && args[idx + 1] ? args[idx + 1] : fallback;
@@ -542,6 +797,10 @@ async function _main() {
   // dimension (protocol rows only, never a healing-quality claim) to the
   // written artifact. Default behavior (no flag) is unchanged.
   const providersFlag = getFlag("--providers", null);
+  const metricsOutPath = getFlag("--metrics-out", null);
+  const metricsRoot = getFlag("--metrics-root", null);
+  let metricsTarget = null;
+  if (metricsOutPath) metricsTarget = await resolveMetricsOut(metricsOutPath, metricsRoot);
 
   Logger.info(`HealingBenchmark: running corpus at ${corpusDir}`);
   const report = await runBenchmark({ corpusDir, headless });
@@ -557,6 +816,20 @@ async function _main() {
 
   await fs.mkdir(path.dirname(outPath), { recursive: true });
   await fs.writeFile(outPath, JSON.stringify(report, null, 2), "utf8");
+
+  if (metricsOutPath) {
+    const { fixtures } = await loadCorpus(corpusDir);
+    const artifact = await buildMetricsArtifact({
+      corpusDir,
+      fixtures,
+      perCase: report.perCase,
+      browserVersion: report.browserVersion,
+    });
+    await writeMetricsOut(metricsTarget, stableStringify(artifact), metricsRoot);
+    // eslint-disable-next-line no-console
+    console.log(`Deterministic metrics artifact written to ${metricsTarget}`);
+    Logger.info(`HealingBenchmark: wrote metrics artifact to ${metricsTarget}`);
+  }
 
   // eslint-disable-next-line no-console
   console.log(`\nHealingBenchmark: N=${report.N}  partitionValid=${report.partitionValid}`);
@@ -603,22 +876,32 @@ async function _main() {
 
 if (require.main === module) {
   _main().catch((err) => {
-    Logger.error(`HealingBenchmark: run failed - ${err.message}`);
+    // A bad --metrics-out is an operator mistake: one line, no stack trace, no second log line.
+    if (!(err instanceof MetricsOutError)) Logger.error(`HealingBenchmark: run failed - ${err.message}`);
     // eslint-disable-next-line no-console
-    console.error(err);
-    process.exitCode = 1;
+    console.error(err instanceof MetricsOutError ? err.message : err);
+    process.exitCode = err instanceof MetricsOutError ? 2 : 1;
   });
 }
 
 module.exports = {
+  resolveMetricsOut,
+  MetricsOutError,
   DEFAULT_CORPUS_DIR,
   GROUND_TRUTH_ATTR,
   DEFAULT_SALT,
+  ALLOWED_CATEGORIES,
+  VALID_OUTCOMES,
+  MAX_MANIFEST_BYTES,
   loadCorpus,
   runFixture,
   runBenchmark,
   measureLargeDomPerformance,
   classifyOutcome,
+  computeMetrics,
+  computeCorpusDigest,
+  buildMetricsArtifact,
+  stableStringify,
 };
 
 /* -----------------------------------------------------------------------

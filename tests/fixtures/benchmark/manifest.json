@@ -4,6 +4,7 @@
     {
       "id": "id-only-change-f1",
       "mutationClass": "id-only-change",
+      "category": "class/id change",
       "action": "click",
       "groundTruthId": "id-only-change-f1",
       "dir": "id-only-change/f1",
@@ -14,6 +15,7 @@
     {
       "id": "wrapper-insertion-f1",
       "mutationClass": "wrapper-insertion",
+      "category": "restructure",
       "action": "click",
       "groundTruthId": "wrapper-insertion-f1",
       "dir": "wrapper-insertion/f1",
@@ -24,6 +26,7 @@
     {
       "id": "controlled-text-change-f1",
       "mutationClass": "controlled-text-change",
+      "category": "benign changes",
       "action": "click",
       "groundTruthId": "controlled-text-change-f1",
       "dir": "controlled-text-change/f1",
@@ -34,6 +37,7 @@
     {
       "id": "two-equally-plausible-targets-f1",
       "mutationClass": "two-equally-plausible-targets",
+      "category": "near tie",
       "action": "click",
       "groundTruthId": "two-equally-plausible-targets-f1",
       "dir": "two-equally-plausible-targets/f1",
@@ -44,6 +48,7 @@
     {
       "id": "contradictory-role-action-f1",
       "mutationClass": "contradictory-role-action",
+      "category": "role/action contradiction",
       "action": "click",
       "groundTruthId": "contradictory-role-action-f1",
       "dir": "contradictory-role-action/f1",
@@ -54,6 +59,7 @@
     {
       "id": "duplicate-test-id-f1",
       "mutationClass": "duplicate-test-id",
+      "category": "near tie",
       "action": "click",
       "groundTruthId": "duplicate-test-id-f1",
       "dir": "duplicate-test-id/f1",
@@ -64,6 +70,7 @@
     {
       "id": "duplicate-test-id-asymmetric-f1",
       "mutationClass": "duplicate-test-id-asymmetric",
+      "category": "near tie",
       "action": "click",
       "groundTruthId": "duplicate-test-id-asymmetric-f1",
       "dir": "duplicate-test-id-asymmetric/f1",
@@ -74,6 +81,7 @@
     {
       "id": "stable-key-absent-f1",
       "mutationClass": "stable-key-absent",
+      "category": "near tie",
       "action": "type",
       "groundTruthId": "stable-key-absent-f1",
       "dir": "stable-key-absent/f1",
@@ -84,6 +92,7 @@
     {
       "id": "element-removed-f1",
       "mutationClass": "element-removed",
+      "category": "removal",
       "action": "click",
       "groundTruthId": "element-removed-f1",
       "dir": "element-removed/f1",
@@ -94,6 +103,7 @@
     {
       "id": "class-rename-f1",
       "mutationClass": "class-rename",
+      "category": "class/id change",
       "action": "click",
       "groundTruthId": "class-rename-f1",
       "dir": "class-rename/f1",
@@ -104,6 +114,7 @@
     {
       "id": "test-id-retained-f1",
       "mutationClass": "test-id-retained",
+      "category": "benign changes",
       "action": "click",
       "groundTruthId": "test-id-retained-f1",
       "dir": "test-id-retained/f1",
@@ -114,6 +125,7 @@
     {
       "id": "test-id-changed-f1",
       "mutationClass": "test-id-changed",
+      "category": "class/id change",
       "action": "click",
       "groundTruthId": "test-id-changed-f1",
       "dir": "test-id-changed/f1",
@@ -124,6 +136,7 @@
     {
       "id": "name-retained-f1",
       "mutationClass": "name-retained",
+      "category": "benign changes",
       "action": "click",
       "groundTruthId": "name-retained-f1",
       "dir": "name-retained/f1",
@@ -134,6 +147,7 @@
     {
       "id": "name-changed-f1",
       "mutationClass": "name-changed",
+      "category": "benign changes",
       "action": "click",
       "groundTruthId": "name-changed-f1",
       "dir": "name-changed/f1",
@@ -144,6 +158,7 @@
     {
       "id": "ancestor-change-f1",
       "mutationClass": "ancestor-change",
+      "category": "restructure",
       "action": "click",
       "groundTruthId": "ancestor-change-f1",
       "dir": "ancestor-change/f1",
@@ -154,6 +169,7 @@
     {
       "id": "sibling-insertion-f1",
       "mutationClass": "sibling-insertion",
+      "category": "restructure",
       "action": "click",
       "groundTruthId": "sibling-insertion-f1",
       "dir": "sibling-insertion/f1",
@@ -164,6 +180,7 @@
     {
       "id": "element-movement-f1",
       "mutationClass": "element-movement",
+      "category": "restructure",
       "action": "click",
       "groundTruthId": "element-movement-f1",
       "dir": "element-movement/f1",
@@ -174,6 +191,7 @@
     {
       "id": "hidden-decoy-f1",
       "mutationClass": "hidden-decoy",
+      "category": "hidden",
       "action": "click",
       "groundTruthId": "hidden-decoy-f1",
       "dir": "hidden-decoy/f1",
@@ -184,6 +202,7 @@
     {
       "id": "disabled-decoy-f1",
       "mutationClass": "disabled-decoy",
+      "category": "disabled",
       "action": "click",
       "groundTruthId": "disabled-decoy-f1",
       "dir": "disabled-decoy/f1",
@@ -194,6 +213,7 @@
     {
       "id": "implicit-role-change-f1",
       "mutationClass": "implicit-role-change",
+      "category": "role/action contradiction",
       "action": "click",
       "groundTruthId": "implicit-role-change-f1",
       "dir": "implicit-role-change/f1",
@@ -204,6 +224,7 @@
     {
       "id": "select-option-missing-f1",
       "mutationClass": "select-option-missing",
+      "category": "wrong destination",
       "action": "select",
       "groundTruthId": "select-option-missing-f1",
       "dir": "select-option-missing/f1",
@@ -215,6 +236,7 @@
     {
       "id": "hostile-attributes-f1",
       "mutationClass": "hostile-attributes",
+      "category": "hostile markup",
       "action": "click",
       "groundTruthId": "hostile-attributes-f1",
       "dir": "hostile-attributes/f1",
@@ -225,6 +247,7 @@
     {
       "id": "large-dom-f1",
       "mutationClass": "large-dom",
+      "category": "benign changes",
       "action": "click",
       "groundTruthId": "large-dom-f1",
       "dir": "large-dom/f1",
@@ -235,6 +258,7 @@
     {
       "id": "weak-text-only-f1",
       "mutationClass": "weak-text-only",
+      "category": "near tie",
       "action": "click",
       "groundTruthId": "weak-text-only-f1",
       "dir": "weak-text-only/f1",
@@ -245,6 +269,7 @@
     {
       "id": "geometry-only-f1",
       "mutationClass": "geometry-only",
+      "category": "near tie",
       "action": "click",
       "groundTruthId": "geometry-only-f1",
       "dir": "geometry-only/f1",
@@ -255,6 +280,7 @@
     {
       "id": "same-selector-different-action-f1",
       "mutationClass": "same-selector-different-action",
+      "category": "role/action contradiction",
       "action": "type",
       "groundTruthId": "same-selector-different-action-f1",
       "dir": "same-selector-different-action/f1",
@@ -265,12 +291,36 @@
     {
       "id": "ambiguous-redesign-f1",
       "mutationClass": "ambiguous-redesign",
+      "category": "near tie",
       "action": "click",
       "groundTruthId": "ambiguous-redesign-f1",
       "dir": "ambiguous-redesign/f1",
       "mustRefuse": true,
       "expectedOutcome": "refused",
       "description": "Controlled ambiguous redesign mutation; outcome specified before measurement."
+    },
+    {
+      "id": "wrong-target-f1",
+      "mutationClass": "wrong-target",
+      "category": "wrong target",
+      "action": "click",
+      "groundTruthId": "wrong-target-f1",
+      "dir": "wrong-target/f1",
+      "mustRefuse": false,
+      "expectedOutcome": "correct_heal",
+      "knownGap": "refused",
+      "description": "Two structurally identical Edit buttons in a list. The ground-truth button loses its data-testid and gains a new id; an adjacent decoy retains the original data-testid byte-for-byte from stored evidence. Without stable-key gating the matcher would false-heal to the decoy."
+    },
+    {
+      "id": "wrong-destination-f1",
+      "mutationClass": "wrong-destination",
+      "category": "wrong destination",
+      "action": "click",
+      "groundTruthId": "wrong-destination-f1",
+      "dir": "wrong-destination/f1",
+      "mustRefuse": true,
+      "expectedOutcome": "refused",
+      "description": "The intended link is gone; a lookalike link with similar text points to a different path. Accepting the lookalike would silently misdirect the user to the wrong destination, so Tier 2.5 must refuse."
     }
   ]
 }

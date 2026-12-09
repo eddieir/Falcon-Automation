@@ -681,9 +681,26 @@ class LocatorMemory {
     return trusted?.approvedAlternative ? [_clone(trusted.approvedAlternative)] : [];
   }
 
+  /** Days a pending proposal stays approvable after the matcher last saw it.
+   * FALCON_LOCATOR_PROPOSAL_TTL_DAYS: blank = 30, "0" = never expires. */
+  proposalTtlDays() {
+    const raw = String((this._env || {}).FALCON_LOCATOR_PROPOSAL_TTL_DAYS ?? "").trim();
+    if (raw === "") return 30;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 && n <= 3650 ? n : 30;
+  }
+
+  proposalExpired(pending, now = Date.now()) {
+    const ttl = this.proposalTtlDays();
+    if (!(ttl > 0) || !pending) return false;
+    const seen = Date.parse(pending.lastSeen);
+    // Fail closed: a time that cannot be read, or one more than a day ahead of the clock (so it would never age out), counts as expired.
+    return !Number.isFinite(seen) || seen - now > 86400000 || now - seen > ttl * 86400000;
+  }
+
   decide(kind,key,{proposalId,expectedRevision,actor="dashboard",note}={}) {
     const operation=async () => {
-      const fail=(status,error)=>({ok:false,status,entry:null,error});
+      const fail=(status,error,extra)=>({ok:false,status,entry:null,error,...extra});
       if(!["approve","reject","rollback"].includes(kind) || !V.string(actor,128) || (note!==undefined && (typeof note!=="string" || note.length>500))) return fail(400,"invalid decision");
       if(kind !== "rollback" && !V.string(proposalId,64)) return fail(400,"proposalId required");
       // Rollback is pinned to the whole-entry revision, never to a proposal
@@ -695,7 +712,15 @@ class LocatorMemory {
       const current=this.entries.get(key);
       if(!current) return fail(404,"identity missing");
       const expected=kind === "rollback" ? current.approvedAlternative || current.pendingCandidate : current.pendingCandidate;
-      if(kind === "rollback" ? this._revision(current) !== expectedRevision : current.trust === "revoked" || !expected || expected.proposalId !== proposalId) return fail(409,"stale or revoked proposal");
+      // 84-A5: a 409 on a stale/revoked proposal always names the CURRENT
+      // revision of the entry as it stands right now, so a caller holding a
+      // stale `expectedRevision`/`proposalId` can re-read and retry rather
+      // than being told only that it failed. `currentRevision` is computed
+      // fresh from `current` (never cached), so it can never itself go stale
+      // between the check above and this response.
+      if(kind === "rollback" ? this._revision(current) !== expectedRevision : current.trust === "revoked" || !expected || expected.proposalId !== proposalId) return fail(409,"stale or revoked proposal",{currentRevision:this._revision(current)});
+      if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) Logger.warning(`LocatorMemory: refused to approve an expired proposal (ref=${crypto.createHash("sha256").update(String(key)).digest("hex").slice(0, 12)}, ttlDays=${this.proposalTtlDays()}); reject it, or set FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0.`);
+      if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) return fail(409,"proposal expired; reject it or let the matcher propose it again",{currentRevision:this._revision(current),expired:true});
       // Stage using the same pure state transformations as the low-level API.
       const oldEntries=this.entries,oldRejections=this.rejections,oldQueue=this._queue;
       this.entries=new Map([...oldEntries].map(([k,v])=>[k,_clone(v)])); this.rejections=_clone(oldRejections);
@@ -754,6 +779,7 @@ class LocatorMemory {
       cloned.revision = this._revision(entry);
       if (cloned.pendingCandidate) {
         cloned.pendingCandidate.previouslyRejected = this.previouslyRejected(key, cloned.pendingCandidate.selector);
+        cloned.proposalExpired = this.proposalExpired(cloned.pendingCandidate);
       }
       out[key] = cloned;
     }

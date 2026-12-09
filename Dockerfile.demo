@@ -1,0 +1,10 @@
+# Runs the local onboarding demo (npm run demo). The image tag must match the
+# Playwright version in package.json.
+FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+WORKDIR /app
+RUN chown pwuser:pwuser /app
+USER pwuser
+COPY --chown=pwuser:pwuser package.json package-lock.json ./
+RUN npm ci
+COPY --chown=pwuser:pwuser . .
+CMD ["npm", "run", "demo"]

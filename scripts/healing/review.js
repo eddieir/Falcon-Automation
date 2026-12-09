@@ -19,6 +19,16 @@ const { sanitizeField } = require(path.join("..", "..", "src", "core", "util", "
 // already part of LocatorMemory's public constructor, not a new capability.
 const locatorMemory = new LocatorMemory({ memoryPath: process.env.FALCON_TEST_LOCATOR_MEMORY_PATH });
 
+function ageNote(lastSeen) {
+    const seen = Date.parse(lastSeen);
+    const ttl = locatorMemory.proposalTtlDays();
+    const expired = locatorMemory.proposalExpired({ lastSeen });
+    // An unreadable time is stored as the epoch, and a time well in the future is not an age either.
+    if (!Number.isFinite(seen) || seen < 86400000 || seen - Date.now() > 86400000) return ttl > 0 ? " (age unknown: EXPIRED, cannot be approved)" : "";
+    const days = Math.floor((Date.now() - seen) / 86400000);
+    return ` (${days}d old${ttl > 0 ? `, approvable for ${ttl}d${expired ? ": EXPIRED, cannot be approved" : ""}` : ""})`;
+}
+
 function printList(entries) {
     if (entries.length === 0) {
         console.log("No healing fixes awaiting review.");
@@ -113,7 +123,7 @@ function printLocatorList(entries) {
     console.log(`    runner-up: ${sanitizeField(entry.pendingCandidate.runnerUp?.selector ?? "none")}`);
     console.log(`    evidence: ${sanitizeField(JSON.stringify(entry.pendingCandidate.evidence || {}))}`);
     console.log(`    alternatives: ${sanitizeField(JSON.stringify(entry.pendingCandidate.alternativesConsidered || []))}`);
-    console.log(`    seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}`);
+    console.log(`    seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}${ageNote(entry.pendingCandidate.lastSeen)}`);
     const previouslyRejected = entry.pendingCandidate.previouslyRejected;
     if (previouslyRejected && previouslyRejected.count > 0) {
       const lastBy = sanitizeField(previouslyRejected.lastRejectedBy ?? "(unknown)");
@@ -136,7 +146,7 @@ function printLocatorEntry(entry) {
     console.log(`      proposal: ${sanitizeField(entry.pendingCandidate.proposalId)}`);
     console.log(`      proposed: ${sanitizeField(entry.pendingCandidate.selector)}`);
     console.log(`      scores: ${describeContributions(entry.pendingCandidate.contributions)}`);
-    console.log(`      seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}`);
+    console.log(`      seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}${ageNote(entry.pendingCandidate.lastSeen)}`);
     const previouslyRejected = entry.pendingCandidate.previouslyRejected;
     if (previouslyRejected && previouslyRejected.count > 0) {
       const lastBy = sanitizeField(previouslyRejected.lastRejectedBy ?? "(unknown)");
@@ -151,6 +161,19 @@ function printLocatorEntry(entry) {
       const note = row && row.note ? ` — ${sanitizeField(row.note)}` : "";
       console.log(`      ${row?.at ?? "(unknown time)"} by ${sanitizeField(row?.actor ?? "(unknown)")}${note}`);
     }
+  }
+  // Prior decisions: this is a local review log, not proof of
+  // identity — it records what an operator did here, not who the operator
+  // actually is.
+  if (Array.isArray(entry.decisionHistory) && entry.decisionHistory.length) {
+    console.log("    prior decisions (local review log, not identity proof):");
+    for (const row of entry.decisionHistory) {
+      const note = row && row.note ? ` — ${sanitizeField(row.note)}` : "";
+      const proposed = row?.proposal?.selector ? ` proposed=${sanitizeField(row.proposal.selector)}` : "";
+      console.log(`      ${sanitizeField(row?.at ?? "(unknown time)")} ${sanitizeField(row?.kind ?? "(unknown)")} by ${sanitizeField(row?.actor ?? "(unknown)")}${proposed}${note}`);
+    }
+  } else {
+    console.log("    prior decisions: (none)");
   }
 }
 
@@ -243,7 +266,12 @@ async function main() {
                 expectedRevision: kind === "rollback" ? secondArg : undefined, note: thirdArg,
             });
             if (!decision.ok) {
-                console.error(`Locator decision failed (${decision.status}): ${sanitizeField(decision.error)}`);
+                // 84-A5: on a stale/revoked 409, name the current revision so
+                // the operator can re-read and retry rather than guessing.
+                const staleSuffix = decision.status === 409 && typeof decision.currentRevision === "string"
+                    ? ` Stale: current revision is ${sanitizeField(decision.currentRevision)}.`
+                    : "";
+                console.error(`Locator decision failed (${decision.status}): ${sanitizeField(decision.error)}.${staleSuffix}`);
                 process.exitCode = 1;
                 return;
             }
@@ -260,4 +288,5 @@ async function main() {
     }
 }
 
-main();
+if (require.main === module) main();
+else module.exports = { ageNote };
