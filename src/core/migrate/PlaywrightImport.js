@@ -386,7 +386,7 @@ function walkFile(text, relFile, inventory, tests, omitted) {
 
   const bindings = analyseBindings(sf.statements);
   const fileTaint = [];
-  if (!bindings.test) fileTaint.push({ code: "IMP003", construct: "test is not imported from @playwright/test" });
+  if (!bindings.test) fileTaint.push({ code: "IMP003", construct: bindings.testNames.size > 1 ? "test is only imported under another name (aliased imports are not migrated)" : "test is not imported from @playwright/test" });
   if (bindings.shadowed.has("test")) fileTaint.push({ code: "IMP003", construct: "test is redefined in the file" });
   if (bindings.sideEffectImport) fileTaint.push({ code: "IMP003", construct: "side-effect import" });
 

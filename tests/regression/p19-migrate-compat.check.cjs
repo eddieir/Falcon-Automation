@@ -61,3 +61,35 @@ test("test granularity: tainted scopes, hooks, bindings, arity and awaits all le
   assert.deepEqual(r.plan, [], "nothing here is safe to migrate");
   assert.deepEqual(r.omitted.map((o) => o.name).sort(), ["a", "b", "c", "d", "e", "f", "g", "h"]);
 });
+
+test("compat run: a test that goes to an absolute URL is never run, and nothing reaches another host", async () => {
+  const http = require("node:http");
+  let hits = 0;
+  const other = http.createServer((req, res) => { hits++; res.end("<h1>Items</h1>"); });
+  await new Promise((r) => other.listen(0, "127.0.0.1", r));
+  const dir = temp();
+  fs.writeFileSync(path.join(dir, "ext.spec.ts"), [
+    'import { expect, test } from "@playwright/test";',
+    `test("external", async ({ page }) => { await page.goto("http://127.0.0.1:${other.address().port}/items"); await expect(page.getByRole("heading", { name: "Items" })).toBeVisible(); });`,
+    'test("local", async ({ page }) => { await page.goto("/items"); await expect(page.getByRole("heading", { name: "Items" })).toBeVisible(); });',
+  ].join("\n"));
+  const { p } = manifestFor(dir, "ext.spec.ts");
+  try {
+    const report = await compatRun({ manifestPath: p, dir, fixtureDir: FIXTURE });
+    const e = report.files[0];
+    assert.deepEqual(e.testsImported, ["local"]);
+    assert.deepEqual(e.refusedNotRun, ["external"]);
+    assert.ok(e.testsNotMigrated.some((o) => o.name === "external" && /absolute URL/.test(o.reason)));
+    assert.equal(e.localRunPassed, true);
+    assert.equal(hits, 0, "the other host was never contacted");
+  } finally {
+    await new Promise((r) => other.close(r));
+  }
+});
+
+test("compat run: a manifest entry that points outside the downloaded directory is refused", async () => {
+  const dir = temp();
+  const p = path.join(temp(), "m.json");
+  fs.writeFileSync(p, JSON.stringify([{ id: "C01", repo: "x", commit: "0", licence: "n/a", path: "p", file: "../outside.ts", sha256: "0" }]));
+  await assert.rejects(compatRun({ manifestPath: p, dir, fixtureDir: FIXTURE }), /outside root/);
+});

@@ -77,7 +77,8 @@ async function loadApprovalsMemory(memoryPath, env) {
   } catch {
     throw new ExportError(`${memoryPath}: memory file is not valid JSON`, "EXP007");
   }
-  // The returned store outlives this copy: read it only, never record or decide.
+  // The returned store outlives this copy: read it only, never record or decide. Everything it needs is
+  // loaded into memory by `await memory._queue` below; a test (M87-3) applies a repair after this directory is gone.
   const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "falcon-approvals-"));
   try {
     const copy = path.join(tmpDir, "locator_memory.json");

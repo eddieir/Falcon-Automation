@@ -21,7 +21,7 @@ const http = require("http");
 const crypto = require("crypto");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
-const { importSpecs } = require("../../src/core/migrate/PlaywrightImport");
+const { importSpecs, confinePath } = require("../../src/core/migrate/PlaywrightImport");
 const { exportSpecs } = require("../../src/core/migrate/PlaywrightExport");
 
 const execFileAsync = promisify(execFile);
@@ -53,9 +53,11 @@ const stripLines = (steps) => steps.map(({ line, ...rest }) => rest);
 
 async function playwright(dir, baseURL) {
   const config = path.join(dir, "playwright.config.js");
+  // Any request not for the fixture goes to a dead proxy, so nothing can reach another host.
+  const bypass = new URL(baseURL).host;
   await fs.promises.writeFile(config,
     `const { defineConfig } = require(${JSON.stringify(path.join(ROOT, "node_modules/@playwright/test"))});\n` +
-    `module.exports = defineConfig({ testDir: ${JSON.stringify(dir)}, use: { baseURL: ${JSON.stringify(baseURL)}, headless: true }, workers: 1, retries: 0, reporter: [["line"]] });\n`);
+    `module.exports = defineConfig({ testDir: ${JSON.stringify(dir)}, use: { baseURL: ${JSON.stringify(baseURL)}, headless: true, proxy: { server: "http://127.0.0.1:9", bypass: ${JSON.stringify(bypass)} } }, workers: 1, retries: 0, reporter: [["line"]] });\n`);
   return run(process.execPath, [path.join(ROOT, "node_modules/@playwright/test/cli.js"), "test", "-c", config], { cwd: dir });
 }
 
@@ -70,7 +72,7 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
   try {
     for (const m of manifest) {
       const entry = { id: m.id, repo: m.repo, commit: m.commit, licence: m.licence, path: m.path };
-      const bytes = await fs.promises.readFile(path.join(root, m.file));
+      const bytes = await fs.promises.readFile(await confinePath(root, m.file));
       entry.hashMatches = sha256(bytes) === m.sha256;
       if (!entry.hashMatches) { report.files.push({ ...entry, error: "source hash does not match the manifest" }); continue; }
 
@@ -81,6 +83,15 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
       entry.testsNotMigrated = granular.omitted.map((o) => ({ name: o.name, reason: o.reasons.map((r) => `${r.code} ${r.construct}`).join("; ") }));
       entry.sourceUnchanged = sha256(await fs.promises.readFile(path.join(root, m.file))) === m.sha256;
 
+      // Exported specs run in a browser, so a test that names a host (or file:// path) is never run: only
+      // paths relative to the local fixture are allowed, and everything else is refused and listed.
+      const absolute = granular.plan.filter((t) => t.steps.some((s) => s.kind === "goto" && !/^\/(?!\/)/.test(s.url)));
+      if (absolute.length > 0) {
+        entry.refusedNotRun = absolute.map((t) => t.name);
+        granular.plan = granular.plan.filter((t) => !absolute.includes(t));
+        entry.testsImported = granular.plan.map((t) => t.name);
+        entry.testsNotMigrated.push(...absolute.map((t) => ({ name: t.name, reason: "goto to an absolute URL is never run" })));
+      }
       if (granular.plan.length > 0) {
         const out = path.join(work, m.id);
         await exportSpecs(granular, {}, { outDir: out, root: work });
@@ -98,7 +109,8 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
         for (const f of specFiles) {
           const p = path.join(out, f);
           const text = await fs.promises.readFile(p, "utf8");
-          const changed = text.replace(/(toBeVisible|toHaveText|toContainText)\(("[^"]*")?\)/, (m0) => m0.replace(/\)$/, ")")).replace(/(getByText|getByRole)\(("[^"]*")/, (m0, a, b) => `${a}(${JSON.stringify(`${JSON.parse(b)} (changed)`)}`);
+          // Append a marker to the first literal text a locator looks for (JSON.parse of an escaped string is safe here).
+          const changed = text.replace(/(getByText|getByRole)\(("(?:[^"\\]|\\.)*")/, (m0, a, b) => `${a}(${JSON.stringify(`${JSON.parse(b)} (changed)`)}`);
           if (changed !== text) { await fs.promises.writeFile(p, changed); mutated++; }
         }
         const fail = await playwright(out, baseURL);

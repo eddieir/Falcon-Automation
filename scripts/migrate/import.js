@@ -16,6 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const { importSpecs, ImportError, confinePath, MAX_FILES } = require("../../src/core/migrate/PlaywrightImport");
+const { sanitizeField } = require("../../src/core/util/OutputSafe");
 
 const MAX_DEPTH = 32;
 const MAX_DIR_ENTRIES = 20000; // entries looked at while listing, before any file is read
@@ -116,7 +117,7 @@ async function main(argv) {
     const state = { entries: 0, files: [], skipped: [] };
     for (const p of args.inputs) await listTsFiles(root, p, state);
     files = [...new Set(state.files)].sort();
-    for (const skipped of state.skipped) process.stderr.write(`skipped symlink: ${skipped}\n`);
+    for (const skipped of state.skipped) process.stderr.write(`skipped symlink: ${sanitizeField(skipped)}\n`);
     if (files.length === 0) {
       process.stderr.write("no .ts files found\n");
       return 2;
@@ -141,13 +142,13 @@ async function main(argv) {
 
   const unsupported = result.inventory.filter((i) => i.class === "unsupported");
   if (args.mode === "strict" && result.warningCount > 0) {
-    for (const item of unsupported) process.stderr.write(`${item.file}:${item.line} ${item.code} ${item.construct}\n`);
+    for (const item of unsupported) process.stderr.write(`${sanitizeField(item.file)}:${item.line} ${item.code} ${item.construct}\n`);
     process.stderr.write(`strict mode: ${result.warningCount} unsupported construct(s); no plan written\n`);
     return 3;
   }
   if (args.mode === "tests") {
     for (const o of result.omitted) {
-      process.stderr.write(`not migrated: ${o.file}:${o.line} ${JSON.stringify(o.name)} (${o.reasons.map((r) => `${r.code} ${r.construct}`).join("; ")})\n`);
+      process.stderr.write(`not migrated: ${sanitizeField(o.file)}:${o.line} ${JSON.stringify(o.name)} (${o.reasons.map((r) => `${r.code} ${r.construct}`).join("; ")})\n`);
     }
     if (result.plan.length === 0) {
       process.stderr.write(`tests mode: no test could be imported (${result.omitted.length} not migrated); no plan written\n`);
@@ -158,7 +159,7 @@ async function main(argv) {
   await writeAtomic(out, JSON.stringify(result, null, 2) + "\n");
 
   if (args.mode === "warn") {
-    for (const item of unsupported) process.stderr.write(`warning: ${item.file}:${item.line} ${item.code} ${item.construct}\n`);
+    for (const item of unsupported) process.stderr.write(`warning: ${sanitizeField(item.file)}:${item.line} ${item.code} ${item.construct}\n`);
   }
   const tail = args.mode === "tests" ? `${result.plan.length} imported, ${result.omitted.length} not migrated` : `${result.plan.length} test(s), ${result.warningCount} warning(s)`;
   process.stdout.write(`wrote ${out} (${tail})\n`);
