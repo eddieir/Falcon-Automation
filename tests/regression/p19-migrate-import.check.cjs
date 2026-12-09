@@ -192,6 +192,6 @@ test("diagnostics never echo source text", (t) => {
     const r = spawnSync(process.execPath, [IMPORT_CLI, "leak.spec.ts", "--root", dir, "--out", out, "--mode", mode], { encoding: "utf8" });
     const written = fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "";
     assert.ok(!(r.stdout + r.stderr + written).includes(canary), mode);
-    assert.match(r.stderr, /FirstStatement/);
+    assert.match(r.stderr, /IMP001 (FirstStatement|VariableStatement)/);
   }
 });

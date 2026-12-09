@@ -737,7 +737,7 @@ async function buildMetricsArtifact({ corpusDir, fixtures, perCase, browserVersi
  * already exists as a symlink, rather than silently writing through it to
  * wherever it points. */
 async function _assertNotSymlink(targetPath) {
-  if (path.basename(targetPath).slice(-5) !== ".json" || targetPath.split(/[\\/]/).includes("..")) {
+  if (path.basename(targetPath).slice(-5) !== ".json" || targetPath.split(/[\\/]/).some((seg) => seg.trim().replace(/\.+$/, "") === "" && seg.includes("."))) {
     throw new Error(`HealingBenchmark: --metrics-out must be a .json file path without ".." segments: ${targetPath}`);
   }
   let st;
