@@ -69,3 +69,4 @@ fixtures/identities.json
 
 # npm run demo work directory (removed on exit)
 .falcon-demo-*/
+.falcon-compat-*/

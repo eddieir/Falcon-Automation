@@ -302,3 +302,72 @@ test("an array-valued locator argument and a look-alike diff.json are refused", 
   await assert.rejects(exportSpecs(good, {}, { outDir: "notes", root: dir, force: true }), { code: "EXP005" });
   assert.equal(fs.readFileSync(path.join(dir, "notes", "diff.json"), "utf8"), "my own file");
 });
+
+const http = require("node:http");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const execFileAsync = promisify(execFile);
+
+test("scope: a fill makes the URL uncertain, so no repair is looked up after it", async (t) => {
+  const dir = temp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const fill = { kind: "action", action: "fill", locator: { method: "getByLabel", args: [{ type: "string", value: "Name" }] }, args: ["x"], line: 2 };
+  const memoryPath = await memoryWith(dir, "fill", {}, ["approve"]);
+  const approvals = await loadApprovalsMemory(memoryPath, ENV);
+  const result = await exportSpecs(clickPlan([fill]), { approvals, baseUrl: "https://app.example" }, { outDir: path.join(dir, "out"), root: dir });
+  assert.ok(!fs.readFileSync(path.join(dir, "out", "t0001.spec.ts"), "utf8").includes("#replaced"));
+  assert.ok(result.diff.entries.some((e) => e.reason === "skipped-repair:url-unknown"));
+});
+
+/** Serve /form (only the repaired element), /start (redirects to /other) and /other (only the repaired element too). */
+function scopeServer() {
+  const page = (body) => `<!doctype html><title>t</title>${body}`;
+  const server = http.createServer((req, res) => {
+    if (req.url === "/start") { res.writeHead(302, { location: "/other" }); return res.end(); }
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(page('<button id="replaced" onclick="document.title=\'done\'">Save</button>'));
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+async function runExported(plan, approvals, baseURL) {
+  const outDir = `.tmp-scope-${process.pid}-${Date.now()}`;
+  await exportSpecs(plan, { approvals, baseUrl: baseURL }, { outDir, root: FIXDIR });
+  const abs = path.join(FIXDIR, outDir);
+  const config = path.join(abs, "playwright.config.js");
+  fs.writeFileSync(config,
+    `const { defineConfig } = require(${JSON.stringify(path.join(root, "node_modules/@playwright/test"))});\n` +
+    `module.exports = defineConfig({ testDir: ${JSON.stringify(abs)}, use: { baseURL: ${JSON.stringify(baseURL)}, headless: true, actionTimeout: 2000 }, workers: 1, retries: 0, reporter: [["line"]] });\n`);
+  let result;
+  try {
+    const r = await execFileAsync(process.execPath, [path.join(root, "node_modules/@playwright/test/cli.js"), "test", "-c", config], { cwd: abs, encoding: "utf8", timeout: 90000 });
+    result = { status: 0, out: r.stdout + r.stderr, text: fs.readFileSync(path.join(abs, "t0001.spec.ts"), "utf8") };
+  } catch (e) {
+    result = { status: typeof e.code === "number" ? e.code : 1, out: (e.stdout || "") + (e.stderr || ""), text: fs.readFileSync(path.join(abs, "t0001.spec.ts"), "utf8") };
+  }
+  fs.rmSync(abs, { recursive: true, force: true });
+  return result;
+}
+
+test("scope in a real browser: a repair approved for page A is used on page A and never on the page a redirect lands on", async (t) => {
+  const server = await scopeServer();
+  t.after(() => new Promise((r) => server.close(r)));
+  const baseURL = `http://127.0.0.1:${server.address().port}`;
+  const dir = temp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // The approval is for <origin>/start; the original selector (#save) exists on neither page.
+  const memoryPath = await memoryWith(dir, "redirect", { url: `${baseURL}/start` }, ["approve"]);
+  const approvals = await loadApprovalsMemory(memoryPath, ENV);
+  const planFor = (url) => ({ ...clickPlan(), plan: [{ ...clickPlan().plan[0], steps: [{ kind: "goto", url, line: 1 }, clickPlan().plan[0].steps[1]] }] });
+
+  const onA = await runExported(planFor("/start"), approvals, baseURL);
+  assert.match(onA.text, /new URL\(page\.url\(\)\)\.origin/, "the generated step checks the page it runs on");
+  assert.notEqual(onA.status, 0, `the redirect lands on /other, so the repair must not apply:\n${onA.out}`);
+  assert.match(onA.out, /#save/, "the failure is the source selector being missing");
+  assert.doesNotMatch(onA.out, /ERR_ABORTED|net::ERR/);
+
+  const memoryA = await memoryWith(dir, "pageA", { url: `${baseURL}/form` }, ["approve"]);
+  const approvalsA = await loadApprovalsMemory(memoryA, ENV);
+  const onPage = await runExported(planFor("/form"), approvalsA, baseURL);
+  assert.equal(onPage.status, 0, `the approved page uses the repair:\n${onPage.out}`);
+});

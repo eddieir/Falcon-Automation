@@ -32,7 +32,7 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const LocatorIdentity = require("../locator/LocatorIdentity");
-const { SUPPORTED_LOCATOR_METHODS, SUPPORTED_ACTION_METHODS, SUPPORTED_EXPECT_CHECKS } = require("./PlaywrightImport");
+const { stepShapeOk } = require("./PlaywrightImport");
 
 const SCHEMA_VERSION = 1;
 
@@ -41,9 +41,9 @@ const SCHEMA_VERSION = 1;
 // attempted for it.
 const REPAIRABLE_ACTIONS = { click: "click", fill: "type", selectOption: "select" };
 
-// Actions after which the page's URL can no longer be treated as certain,
-// because any of them may trigger navigation.
-const URL_INVALIDATING_ACTIONS = new Set(["click", "check", "selectOption"]);
+// Every action can change which page the test is on (a click or Enter can
+// navigate, a fill can run script), so none of them leaves the URL certain.
+const URL_INVALIDATING_ACTIONS = new Set(["click", "fill", "check", "selectOption"]);
 
 class ExportError extends Error {
   constructor(message, code) {
@@ -97,19 +97,16 @@ async function loadApprovalsMemory(memoryPath, env) {
  * as code, so each must be one the importer can produce.
  */
 function assertValidPlan(plan) {
-  const strings = (list) => Array.isArray(list) && list.every((v) => typeof v === "string");
-  const validLocator = (l) => !!l && SUPPORTED_LOCATOR_METHODS.includes(l.method) && Array.isArray(l.args)
-    && l.args.every((a) => !!a && (a.type === "string" ? typeof a.value === "string" : a.type === "object" && !!a.value && typeof a.value === "object" && !Array.isArray(a.value)));
-  const validStep = (s) => {
-    if (s?.kind === "goto") return typeof s.url === "string";
-    if (s?.kind === "action") return SUPPORTED_ACTION_METHODS.includes(s.action) && validLocator(s.locator) && strings(s.args);
-    if (s?.kind === "expect") return SUPPORTED_EXPECT_CHECKS.includes(s.check) && validLocator(s.locator) && strings(s.args);
-    return false;
-  };
   for (const t of plan.plan) {
-    if (!t || typeof t.name !== "string" || typeof t.file !== "string" || !Array.isArray(t.steps) || !t.steps.every(validStep)) {
+    if (!t || typeof t.name !== "string" || typeof t.file !== "string" || !Array.isArray(t.steps) || !t.steps.every(stepShapeOk)) {
       throw new ExportError("plan contains a test or step the importer cannot produce", "EXP001");
     }
+  }
+  if (plan.mode === "tests") {
+    if (!Array.isArray(plan.omitted)) throw new ExportError("plan is missing the list of tests that were not migrated", "EXP001");
+    if (plan.plan.length === 0) throw new ExportError("plan has no importable test", "EXP001");
+  } else if (plan.mode !== undefined && plan.mode !== "file") {
+    throw new ExportError("unknown plan mode", "EXP001");
   }
 }
 
@@ -144,18 +141,22 @@ function emitLocator(locator) {
   return `page.${locator.method}(${argsText})`;
 }
 
-function emitStep(step, repairLocator, lines) {
+function emitStep(step, repair, lines) {
   if (step.kind === "goto") {
     lines.push(`  await page.goto(${JSON.stringify(step.url)});`);
     return;
   }
-  const locator = repairLocator || step.locator;
-  const locatorText = emitLocator(locator);
   if (step.kind === "action") {
     const argsText = step.args.map((v) => JSON.stringify(v)).join(", ");
+    // The repair is used only if the page really is the approved scope when the step runs; a requested
+    // URL is not proof of the page (redirects, scripts), so any other page falls back to the source locator.
+    const locatorText = repair
+      ? `(new URL(page.url()).origin + new URL(page.url()).pathname === ${JSON.stringify(repair.scope)} ? ${emitLocator(repair.locator)} : ${emitLocator(step.locator)})`
+      : emitLocator(step.locator);
     lines.push(`  await ${locatorText}.${step.action}(${argsText});`);
     return;
   }
+  const locatorText = emitLocator(step.locator);
   if (step.kind === "expect") {
     const argsText = step.args.map((v) => JSON.stringify(v)).join(", ");
     lines.push(`  await expect(${locatorText}).${step.check}(${argsText});`);
@@ -220,7 +221,10 @@ function resolveRepair(step, approvals, currentUrl, diff, test) {
     return null;
   }
   record(`approved-repair:${entry.revision}`);
-  return { method: "locator", args: [{ type: "string", value: approvedAlternative.selector }] };
+  return {
+    locator: { method: "locator", args: [{ type: "string", value: approvedAlternative.selector }] },
+    scope: `${built.identity.origin}${built.identity.pathname}`,
+  };
 }
 
 function renderTest(test, approvals, baseUrl, diff) {
@@ -234,8 +238,8 @@ function renderTest(test, approvals, baseUrl, diff) {
       emitStep(step, null, lines);
       continue;
     }
-    const repairLocator = resolveRepair(step, approvals, currentUrl, diff, test);
-    emitStep(step, repairLocator, lines);
+    const repair = resolveRepair(step, approvals, currentUrl, diff, test);
+    emitStep(step, repair, lines);
     if (step.kind === "action" && URL_INVALIDATING_ACTIONS.has(step.action)) currentUrl = null;
   }
   lines.push("});");
@@ -257,7 +261,7 @@ async function exportSpecs(plan, { approvals, baseUrl } = {}, { outDir, root, fo
   if (!plan || plan.schemaVersion !== SCHEMA_VERSION || !Array.isArray(plan.plan)) {
     throw new ExportError("unknown or missing plan schema", "EXP001");
   }
-  if (plan.warningCount !== 0) {
+  if (plan.warningCount !== 0 && plan.mode !== "tests") {
     throw new ExportError("plan has unsupported constructs; exporting it would silently drop steps", "EXP008");
   }
   if (!outDir || !root) throw new ExportError("outDir and root are required", "EXP003");
@@ -306,7 +310,7 @@ async function exportSpecs(plan, { approvals, baseUrl } = {}, { outDir, root, fo
       files.push({ path: name, sha256: sha256(Buffer.from(text, "utf8")) });
     }
     diff.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file.localeCompare(b.file)));
-    const diffDocument = buildDiffDoc(diff);
+    const diffDocument = buildDiffDoc(diff, plan);
     await fs.promises.writeFile(path.join(tmpDir, "diff.json"), JSON.stringify(diffDocument, null, 2) + "\n", { mode: 0o600, flag: "wx" });
     files.push({ path: "diff.json", sha256: sha256(Buffer.from(JSON.stringify(diffDocument, null, 2) + "\n", "utf8")) });
 
@@ -326,11 +330,16 @@ async function exportSpecs(plan, { approvals, baseUrl } = {}, { outDir, root, fo
     throw new ExportError(`export failed: ${e.message}`, "EXP006");
   }
 
-  return { files: files.sort((a, b) => a.path.localeCompare(b.path)), diff: buildDiffDoc(diff) };
+  return { files: files.sort((a, b) => a.path.localeCompare(b.path)), diff: buildDiffDoc(diff, plan) };
 }
 
-function buildDiffDoc(diff) {
-  return { schemaVersion: SCHEMA_VERSION, entries: diff };
+function buildDiffDoc(diff, plan) {
+  const doc = { schemaVersion: SCHEMA_VERSION, entries: diff };
+  if (plan && plan.mode === "tests") {
+    doc.mode = "tests";
+    doc.omitted = plan.omitted; // tests the importer could not migrate; written so the export never reads as complete
+  }
+  return doc;
 }
 
 module.exports = {

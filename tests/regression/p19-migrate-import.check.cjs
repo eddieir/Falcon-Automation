@@ -195,3 +195,69 @@ test("diagnostics never echo source text", (t) => {
     assert.match(r.stderr, /IMP001 (FirstStatement|VariableStatement)/);
   }
 });
+
+const cli = (args) => spawnSync(process.execPath, [IMPORT_CLI, ...args], { encoding: "utf8" });
+const GOOD = 'import { test } from "@playwright/test";\ntest("a", async ({ page }) => { await page.goto("/"); });\n';
+
+test("CLI: --out can never overwrite an input, directly, through a symlink or through a hard link", async (t) => {
+  const dir = fs.realpathSync(temp());
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const spec = path.join(dir, "a.spec.ts");
+  fs.writeFileSync(spec, GOOD);
+  fs.symlinkSync(spec, path.join(dir, "link.json"));
+  fs.linkSync(spec, path.join(dir, "hard.json"));
+  for (const out of ["a.spec.ts", "link.json", "hard.json", "plan.txt"]) {
+    const r = cli([spec, "--root", dir, "--out", path.join(dir, out)]);
+    assert.notEqual(r.status, 0, `${out} must be refused`);
+    assert.equal(fs.readFileSync(spec, "utf8"), GOOD, `${out}: the input must be untouched`);
+  }
+  assert.equal(cli([spec, "--root", dir, "--out", path.join(dir, "plan.json")]).status, 0);
+});
+
+test("CLI: inputs outside the root and symlinked entries are refused or reported before anything is parsed", async (t) => {
+  const dir = fs.realpathSync(temp());
+  const outside = fs.realpathSync(temp());
+  t.after(() => { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(outside, "x.spec.ts"), GOOD);
+  fs.mkdirSync(path.join(dir, "specs"));
+  fs.writeFileSync(path.join(dir, "specs", "ok.spec.ts"), GOOD);
+  fs.symlinkSync(path.join(outside, "x.spec.ts"), path.join(dir, "specs", "linked.spec.ts"));
+  fs.symlinkSync(outside, path.join(dir, "specs", "linkdir"));
+  const escape = cli([path.join(outside, "x.spec.ts"), "--root", dir, "--out", path.join(dir, "p.json")]);
+  assert.equal(escape.status, 2);
+  assert.match(escape.stderr, /IMP030/);
+  const listed = cli([path.join(dir, "specs"), "--root", dir, "--out", path.join(dir, "p.json")]);
+  assert.equal(listed.status, 0);
+  assert.match(listed.stderr, /skipped symlink: specs\/linked\.spec\.ts/);
+  assert.match(listed.stderr, /skipped symlink: specs\/linkdir/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "p.json"), "utf8")).plan.length, 1, "only the real file is imported");
+});
+
+test("CLI: file-count and depth bounds stop the listing before any file is read", async (t) => {
+  const many = fs.realpathSync(temp());
+  const deep = fs.realpathSync(temp());
+  t.after(() => { fs.rmSync(many, { recursive: true, force: true }); fs.rmSync(deep, { recursive: true, force: true }); });
+  for (let i = 0; i < 501; i++) fs.writeFileSync(path.join(many, `f${i}.ts`), "x");
+  const tooMany = cli([many, "--root", many, "--out", path.join(many, "p.json")]);
+  assert.equal(tooMany.status, 2);
+  assert.match(tooMany.stderr, /too many files/);
+  let d = deep;
+  for (let i = 0; i < 40; i++) { d = path.join(d, "d"); fs.mkdirSync(d); }
+  const tooDeep = cli([deep, "--root", deep, "--out", path.join(deep, "p.json")]);
+  assert.equal(tooDeep.status, 2);
+  assert.match(tooDeep.stderr, /too deep/);
+});
+
+test("CLI tests mode: keeps what is supported, lists the rest, and exits 3 when nothing imports", async (t) => {
+  const dir = fs.realpathSync(temp());
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "mixed.spec.ts"), GOOD + 'test("b", async ({ page }) => { page.goto("/"); });\n');
+  fs.writeFileSync(path.join(dir, "none.spec.ts"), 'import { test } from "@playwright/test";\ntest("c", async ({ page }) => { page.goto("/"); });\n');
+  const mixed = cli([path.join(dir, "mixed.spec.ts"), "--root", dir, "--out", path.join(dir, "m.json"), "--mode", "tests"]);
+  assert.equal(mixed.status, 0);
+  assert.match(mixed.stderr, /not migrated: mixed\.spec\.ts:3 "b"/);
+  assert.match(mixed.stdout, /1 imported, 1 not migrated/);
+  const none = cli([path.join(dir, "none.spec.ts"), "--root", dir, "--out", path.join(dir, "n.json"), "--mode", "tests"]);
+  assert.equal(none.status, 3);
+  assert.ok(!fs.existsSync(path.join(dir, "n.json")));
+});
