@@ -40,6 +40,9 @@ docker build -f Dockerfile.demo -t falcon-demo .
 docker run --rm falcon-demo
 ```
 
-The `.dockerignore` keeps `.env`, keys, reports and local state out of the build
-context. Built and run once on an arm64 Mac (Docker 28.0.4); the demo passed in
-the container on the image's Node 26.13.1.
+The base image is pinned by digest (`sha256:1507cbfc...`, the multi-architecture
+index for `v1.65.1-noble`, which lists linux/amd64 and linux/arm64). Update the digest
+together with the Playwright version. The `.dockerignore` keeps `.env`, keys, reports
+and local state out of the build context. Built and run on an arm64 Mac (Docker
+28.0.4) with the pinned digest; the demo passed on the image's Node 26.13.1.
+linux/amd64 is listed in the index but was not built or run here.
