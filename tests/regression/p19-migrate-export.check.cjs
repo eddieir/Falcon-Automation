@@ -253,3 +253,38 @@ test("CLI: offline tsc typecheck runs node_modules/.bin/tsc directly, never npx"
   });
   assert.equal(tr.status, 0, `tsc --noEmit failed:\n${tr.stdout}\n${tr.stderr}`);
 });
+
+test("a tampered plan cannot inject code into the export", async (t) => {
+  const dir = temp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const evil = 'click(); require("child_process").execSync("id"); //';
+  const locator = { method: "locator", args: [{ type: "string", value: "#a" }] };
+  const steps = [
+    { kind: "action", action: evil, locator, args: [], line: 1 },
+    { kind: "expect", check: evil, locator, args: [], line: 1 },
+    { kind: "action", action: "click", locator: { ...locator, method: evil }, args: [], line: 1 },
+    { kind: evil, line: 1 },
+  ];
+  for (const step of steps) {
+    const plan = { schemaVersion: 1, warningCount: 0, plan: [{ id: "t0001", name: "x", file: "x.spec.ts", steps: [step] }] };
+    await assert.rejects(exportSpecs(plan, {}, { outDir: path.join(dir, "out"), root: dir }), { code: "EXP001" });
+  }
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test("--force never replaces the root, a foreign directory or a path behind a symlink", async (t) => {
+  const dir = temp();
+  const outside = temp();
+  t.after(() => { for (const d of [dir, outside]) fs.rmSync(d, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(dir, "important.txt"), "keep");
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "src", "code.js"), "keep");
+  fs.symlinkSync(outside, path.join(dir, "link"));
+  const plan = await importSpecs(["basic.spec.ts"], { root: FIXDIR });
+  for (const [outDir, code] of [[".", "EXP004"], [dir, "EXP004"], ["link/out", "EXP004"], ["src", "EXP005"], ["important.txt", "EXP005"]]) {
+    await assert.rejects(exportSpecs(plan, {}, { outDir, root: dir, force: true }), { code }, outDir);
+  }
+  assert.equal(fs.readFileSync(path.join(dir, "important.txt"), "utf8"), "keep");
+  assert.equal(fs.readFileSync(path.join(dir, "src", "code.js"), "utf8"), "keep");
+  assert.deepEqual(fs.readdirSync(outside), []);
+});

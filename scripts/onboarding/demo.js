@@ -55,7 +55,7 @@ function playwrightConfig(runDir, baseURL) {
     workers: 1,
     retries: 0,
     reporter: [["line"]],
-    use: { baseURL, headless: true, proxy: { server: "http://127.0.0.1:9", bypass: "127.0.0.1" } },
+    use: { baseURL, headless: true, proxy: { server: "http://127.0.0.1:9", bypass: new URL(baseURL).host } },
   })};\n`;
 }
 

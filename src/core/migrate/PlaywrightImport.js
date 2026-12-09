@@ -13,10 +13,9 @@
  * run.
  *
  * Every AST node that matters to a test body is classified `supported`,
- * `mapped` or `unsupported`; nothing is silently dropped. In `--mode warn`
- * (default) unsupported constructs are listed in the inventory and the run
- * still exits 0. In `--mode strict` any unsupported construct is fatal: the
- * run exits 3 and writes no plan file (OD-5).
+ * `mapped` or `unsupported`; nothing is silently dropped. Diagnostics
+ * name the syntax kind and position, never source text. The CLI is strict by
+ * default: any unsupported construct exits 3 and writes no plan file.
  */
 
 const fs = require("fs");
@@ -123,13 +122,13 @@ function classifyStatement(stmt, sf, relFile, inventory, steps) {
   const push = (code, construct, cls) => inventory.push({ code, construct, file: relFile, line: at.line, class: cls });
 
   if (!ts.isExpressionStatement(stmt)) {
-    push("IMP001", stmt.getText(sf).slice(0, 80), "unsupported");
+    push("IMP001", ts.SyntaxKind[stmt.kind], "unsupported");
     return;
   }
   let expr = stmt.expression;
   if (ts.isAwaitExpression(expr)) expr = expr.expression;
   if (!ts.isCallExpression(expr)) {
-    push("IMP001", stmt.getText(sf).slice(0, 80), "unsupported");
+    push("IMP001", ts.SyntaxKind[stmt.kind], "unsupported");
     return;
   }
 
@@ -204,7 +203,7 @@ function classifyStatement(stmt, sf, relFile, inventory, steps) {
     }
   }
 
-  push("IMP001", stmt.getText(sf).slice(0, 80), "unsupported");
+  push("IMP001", ts.SyntaxKind[stmt.kind], "unsupported");
 }
 
 function collectTestBody(fn, sf, relFile, inventory) {
@@ -321,11 +320,11 @@ function walkFile(text, relFile, inventory, tests, mode) {
         if (mod === "@playwright/test") {
           inventory.push({ code: "OK", construct: "import from @playwright/test", file: relFile, line: at.line, class: "supported" });
         } else {
-          inventory.push({ code: "IMP003", construct: `import from "${mod}"`, file: relFile, line: at.line, class: "unsupported" });
+          inventory.push({ code: "IMP003", construct: "import from another module", file: relFile, line: at.line, class: "unsupported" });
         }
         continue;
       }
-      inventory.push({ code: "IMP001", construct: stmt.getText(sf).slice(0, 80), file: relFile, line: at.line, class: "unsupported" });
+      inventory.push({ code: "IMP001", construct: ts.SyntaxKind[stmt.kind], file: relFile, line: at.line, class: "unsupported" });
     }
   }
 
@@ -401,6 +400,9 @@ module.exports = {
   SCHEMA_VERSION,
   MAX_FILES,
   MAX_FILE_BYTES,
+  SUPPORTED_LOCATOR_METHODS,
+  SUPPORTED_ACTION_METHODS,
+  SUPPORTED_EXPECT_CHECKS,
   ImportError,
   importSpecs,
   readInventory,

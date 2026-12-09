@@ -32,6 +32,7 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const LocatorIdentity = require("../locator/LocatorIdentity");
+const { SUPPORTED_LOCATOR_METHODS, SUPPORTED_ACTION_METHODS, SUPPORTED_EXPECT_CHECKS } = require("./PlaywrightImport");
 
 const SCHEMA_VERSION = 1;
 
@@ -76,6 +77,7 @@ async function loadApprovalsMemory(memoryPath, env) {
   } catch {
     throw new ExportError(`${memoryPath}: memory file is not valid JSON`, "EXP007");
   }
+  // The returned store outlives this copy: read it only, never record or decide.
   const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "falcon-approvals-"));
   try {
     const copy = path.join(tmpDir, "locator_memory.json");
@@ -87,6 +89,27 @@ async function loadApprovalsMemory(memoryPath, env) {
     return memory;
   } finally {
     await fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * A plan file is untrusted input: method, action and check names are written
+ * as code, so each must be one the importer can produce.
+ */
+function assertValidPlan(plan) {
+  const strings = (list) => Array.isArray(list) && list.every((v) => typeof v === "string");
+  const validLocator = (l) => !!l && SUPPORTED_LOCATOR_METHODS.includes(l.method) && Array.isArray(l.args)
+    && l.args.every((a) => !!a && (a.type === "string" ? typeof a.value === "string" : a.type === "object" && !!a.value && typeof a.value === "object"));
+  const validStep = (s) => {
+    if (s?.kind === "goto") return typeof s.url === "string";
+    if (s?.kind === "action") return SUPPORTED_ACTION_METHODS.includes(s.action) && validLocator(s.locator) && strings(s.args);
+    if (s?.kind === "expect") return SUPPORTED_EXPECT_CHECKS.includes(s.check) && validLocator(s.locator) && strings(s.args);
+    return false;
+  };
+  for (const t of plan.plan) {
+    if (!t || typeof t.name !== "string" || typeof t.file !== "string" || !Array.isArray(t.steps) || !t.steps.every(validStep)) {
+      throw new ExportError("plan contains a test or step the importer cannot produce", "EXP001");
+    }
   }
 }
 
@@ -191,7 +214,12 @@ function resolveRepair(step, approvals, currentUrl, diff, test) {
     record("source");
     return null;
   }
-  record(`approved-repair:${approvals.getEntry(LocatorIdentity.serialiseIdentity(built.identity)).revision}`);
+  const entry = approvals.getEntry(LocatorIdentity.serialiseIdentity(built.identity));
+  if (!entry) {
+    record("source");
+    return null;
+  }
+  record(`approved-repair:${entry.revision}`);
   return { method: "locator", args: [{ type: "string", value: approvedAlternative.selector }] };
 }
 
@@ -233,19 +261,28 @@ async function exportSpecs(plan, { approvals, baseUrl } = {}, { outDir, root, fo
     throw new ExportError("plan has unsupported constructs; exporting it would silently drop steps", "EXP008");
   }
   if (!outDir || !root) throw new ExportError("outDir and root are required", "EXP003");
+  assertValidPlan(plan);
 
   const resolvedRoot = path.resolve(root);
-  const resolvedOut = path.isAbsolute(outDir) ? path.resolve(outDir) : path.resolve(resolvedRoot, outDir);
-  const rel = path.relative(resolvedRoot, resolvedOut);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) throw new ExportError(`${outDir}: outside root`, "EXP004");
-
-  let exists = true;
+  const resolvedOut = path.resolve(resolvedRoot, outDir);
+  // Compare real paths so a symlinked parent cannot lead outside the root.
+  let rel;
   try {
-    await fs.promises.access(resolvedOut);
+    const realParent = await fs.promises.realpath(path.dirname(resolvedOut));
+    rel = path.relative(await fs.promises.realpath(resolvedRoot), path.join(realParent, path.basename(resolvedOut)));
   } catch {
-    exists = false;
+    throw new ExportError(`${outDir}: parent directory does not exist`, "EXP004");
   }
+  if (rel === "" || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new ExportError(`${outDir}: must be a directory inside root`, "EXP004");
+  }
+
+  const existing = await fs.promises.lstat(resolvedOut).catch(() => null);
+  const exists = existing !== null;
   if (exists && !force) throw new ExportError(`${outDir} already exists (use force to overwrite)`, "EXP005");
+  if (exists && !(existing.isDirectory() && await fs.promises.access(path.join(resolvedOut, "diff.json")).then(() => true, () => false))) {
+    throw new ExportError(`${outDir}: not a previous export; refusing to replace it`, "EXP005");
+  }
 
   const tmpDir = `${resolvedOut}.${process.pid}.${Date.now()}.tmp`;
   const files = [];
@@ -265,8 +302,16 @@ async function exportSpecs(plan, { approvals, baseUrl } = {}, { outDir, root, fo
     await fs.promises.writeFile(path.join(tmpDir, "diff.json"), JSON.stringify(diffDocument, null, 2) + "\n", { mode: 0o600, flag: "wx" });
     files.push({ path: "diff.json", sha256: sha256(Buffer.from(JSON.stringify(diffDocument, null, 2) + "\n", "utf8")) });
 
-    if (exists) await fs.promises.rm(resolvedOut, { recursive: true, force: true });
-    await fs.promises.rename(tmpDir, resolvedOut);
+    // Keep the previous export until the new one is in place.
+    const previous = exists ? `${tmpDir}.old` : null;
+    if (previous) await fs.promises.rename(resolvedOut, previous);
+    try {
+      await fs.promises.rename(tmpDir, resolvedOut);
+    } catch (e) {
+      if (previous) await fs.promises.rename(previous, resolvedOut);
+      throw e;
+    }
+    if (previous) await fs.promises.rm(previous, { recursive: true, force: true });
   } catch (e) {
     await fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     if (e instanceof ExportError) throw e;

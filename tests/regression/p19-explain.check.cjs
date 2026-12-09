@@ -123,7 +123,7 @@ test("API and CLI show history without the planted token", async (t) => {
   assert.ok(!(cli.stdout + cli.stderr).includes(FAKE_TOKEN));
 });
 
-test("dashboard: hostile selector is inert; keyboard approve of a stale proposal reports the current revision", async (t) => {
+test("dashboard: hostile selector is inert; keyboard approve of a stale proposal reports the current revision", { timeout: 90000 }, async (t) => {
   const { d, memory } = await setup(t);
   const browser = await chromium.launch();
   t.after(() => browser.close());

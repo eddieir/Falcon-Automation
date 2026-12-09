@@ -175,3 +175,23 @@ test("too many files is rejected before any parsing happens", async () => {
   const many = Array.from({ length: 501 }, () => "basic.spec.ts");
   await assert.rejects(importSpecs(many, { root: FIXDIR }), (e) => e instanceof ImportError);
 });
+
+test("diagnostics never echo source text", (t) => {
+  const dir = temp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const canary = "canary-value-must-not-be-echoed";
+  fs.writeFileSync(path.join(dir, "leak.spec.ts"), [
+    `import x from "${canary}";`,
+    `const apiKey = "${canary}";`,
+    'import { test } from "@playwright/test";',
+    `test("t", async ({ page }) => { const k = "${canary}"; login("${canary}"); });`,
+    `fn("${canary}");`,
+  ].join("\n"));
+  for (const mode of ["strict", "warn"]) {
+    const out = path.join(dir, `${mode}.json`);
+    const r = spawnSync(process.execPath, [IMPORT_CLI, "leak.spec.ts", "--root", dir, "--out", out, "--mode", mode], { encoding: "utf8" });
+    const written = fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "";
+    assert.ok(!(r.stdout + r.stderr + written).includes(canary), mode);
+    assert.match(r.stderr, /FirstStatement/);
+  }
+});
