@@ -23,7 +23,8 @@ function ageNote(lastSeen) {
     const seen = Date.parse(lastSeen);
     const ttl = locatorMemory.proposalTtlDays();
     const expired = locatorMemory.proposalExpired({ lastSeen });
-    if (!Number.isFinite(seen)) return ttl > 0 ? " (age unknown: EXPIRED, cannot be approved)" : "";
+    // An unreadable time is stored as the epoch, and a time well in the future is not an age either.
+    if (!Number.isFinite(seen) || seen < 86400000 || seen - Date.now() > 86400000) return ttl > 0 ? " (age unknown: EXPIRED, cannot be approved)" : "";
     const days = Math.floor((Date.now() - seen) / 86400000);
     return ` (${days}d old${ttl > 0 ? `, approvable for ${ttl}d${expired ? ": EXPIRED, cannot be approved" : ""}` : ""})`;
 }

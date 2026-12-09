@@ -32,7 +32,7 @@ test("compat run: partial import counts only what imported, and what imports com
   assert.equal(e.typecheck, true);
   assert.equal(e.roundTrip, true);
   assert.equal(e.localRunPassed, true);
-  assert.equal(e.mutationFails, true);
+  assert.equal(e.mutationFails, true, JSON.stringify(e.mutationRun));
   assert.equal(e.sourceUnchanged, true);
   assert.equal(report.totals.testsImported, 2);
   assert.equal(report.totals.testsNotMigrated, 3);
