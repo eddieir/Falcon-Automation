@@ -651,6 +651,34 @@ jobs:
   # needed too, for the pin verification), and a
   # failure here must not block unrelated work. Promote it to required once it
   # has been stable for a run of consecutive pushes. The fixture app is local.
+  onboarding-demo:
+    # Cold-start check for the five-minute onboarding claim: no npm cache, a
+    # fresh Chromium download, then the local fixture demo. Timings are printed
+    # in the job log.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Cold install, browser download and demo
+        run: |
+          start=$(date +%s)
+          npm ci
+          timeout 300 npx playwright install --with-deps chromium || npx playwright install chromium
+          node scripts/playwright/verify-pin.js
+          npm run demo
+          echo "cold start on Node ${{ matrix.node }}: $(( $(date +%s) - start ))s"
+
   browser-engines:
     runs-on: ubuntu-latest
     timeout-minutes: 20

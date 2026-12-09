@@ -58,3 +58,15 @@ test("the browser run inherits no keys, tokens or proxies", () => {
   const env = childEnv({ PATH: "/bin", OPENAI_API_KEY: "x", DASHBOARD_TOKEN: "x", HTTPS_PROXY: "x", PLAYWRIGHT_BROWSERS_PATH: "/b" });
   assert.deepEqual(Object.keys(env).sort(), ["PATH", "PLAYWRIGHT_BROWSERS_PATH"]);
 });
+
+test("CI runs the cold-start demo on Node 22 and 24, and the container recipe has its ignore file", () => {
+  const ci = fs.readFileSync(path.join(root, ".github", "workflows", "ci.yml"), "utf8");
+  const job = ci.slice(ci.indexOf("\n  onboarding-demo:"), ci.indexOf("\n  browser-engines:"));
+  assert.ok(job.length > 100, "onboarding-demo job exists");
+  assert.match(job, /node: \["22", "24"\]/);
+  assert.match(job, /npm run demo/);
+  assert.doesNotMatch(job, /cache: npm/, "a cold start must not use the npm cache");
+  const ignore = fs.readFileSync(path.join(root, ".dockerignore"), "utf8");
+  for (const line of [".env", "node_modules", ".git"]) assert.ok(ignore.split("\n").includes(line), `${line} is ignored`);
+  assert.match(fs.readFileSync(path.join(root, "Dockerfile.demo"), "utf8"), /playwright:v1\.65\.1-noble/);
+});

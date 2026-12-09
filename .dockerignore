@@ -1,0 +1,15 @@
+node_modules
+.git
+.env
+.env.*
+!.env.example
+reports
+data
+test-results
+allure-results
+allure-report
+.falcon-demo-*
+*.key
+*.pem
+*.p12
+*.pfx

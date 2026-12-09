@@ -32,18 +32,14 @@ Approved locator repairs can be applied with
 
 ## Container
 
-Not verified in this release. The image tag must match the Playwright version in
-`package.json`.
+`Dockerfile.demo` runs the same demo in the official Playwright image. The image
+tag must match the Playwright version in `package.json`.
 
-```dockerfile
-FROM mcr.microsoft.com/playwright:v1.65.1-noble
-WORKDIR /app
-RUN chown pwuser:pwuser /app
-USER pwuser
-COPY --chown=pwuser:pwuser package.json package-lock.json ./
-RUN npm ci
-COPY --chown=pwuser:pwuser . .
-CMD ["npm", "run", "demo"]
+```bash
+docker build -f Dockerfile.demo -t falcon-demo .
+docker run --rm falcon-demo
 ```
 
-Keep `.env` and other secrets out of the build context with a `.dockerignore`.
+The `.dockerignore` keeps `.env`, keys, reports and local state out of the build
+context. Built and run once on an arm64 Mac (Docker 28.0.4); the demo passed in
+the container on the image's Node 26.13.1.
