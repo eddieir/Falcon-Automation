@@ -717,7 +717,7 @@ class LocatorMemory {
       // fresh from `current` (never cached), so it can never itself go stale
       // between the check above and this response.
       if(kind === "rollback" ? this._revision(current) !== expectedRevision : current.trust === "revoked" || !expected || expected.proposalId !== proposalId) return fail(409,"stale or revoked proposal",{currentRevision:this._revision(current)});
-      if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) Logger.warning(`LocatorMemory: refused to approve an expired proposal (key=${key}, ttlDays=${this.proposalTtlDays()}); reject it, or set FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0.`);
+      if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) Logger.warning(`LocatorMemory: refused to approve an expired proposal (ref=${crypto.createHash("sha256").update(String(key)).digest("hex").slice(0, 12)}, ttlDays=${this.proposalTtlDays()}); reject it, or set FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0.`);
       if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) return fail(409,"proposal expired; reject it or let the matcher propose it again",{currentRevision:this._revision(current),expired:true});
       // Stage using the same pure state transformations as the low-level API.
       const oldEntries=this.entries,oldRejections=this.rejections,oldQueue=this._queue;

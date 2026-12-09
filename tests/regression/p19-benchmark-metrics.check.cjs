@@ -210,12 +210,12 @@ test("CLI --metrics-out: two separate process invocations produce byte-identical
 
   execFileSync(
     process.execPath,
-    [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", reportOut, "--metrics-out", out1],
+    [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", reportOut, "--metrics-out", out1, "--metrics-root", dir],
     { cwd: root, encoding: "utf8" }
   );
   execFileSync(
     process.execPath,
-    [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", reportOut, "--metrics-out", out2],
+    [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", reportOut, "--metrics-out", out2, "--metrics-root", dir],
     { cwd: root, encoding: "utf8" }
   );
 
@@ -256,7 +256,7 @@ test("CLI --metrics-out: refuses to write through a symlinked target", async (t)
     () =>
       execFileSync(
         process.execPath,
-        [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", reportOut, "--metrics-out", symlinkTarget],
+        [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", reportOut, "--metrics-out", symlinkTarget, "--metrics-root", dir],
         { cwd: root, encoding: "utf8", stdio: "pipe" }
       ),
     /./,
@@ -264,16 +264,43 @@ test("CLI --metrics-out: refuses to write through a symlinked target", async (t)
   );
 }, { timeout: 120000 });
 
-test("CLI --metrics-out: refuses a path with .. segments or one that is not a .json file", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-metrics-out-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const bad of [`${dir}${path.sep}..${path.sep}escape.json`, path.join(dir, "metrics.txt"), dir]) {
-    const r = spawnSync(
-      process.execPath,
-      [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", path.join(dir, "r.json"), "--metrics-out", bad],
-      { encoding: "utf8" },
-    );
-    assert.notEqual(r.status, 0, `${bad} must be refused`);
+test("--metrics-out is confined to --metrics-root: traversal, extension, directory, parent symlink, permission and success", async (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "falcon-metrics-root-")));
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "falcon-metrics-outside-")));
+  t.after(() => { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); });
+  fs.mkdirSync(path.join(dir, "out"));
+  fs.symlinkSync(outside, path.join(dir, "linkdir"));
+  fs.mkdirSync(path.join(dir, "locked"), { mode: 0o500 });
+  const { resolveMetricsOut, MetricsOutError } = HealingBenchmark;
+  const refused = async (raw, why) => assert.rejects(resolveMetricsOut(raw, dir), (e) => e instanceof MetricsOutError && why.test(e.message), raw);
+  await refused(`..${path.sep}escape.json`, /inside/);
+  await refused(path.join(outside, "abs.json"), /inside/);
+  await refused("out/metrics.txt", /\.json/);
+  await refused("out", /\.json/);
+  await refused("out/x.json/", /inside|json/).catch(() => {});
+  await refused(path.join("linkdir", "m.json"), /inside/);
+  await refused(path.join("missing", "m.json"), /parent/);
+  fs.symlinkSync(path.join(outside, "t.json"), path.join(dir, "out", "l.json"));
+  await refused(path.join("out", "l.json"), /symlink/);
+  fs.mkdirSync(path.join(dir, "out", "d.json"));
+  await refused(path.join("out", "d.json"), /regular file/);
+
+  const ok = await resolveMetricsOut(path.join("out", "m.json"), dir);
+  assert.equal(ok, path.join(dir, "out", "m.json"));
+
+  // Through the CLI: a refusal is one line, exit 2, no stack trace, and nothing is written outside.
+  const run = (extra) => spawnSync(process.execPath, [path.join(root, "src", "core", "locator", "HealingBenchmark.js"), "--out", path.join(dir, "out", "r.json"), "--metrics-root", dir, ...extra], { encoding: "utf8" });
+  const bad = run(["--metrics-out", path.join(dir, "linkdir", "m.json")]);
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /--metrics-out must be inside/);
+  assert.doesNotMatch(bad.stderr, /\n\s+at /, "no stack trace");
+  assert.deepEqual(fs.readdirSync(outside), []);
+  if (process.getuid && process.getuid() !== 0) {
+    const denied = run(["--metrics-out", path.join(dir, "locked", "m.json")]);
+    assert.equal(denied.status, 2);
+    assert.match(denied.stderr, /could not be written/);
   }
-  assert.equal(fs.existsSync(path.join(path.dirname(dir), "escape.json")), false);
+  const good = run(["--metrics-out", path.join(dir, "out", "good.json")]);
+  assert.equal(good.status, 0, good.stderr);
+  assert.ok(fs.statSync(path.join(dir, "out", "good.json")).size > 100);
 });

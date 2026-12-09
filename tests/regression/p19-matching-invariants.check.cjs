@@ -420,3 +420,35 @@ test("84 expiry: a proposal inside the window, the default window and 0 (off) be
 
   assert.equal(make({ FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "-3" }, "d.json").proposalTtlDays(), 30, "an invalid value falls back to the default");
 });
+
+test("84 expiry: refusing an expired approval logs a reason and a short reference, never the selector, path or origin", async (t) => {
+  const { dir, track } = tempWithDrain(t);
+  const lines = [];
+  const capture = { ...silent, warning: (m) => lines.push(String(m)), info: (m) => lines.push(String(m)), error: (m) => lines.push(String(m)) };
+  const LocatorMemory = loadLocatorMemory({ "../../../utils/Logger": capture });
+  const memory = track(new LocatorMemory({ memoryPath: makeMemoryPath(dir), env: { FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "1", FALCON_LOCATOR_SALT: TEST_SALT } }));
+  const canary = "canary-selector-must-not-be-logged";
+  const identity = identityFor("https://canary-origin.example/canary-path/page", "click", `#${canary}`);
+  const { key, proposalId } = await seedPendingCandidate(memory, identity, "#replacement");
+  ageProposal(memory, key, 3);
+  const r = await memory.decide("approve", key, { actor: "qa-lead", proposalId });
+  assert.equal(r.status, 409);
+  const logged = lines.join("\n");
+  assert.match(logged, /refused to approve an expired proposal \(ref=[0-9a-f]{12}/, "the refusal is logged");
+  for (const secret of [canary, "canary-origin", "canary-path", "#replacement"]) assert.ok(!logged.includes(secret), `${secret} must not appear in logs`);
+});
+
+test("84 expiry boundaries: exactly at the window is still approvable, one millisecond past is not; unreadable, missing and future times follow the documented rule", async (t) => {
+  const { dir, track } = tempWithDrain(t);
+  const LocatorMemory = loadLocatorMemory();
+  const memory = track(new LocatorMemory({ memoryPath: makeMemoryPath(dir), env: { FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "2" } }));
+  const day = 86400000;
+  const now = Date.parse("2026-12-09T12:00:00.000Z");
+  const seenAt = (ms) => ({ lastSeen: new Date(ms).toISOString() });
+  assert.equal(memory.proposalExpired(seenAt(now - 2 * day), now), false, "exactly at the window");
+  assert.equal(memory.proposalExpired(seenAt(now - 2 * day - 1), now), true, "one millisecond past");
+  assert.equal(memory.proposalExpired(seenAt(now + day), now), false, "a future time never expires (it needs write access to the store to plant)");
+  assert.equal(memory.proposalExpired({ lastSeen: "not a date" }, now), false, "an unreadable time is not judged here; the store resets it to the epoch on load, which expires it");
+  assert.equal(memory.proposalExpired({}, now), false);
+  assert.equal(memory.proposalExpired(null, now), false);
+});

@@ -732,25 +732,41 @@ async function buildMetricsArtifact({ corpusDir, fixtures, perCase, browserVersi
   };
 }
 
-/** SEC-1 M83-2: refuse to write through a symlinked target — `lstat` the
- * destination (not `stat`, which would follow the link) and abort if it
- * already exists as a symlink, rather than silently writing through it to
- * wherever it points. */
-async function _assertNotSymlink(targetPath) {
-  if (path.basename(targetPath).slice(-5) !== ".json" || targetPath.split(/[\\/]/).some((seg) => seg.trim().replace(/\.+$/, "") === "" && seg.includes("."))) {
-    throw new Error(`HealingBenchmark: --metrics-out must be a .json file path without ".." segments: ${targetPath}`);
-  }
-  let st;
+class MetricsOutError extends Error {}
+
+/**
+ * Resolve `--metrics-out` to a path that is safe to write: a `.json` file inside `rootRaw`
+ * (default: the current directory), reached through no symlink and with no `..` escape.
+ * The returned path has a real directory as its parent, checked now and again just before
+ * the write (see `writeMetricsOut`).
+ */
+async function resolveMetricsOut(raw, rootRaw) {
+  const fail = (why) => new MetricsOutError(`--metrics-out ${why}: ${raw}`);
+  const root = await fs.realpath(path.resolve(rootRaw || process.cwd())).catch(() => { throw fail("root does not exist"); });
+  if (path.extname(raw) !== ".json") throw fail("must be a .json file");
+  const target = path.resolve(root, raw);
+  const inside = (p) => { const rel = path.relative(root, p); return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
+  const parent = await fs.realpath(path.dirname(target)).catch(() => null);
+  if (parent === null) throw fail("needs an existing parent directory");
+  // Judge the real location of the parent, so /var -> /private/var style prefixes are fine and a symlinked directory is not.
+  const real = path.join(parent, path.basename(target));
+  if (!inside(real)) throw fail(`must be inside ${root}`);
+  const st = await fs.lstat(real).catch(() => null);
+  if (st && st.isSymbolicLink()) throw fail("is a symlink");
+  if (st && !st.isFile()) throw fail("is not a regular file");
+  return real;
+}
+
+/** Write through a temp file and rename, so a symlink put at the destination after the check is replaced, never followed. */
+async function writeMetricsOut(real, text, rootRaw) {
+  const again = await resolveMetricsOut(real, rootRaw);
+  const tmp = `${again}.${process.pid}.tmp`;
   try {
-    st = await fs.lstat(targetPath);
-  } catch {
-    return; // does not exist yet - nothing to refuse
-  }
-  if (st.isDirectory()) {
-    throw new Error(`HealingBenchmark: --metrics-out is a directory: ${targetPath}`);
-  }
-  if (st.isSymbolicLink()) {
-    throw new Error(`HealingBenchmark: refusing to write --metrics-out through a symlinked target: ${targetPath}`);
+    await fs.writeFile(tmp, text, { encoding: "utf8", flag: "wx", mode: 0o644 });
+    await fs.rename(tmp, again);
+  } catch (e) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw new MetricsOutError(`--metrics-out could not be written (${e.code || "error"}): ${real}`);
   }
 }
 
@@ -777,7 +793,9 @@ async function _main() {
   // written artifact. Default behavior (no flag) is unchanged.
   const providersFlag = getFlag("--providers", null);
   const metricsOutPath = getFlag("--metrics-out", null);
-  if (metricsOutPath) await _assertNotSymlink(metricsOutPath);
+  const metricsRoot = getFlag("--metrics-root", null);
+  let metricsTarget = null;
+  if (metricsOutPath) metricsTarget = await resolveMetricsOut(metricsOutPath, metricsRoot);
 
   Logger.info(`HealingBenchmark: running corpus at ${corpusDir}`);
   const report = await runBenchmark({ corpusDir, headless });
@@ -795,7 +813,6 @@ async function _main() {
   await fs.writeFile(outPath, JSON.stringify(report, null, 2), "utf8");
 
   if (metricsOutPath) {
-    await _assertNotSymlink(metricsOutPath);
     const { fixtures } = await loadCorpus(corpusDir);
     const artifact = await buildMetricsArtifact({
       corpusDir,
@@ -803,11 +820,10 @@ async function _main() {
       perCase: report.perCase,
       browserVersion: report.browserVersion,
     });
-    await fs.mkdir(path.dirname(metricsOutPath), { recursive: true });
-    await fs.writeFile(metricsOutPath, stableStringify(artifact), "utf8");
+    await writeMetricsOut(metricsTarget, stableStringify(artifact), metricsRoot);
     // eslint-disable-next-line no-console
-    console.log(`Deterministic metrics artifact written to ${metricsOutPath}`);
-    Logger.info(`HealingBenchmark: wrote metrics artifact to ${metricsOutPath}`);
+    console.log(`Deterministic metrics artifact written to ${metricsTarget}`);
+    Logger.info(`HealingBenchmark: wrote metrics artifact to ${metricsTarget}`);
   }
 
   // eslint-disable-next-line no-console
@@ -856,13 +872,16 @@ async function _main() {
 if (require.main === module) {
   _main().catch((err) => {
     Logger.error(`HealingBenchmark: run failed - ${err.message}`);
+    // A bad --metrics-out is an operator mistake: say so briefly, without a stack trace.
     // eslint-disable-next-line no-console
-    console.error(err);
-    process.exitCode = 1;
+    console.error(err instanceof MetricsOutError ? err.message : err);
+    process.exitCode = err instanceof MetricsOutError ? 2 : 1;
   });
 }
 
 module.exports = {
+  resolveMetricsOut,
+  MetricsOutError,
   DEFAULT_CORPUS_DIR,
   GROUND_TRUTH_ATTR,
   DEFAULT_SALT,
