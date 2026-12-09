@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { root, temp } = require("./helpers.cjs");
-const { compatRun } = require(path.join(root, "scripts/migrate/compat-run.js"));
+const { compatRun, isAssertionFailure } = require(path.join(root, "scripts/migrate/compat-run.js"));
 const { importSpecs } = require(path.join(root, "src/core/migrate/PlaywrightImport"));
 
 const COMPAT = path.join(root, "tests/fixtures/migrate/compat");
@@ -100,4 +100,23 @@ test("compat run refuses a manifest id that is not a plain name", async () => {
   const manifest = path.join(dir, "m.json");
   fs.writeFileSync(manifest, JSON.stringify([{ id: "../../etc", path: "a.spec.ts", sha256: "0", file: "a.spec.ts" }]));
   await assert.rejects(() => compatRun({ manifestPath: manifest, dir, fixtureDir: dir }), /plain names/);
+});
+
+test("mutation evidence counts only a failed expectation, never a timeout, crash, network error or empty message", () => {
+  assert.equal(isAssertionFailure("Error: expect(locator).toBeVisible()\n\nLocator: getByRole('heading')"), true);
+  assert.equal(isAssertionFailure("Test timeout of 30000ms exceeded."), false);
+  assert.equal(isAssertionFailure("Error: expect(locator).toBeVisible() ... Target page, context or browser has been closed"), false);
+  assert.equal(isAssertionFailure("page.goto: net::ERR_CONNECTION_REFUSED\nexpect("), false);
+  assert.equal(isAssertionFailure(""), false);
+});
+
+test("a run that imported no tests is not reported as validated", async () => {
+  const dir = temp();
+  fs.writeFileSync(path.join(dir, "a.spec.ts"), "// empty\n");
+  const manifest = path.join(dir, "m.json");
+  const sha256 = crypto.createHash("sha256").update(fs.readFileSync(path.join(dir, "a.spec.ts"))).digest("hex");
+  fs.writeFileSync(manifest, JSON.stringify([{ id: "a", path: "a.spec.ts", sha256, file: "a.spec.ts" }]));
+  const report = await compatRun({ manifestPath: manifest, dir, fixtureDir: dir });
+  assert.equal(report.totals.testsImported, 0);
+  assert.equal(report.totals.allImportedTestsTypecheckRoundTripAndRun, false);
 });

@@ -70,6 +70,9 @@ const isLocalPath = (u) => { try { return new URL(u, "http://fixture.invalid").o
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
 const stripLines = (steps) => steps.map(({ line, ...rest }) => rest);
 
+// A failure only counts as evidence when the negated expectation itself failed: not a test timeout, a closed or crashed browser, or a network error.
+const isAssertionFailure = (m) => /expect\(/.test(m) && !/Test timeout of|has been closed|crash|ERR_ABORTED|net::ERR/i.test(m);
+
 async function playwright(dir, baseURL) {
   const config = path.join(dir, "playwright.config.js");
   // Defence in depth only: non-loopback hosts go to a dead proxy. The real guard is isLocalPath above; Chromium does not proxy loopback by default.
@@ -148,7 +151,7 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
         await exportSpecs(mutatedPlan, {}, { outDir: mutOut, root: work });
         const fail = await playwright(mutOut, baseURL);
         entry.mutationRun = { mutated, expected: fail.expected, unexpected: fail.unexpected, status: fail.status, firstMessage: fail.messages[0] || "", stderrTail: fail.stderr.slice(-300) };
-        entry.mutationFails = mutated === granular.plan.length && fail.unexpected === granular.plan.length && fail.expected === 0 && !/ERR_ABORTED|net::ERR/.test(fail.messages.join("\n"));
+        entry.mutationFails = mutated > 0 && mutated === granular.plan.length && fail.unexpected === granular.plan.length && fail.expected === 0 && fail.messages.length === mutated && fail.messages.every(isAssertionFailure);
       }
       report.files.push(entry);
     }
@@ -164,7 +167,7 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
     testsImported: f.reduce((n, x) => n + (x.testsImported?.length || 0), 0),
     testsNotMigrated: f.reduce((n, x) => n + (x.testsNotMigrated?.length || 0), 0),
     allSourcesUnchanged: f.every((x) => x.sourceUnchanged !== false && x.hashMatches),
-    allImportedTestsTypecheckRoundTripAndRun: f.filter((x) => x.testsImported?.length).every((x) => x.typecheck && x.roundTrip && x.localRunPassed && x.mutationFails),
+    allImportedTestsTypecheckRoundTripAndRun: f.some((x) => x.testsImported?.length) && f.filter((x) => x.testsImported?.length).every((x) => x.typecheck && x.roundTrip && x.localRunPassed && x.mutationFails),
   };
   return report;
 }
@@ -182,4 +185,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { process.stderr.write(`ERR: ${e.message}\n`); process.exit(1); });
 
-module.exports = { compatRun };
+module.exports = { isAssertionFailure, compatRun };
