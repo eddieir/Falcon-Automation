@@ -94,7 +94,7 @@ async function discover(context, entry, { concurrency = 1, pageTimeoutMs = 20000
             page = await context.newPage();
             await page.goto(url, { waitUntil: "load", timeout: pageTimeoutMs });
             const base = page.url();
-            const candidates = (await ClickExplorer.listCandidates(page)).filter((el) => el.text).slice(0, MAX_CANDIDATES);
+            const candidates = (await ClickExplorer.listAllowedCandidates(page)).filter((el) => el.text).slice(0, MAX_CANDIDATES);
             const resolved = [];
             const clicks = [];
             candidates.forEach((el, index) => {
@@ -124,7 +124,7 @@ async function discover(context, entry, { concurrency = 1, pageTimeoutMs = 20000
         try {
             page = await context.newPage();
             await page.goto(url, { waitUntil: "load", timeout: pageTimeoutMs });
-            const candidates = (await ClickExplorer.listCandidates(page)).filter((el) => el.text).slice(0, MAX_CANDIDATES);
+            const candidates = (await ClickExplorer.listAllowedCandidates(page)).filter((el) => el.text).slice(0, MAX_CANDIDATES);
             const element = candidates[index];
             if (!element || element.newTab) return null;
             if (!(await ClickExplorer.clickElement(page, element))) return null;
