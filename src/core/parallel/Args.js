@@ -88,4 +88,106 @@ function parseParallelArgs(argv) {
   return out;
 }
 
-module.exports = { parseParallelArgs, RUN_ID_RE };
+const SHA40_RE = /^[0-9a-f]{40}$/;
+
+/**
+ * Parse #89 impact-selection flags: --select-impacted=<map file>,
+ * --base=<40-hex sha>, --full-run (no value). Opt-in only: when neither flag
+ * is present the result is simply {ok:true, select:null, base:null,
+ * fullRun:false} and callers must treat that as "default, unchanged".
+ * --select-impacted requires --base (there is nothing to diff against
+ * otherwise). --full-run never requires the others; design 3.1 states it
+ * always wins over a selection when both are given.
+ */
+function parseImpactArgs(argv) {
+  const out = { ok: true, select: null, base: null, fullRun: false };
+  if (!Array.isArray(argv)) return fail("argv must be an array");
+  const seen = new Set();
+  for (const arg of argv) {
+    if (typeof arg !== "string") return fail("Invalid argument type");
+    if (arg === "--full-run") {
+      if (seen.has("full-run")) return fail("Duplicate flag --full-run");
+      seen.add("full-run");
+      out.fullRun = true;
+      continue;
+    }
+    const m = /^--(select-impacted|base)(?:=([\s\S]*))?$/.exec(arg);
+    if (!m) continue;
+    const name = m[1];
+    const value = m[2];
+    if (seen.has(name)) return fail(`Duplicate flag --${name}`);
+    seen.add(name);
+    if (value === undefined) return fail(`--${name} requires a value (use --${name}=<value>)`);
+    if (name === "select-impacted") {
+      if (value === "" || value.length > 1024 || /[\x00-\x1f]/.test(value)) {
+        return fail(`--select-impacted must be a non-empty path, got ${sanitize(value)}`);
+      }
+      out.select = value;
+    } else if (name === "base") {
+      if (!SHA40_RE.test(value)) {
+        return fail(`--base must be a 40-hex git SHA, got ${sanitize(value)}`);
+      }
+      out.base = value;
+    }
+  }
+  if (out.select && !out.base) return fail("--select-impacted requires --base=<40-hex sha>");
+  if (out.base && !out.select) return fail("--base is only valid with --select-impacted");
+  return out;
+}
+
+const BUDGET_FLAGS = Object.freeze([
+  ["max-wall-ms", "maxWallMs"],
+  ["max-pages", "maxPages"],
+  ["max-browsers", "maxBrowsers"],
+  ["max-provider-attempts", "maxProviderAttempts"],
+  ["max-tokens-per-step", "maxTokensPerStep"],
+  ["max-tokens-run", "maxTokensRun"],
+  ["max-retries-per-step", "maxRetriesPerStep"],
+]);
+
+function strictPositiveInt(text) {
+  if (typeof text !== "string" || !/^[1-9][0-9]{0,9}$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Parse #91 run-budget flags (design 3.2). Every `--max-*` flag is optional
+ * (unset = unlimited, today's default behavior); when present it must be a
+ * strictly positive integer — 0, negative, decimal, NaN/Infinity-shaped and
+ * non-numeric values are all rejected. `--budget-global-cap` (no value)
+ * marks that the caller wants a single real-time cap enforced as one shared
+ * pool across shard processes, which this module cannot prove and must
+ * refuse when combined with --shard (see RunBudget.refuseIfUnprovable).
+ */
+function parseBudgetArgs(argv) {
+  const out = { ok: true, limits: {}, globalCapRequested: false, hasAny: false };
+  if (!Array.isArray(argv)) return fail("argv must be an array");
+  const seen = new Set();
+  for (const arg of argv) {
+    if (typeof arg !== "string") return fail("Invalid argument type");
+    if (arg === "--budget-global-cap") {
+      if (seen.has("budget-global-cap")) return fail("Duplicate flag --budget-global-cap");
+      seen.add("budget-global-cap");
+      out.globalCapRequested = true;
+      out.hasAny = true;
+      continue;
+    }
+    const eq = arg.indexOf("=");
+    const flagName = (eq === -1 ? arg : arg.slice(0, eq)).replace(/^--/, "");
+    const entry = BUDGET_FLAGS.find(([flag]) => flag === flagName);
+    if (!entry || !arg.startsWith("--")) continue;
+    const [flag, limitKey] = entry;
+    if (seen.has(flag)) return fail(`Duplicate flag --${flag}`);
+    seen.add(flag);
+    const value = eq === -1 ? undefined : arg.slice(eq + 1);
+    if (value === undefined) return fail(`--${flag} requires a value (use --${flag}=<value>)`);
+    const n = strictPositiveInt(value);
+    if (n === null) return fail(`--${flag} must be a positive integer, got ${sanitize(value)}`);
+    out.limits[limitKey] = n;
+    out.hasAny = true;
+  }
+  return out;
+}
+
+module.exports = { parseParallelArgs, parseImpactArgs, parseBudgetArgs, RUN_ID_RE };

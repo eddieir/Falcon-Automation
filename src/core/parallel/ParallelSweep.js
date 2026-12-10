@@ -55,7 +55,7 @@ async function runInJournalMode(opts) {
     const {
         context, entryUrl, runId, commit = "unknown", bundleDir = null,
         maxPages = 20, dedupe = true, sameOriginOnly = true, repeat = 1, pageTimeoutMs = 20000,
-        providerContext = null,
+        providerContext = null, budget = null,
     } = opts;
     const shard = opts.shard && Number.isInteger(opts.shard.index) ? { index: opts.shard.index, total: opts.shard.total } : null;
     const workers = Math.max(1, Math.floor(opts.workers) || 1);
@@ -97,7 +97,7 @@ async function runInJournalMode(opts) {
         const uiIssues = await sweep._detectIssues(page, url);
         const plan = await sweep._generate(page, url);
         return { uiIssues, plan, durationMs: Date.now() - t0 };
-    }), { deadline });
+    }), { deadline, budget });
 
     const analysisMs = elapsed(tAnalysis);
     const analyses = toAnalyse.map((url, ordinal) => {
@@ -208,7 +208,7 @@ async function runInJournalMode(opts) {
         });
         try { journal.finish(failure ? "failed" : "ok"); } catch (e) { failure = failure || e; }
         return { results, failure, journal: journal.toJSON(), durationMs: Date.now() - t0 };
-    }), { deadline });
+    }), { deadline, budget });
 
     const executionMs = elapsed(tExecution);
     execRuns.forEach((r, i) => {

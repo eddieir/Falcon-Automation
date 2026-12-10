@@ -59,8 +59,10 @@ const Logger          = require("./utils/Logger");
 const ReportManager   = require("./src/core/ReportManager");
 const HealingReport   = require("./src/core/AIHealer/HealingReport");
 const PlanFile        = require("./src/core/PlanFile");
-const { parseParallelArgs } = require("./src/core/parallel/Args");
+const { parseParallelArgs, parseImpactArgs, parseBudgetArgs } = require("./src/core/parallel/Args");
 const ParallelRunner  = require("./src/core/parallel/Runner");
+const Impact          = require("./src/core/parallel/Impact");
+const { RunBudget, refuseIfUnprovable, applyBudgetGate } = require("./src/core/parallel/RunBudget");
 const InvocationContext = require("./src/core/llm/InvocationContext");
 const { isKeyShapedValue } = require("./src/core/llm/transport/guardedFetch");
 const ContractCli      = require("./src/core/outcome/ContractCli");
@@ -299,6 +301,36 @@ const pageBreakdown = (p) => ({
     summary: tally(p.results),
 });
 
+/**
+ * #89 (opt-in, multiJourney mode only): compute a `selection` section for
+ * falcon.run-summary v1 (design 3.3) from --select-impacted/--base against
+ * the approved-contract plan files, which are this mode's only discrete,
+ * named "test ids". Fail-closed: any map/read/git problem falls back to
+ * mode:"full" (never a silent skip, never PASS for something unselected).
+ */
+async function computeImpactSelection({ impactArgs, allIds }) {
+    if (impactArgs.fullRun || !impactArgs.select || !impactArgs.base) return null;
+    let headRevision = null;
+    try {
+        headRevision = require("./src/core/history/GitInfo").getGitInfo().sha;
+    } catch { /* unknown head: Impact still fails closed via git-failure below */ }
+    let map = null;
+    try {
+        const raw = await require("fs").promises.readFile(impactArgs.select, "utf8");
+        map = JSON.parse(raw);
+    } catch {
+        map = null; // Impact.selectImpacted treats a missing/unreadable map as "no-map" and falls back to full
+    }
+    let changed = [];
+    if (headRevision && /^[0-9a-f]{40}$/.test(headRevision)) {
+        const got = await Impact.getChangedPaths({ base: impactArgs.base, head: headRevision, cwd: __dirname });
+        if (got.ok) changed = got.changed;
+    }
+    return Impact.selectImpacted({
+        map, changed, allIds, optIn: true, headRevision, baseRevision: impactArgs.base,
+    });
+}
+
 /** Coverage totals derived from a page list, for callers that don't build their own. */
 const deriveCoverage = (pages) => ({
     pagesDiscovered: pages.length,
@@ -526,6 +558,44 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         process.exit(1);
     }
 
+    // #89/#91 (opt-in, Phase 17): --select-impacted/--base/--full-run and the
+    // --max-*/--budget-global-cap flags are strict and validated before any
+    // other work. Unset (the default) leaves every existing exit code and
+    // behavior unchanged; a malformed value is rejected input (exit 2), the
+    // same convention as --shard/--run-id above.
+    const impactArgs = parseImpactArgs(args);
+    if (!impactArgs.ok) {
+        Logger.error(`❌ ${impactArgs.message}`);
+        await Logger.flush();
+        process.exit(2);
+    }
+    const budgetArgs = parseBudgetArgs(args);
+    if (!budgetArgs.ok) {
+        Logger.error(`❌ ${budgetArgs.message}`);
+        await Logger.flush();
+        process.exit(2);
+    }
+    const earlyShardArgs = parseParallelArgs(args);
+    const shardTotalForBudget = earlyShardArgs.ok && earlyShardArgs.shard ? earlyShardArgs.shard.total : null;
+    const unprovable = refuseIfUnprovable({ shardTotal: shardTotalForBudget, globalCapRequested: budgetArgs.globalCapRequested });
+    if (unprovable.refuse) {
+        Logger.error(`❌ --shard cannot be combined with --budget-global-cap: a single real-time cap across independent shard processes cannot be proven (${unprovable.reason}).`);
+        await Logger.flush();
+        process.exit(unprovable.exitCode);
+    }
+    // One RunBudget instance for the whole process (design 3.2): unset limits
+    // (the default) leave today's unlimited behavior untouched.
+    let runBudget = null;
+    if (budgetArgs.hasAny) {
+        try {
+            runBudget = RunBudget.create(budgetArgs.limits);
+        } catch (error) {
+            Logger.error(`❌ ${error.message}`);
+            await Logger.flush();
+            process.exit(2);
+        }
+    }
+
     const contractCli = await ContractCli.run(args, {
         repoRoot: __dirname,
         stdin: process.stdin,
@@ -739,8 +809,34 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
             await Logger.flush();
             process.exit(1);
         }
+        // #89 (opt-in): select-impacted ids map to plan file basenames here,
+        // the only discrete "test id" this mode has. `--full-run` always
+        // wins (computeImpactSelection returns null), which keeps every
+        // journey in scope and matches today's unchanged default.
+        const allJourneyIds = planValues.values.map((f) => require("path").basename(f));
+        const selection = await computeImpactSelection({ impactArgs, allIds: allJourneyIds });
+        const selectedIds = selection && selection.mode === "selected" ? new Set(selection.selected) : null;
+
         const journeys = [];
+        const notTestedEntries = [];
         for (const file of planValues.values) {
+            const id = require("path").basename(file);
+            if (selectedIds && !selectedIds.has(id)) {
+                // #91: a budget cap (coarse, one "pages" unit per journey —
+                // JourneyCoordinator's loop is outside this file's allowed
+                // scope, so this file can only gate which journeys enter it)
+                // never turns an unselected journey into anything but
+                // NOT_TESTED; selection and budget never produce PASS.
+                notTestedEntries.push({ binding: { journeyId: id }, rows: [{ name: `Journey ${id}`, status: "skipped", reason: "NOT_TESTED" }], revalidation: null, notTested: true });
+                continue;
+            }
+            if (runBudget) {
+                const reservation = runBudget.reserve("pages", 1);
+                if (!reservation || reservation.ok === false) {
+                    notTestedEntries.push({ binding: { journeyId: id }, rows: [{ name: `Journey ${id}`, status: "skipped", reason: "budget-exhausted" }], revalidation: null, notTested: true });
+                    continue;
+                }
+            }
             try {
                 journeys.push({ planFile: file, plan: await PlanFile.load(file) });
             } catch (error) {
@@ -784,18 +880,37 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
                     if (e.cleanupFailed) Logger.error(`❌ Journey ${e.journeyId}: execution context could not be closed (JOURNEY_CLEANUP_FAILED); isolation is uncertain, so this run cannot pass.`);
                 }
                 const allPages = coordinated.entries.flatMap((e) => (Array.isArray(e.pages) ? e.pages : []));
+                const budgetSnapshot = runBudget ? runBudget.snapshot() : null;
+                let runSummary = null;
+                if (selection || budgetSnapshot) {
+                    runSummary = {
+                        schema: "falcon.run-summary", version: 1, runId: mStartedAt.toString(36), project: null,
+                        commit: "unknown", startedAt: new Date(mStartedAt).toISOString(), endedAt: new Date().toISOString(),
+                        mode: "multi-journey", verification: "VERIFIED", completion: "COMPLETE",
+                        outcomes: notTestedEntries.map((e) => ({ id: e.binding.journeyId, status: "NOT_TESTED" })),
+                        ...(selection ? { selection: selection.provenance } : {}),
+                    };
+                    if (budgetSnapshot) runSummary = applyBudgetGate(runSummary, budgetSnapshot);
+                }
                 const report = mReport.generateReport({
                     tests: [],
                     uiIssues: allPages.flatMap((p) => p.uiIssues || []),
                     healingEvents: HealingReport._instance.logs,
                     coverage: deriveCoverage(allPages),
                     pages: allPages.map(pageBreakdown),
-                    journeyEntries: coordinated.entries.map((e) => ({ binding: e.binding, rows: e.rows, revalidation: e.revalidation, ...(e.cleanupFailed ? { cleanupFailed: true } : {}) })),
+                    journeyEntries: [
+                        ...coordinated.entries.map((e) => ({ binding: e.binding, rows: e.rows, revalidation: e.revalidation, ...(e.cleanupFailed ? { cleanupFailed: true } : {}) })),
+                        ...notTestedEntries,
+                    ],
                     requireRevalidation: true,
+                    ...(runSummary ? { runSummary } : {}),
                 });
                 await recordRun({
                     incomplete: false, report, coverage: deriveCoverage(allPages), repeat: repeatCount, startedAt: mStartedAt,
                 });
+                // #91: an exhausted budget is PARTIAL/UNVERIFIED and must never
+                // exit success, even when every journey that did run passed.
+                if (budgetSnapshot && budgetSnapshot.status === "EXHAUSTED") process.exitCode = 1;
             }
         } catch (error) {
             Logger.error(`❌ Fatal error: ${error && error.code ? error.code : "error"}`);
