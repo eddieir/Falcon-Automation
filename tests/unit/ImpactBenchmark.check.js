@@ -39,7 +39,7 @@ const failingFor = (src) => TESTS.filter((t) => truth[t].has(src));
 
 function buildMap(edges, riskHigh = []) {
     const entries = SOURCES.map((s) => ({
-        path: `${ROOT.split(path.sep).slice(-3).join("/")}/${s}`.replace(/^/, ""),
+        path: `${ROOT.split(path.sep).slice(-3).join("/")}/${s}`,
         tests: edges.filter(([t, src]) => src === s).map(([t]) => t).sort(),
         ...(riskHigh.includes(s) ? { risk: "high" } : {}),
     }));

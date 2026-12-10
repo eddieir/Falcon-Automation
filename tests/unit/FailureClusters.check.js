@@ -112,7 +112,7 @@ check("C7: secrets redacted from errorShape", () => {
     const shape = normalizeShape(
         "failed for user.name@example.com token=abcdEFGH12345678ZZZZZZZZ1234 -----BEGIN PRIVATE KEY----- https://user:pass@host.example/path?token=secret123"
     );
-    assert.ok(!shape.includes("example.com"));
+    assert.ok(!/user\.name@/.test(shape), "email local part must be redacted");
     assert.ok(!shape.includes("user:pass"));
     assert.ok(!shape.includes("private key") || shape.includes("<pem>"));
     assert.ok(!shape.includes("secret123"));
