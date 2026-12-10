@@ -150,16 +150,6 @@ Open the dashboard URL printed in the terminal; the default is `http://localhost
 
 To watch Chromium as it runs, set `HEADLESS=false` in `.env`. Stop the fixture with **Ctrl+C** when finished.
 
-### 4. Evaluate your own staging app
-
-Replace the example URL with a test environment you control:
-
-```bash
-node falcon.js --url=https://staging.example.com --max-pages=10 --budget-ms=180000
-```
-
-For a customer pilot, choose a small set of representative journeys, prepare disposable data and any required authentication, and agree on success criteria before running. Measure coverage gaps, maintenance effort, recovery accuracy, and review effort on that application.
-
 ### Safe interaction by default
 
 Falcon no longer presses every button it finds. By default it follows same-origin links and presses ordinary buttons, but it **skips** anything that looks destructive or state-changing: controls (and link targets) named like delete, remove, pay, purchase, order, submit, confirm, send, transfer, reset, cancel, logout or sign out, and every form submit button. Skipped controls are logged, listed under `skippedElements` in the exploration log, and generated test steps for them appear in the report as `skipped` with the reason, not as passes.
@@ -181,6 +171,16 @@ node falcon.js --url=https://staging.example.com --allow-action="save draft" --a
 ```
 
 This is a heuristic on visible names, not a security boundary: a control with a misleading label can still change data. Run against test environments with disposable data and a test account. Approved-contract journeys keep their own, stricter refusal rules.
+
+### 4. Evaluate your own staging app
+
+Replace the example URL with a test environment you control:
+
+```bash
+node falcon.js --url=https://staging.example.com --max-pages=10 --budget-ms=180000
+```
+
+For a customer pilot, choose a small set of representative journeys, prepare disposable data and any required authentication, and agree on success criteria before running. Measure coverage gaps, maintenance effort, recovery accuracy, and review effort on that application.
 
 <a id="bring-your-own-provider-key"></a>
 
