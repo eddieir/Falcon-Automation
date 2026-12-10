@@ -15,6 +15,10 @@ node_modules/
 # Config Files (User-Specific)
 config/testConfig.json
 
+# Saved sign-in sessions for authenticated runs (live credentials)
+.falcon-auth/
+*.storageState.json
+
 # Reports & Logs
 reports/
 allure-results/

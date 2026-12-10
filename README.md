@@ -160,6 +160,40 @@ node falcon.js --url=https://staging.example.com --max-pages=10 --budget-ms=1800
 
 For a customer pilot, choose a small set of representative journeys, prepare disposable data and any required authentication, and agree on success criteria before running. Measure coverage gaps, maintenance effort, recovery accuracy, and review effort on that application.
 
+### Authenticated applications
+
+Falcon can sign in before it crawls or heals, so pages behind a login are tested instead of the login screen. It is opt-in: with no `--auth-*` option and no `FALCON_AUTH_*` variable, a run behaves exactly as before.
+
+**Form login.** Put the credentials of a disposable test account in the environment (a `.env` file or your CI secret store), never on the command line:
+
+```bash
+export FALCON_AUTH_USERNAME='qa-user@example.com'
+export FALCON_AUTH_PASSWORD='<test account password>'
+node falcon.js --url=https://staging.example.com/dashboard \
+  --auth-login-url=https://staging.example.com/login \
+  --auth-success-url=/dashboard
+```
+
+Falcon opens the login page, fills the first matching username and password fields, submits, and waits for the signed-in state. If the state is not reached the run stops with a non-zero exit code; it never carries on unauthenticated. Adjust the defaults with `--auth-username-selector`, `--auth-password-selector`, `--auth-submit-selector`, `--auth-success-selector` and `--auth-timeout-ms`, or use `--auth-username-env` and `--auth-password-env` to read other variable names.
+
+**Reuse a saved Playwright `storageState`.** Save the session once, then reuse it without credentials:
+
+```bash
+node falcon.js --url=https://staging.example.com/dashboard \
+  --auth-login-url=https://staging.example.com/login --auth-save-state=.falcon-auth/state.json
+node falcon.js --url=https://staging.example.com/dashboard --auth-storage-state=.falcon-auth/state.json
+```
+
+A state file written by `npx playwright codegen --save-storage=state.json` works too. A saved state is a live session: Falcon writes it with owner-only permissions, refuses links, directories and files over 1 MiB, and the repository ignores `.falcon-auth/` and `*.storageState.json`. Delete it when you are done, and use test accounts only.
+
+Safeguards:
+
+- Credentials are accepted only from environment variables. `--auth-password`, `--auth-username`, `--auth-token` and `--auth-cookie` are rejected.
+- The login URL must be on the same origin as `--url`, and plain `http` is allowed only for localhost and loopback hosts, so credentials cannot be sent to another host.
+- A saved session that has expired is not treated as signed in: the crawl lands on the login page and the report shows it.
+
+Limits: authentication is not yet supported together with `--workers`, `--shard` or several approved-contract plans; Falcon refuses that combination instead of running unauthenticated. Multi-factor prompts, CAPTCHAs and single sign-on redirects to another origin are not automated; sign in once with Playwright and reuse the `storageState`.
+
 <a id="bring-your-own-provider-key"></a>
 
 ## Optional AI: bring your own provider
