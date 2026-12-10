@@ -1,4 +1,8 @@
 const Logger = require("../../utils/Logger");
+const InteractionPolicy = require("./InteractionPolicy");
+
+const MAX_SKIPPED_LOG = 200;
+const skippedLog = [];
 
 /**
  * ClickExplorer — recursive web crawler for autonomous UI exploration.
@@ -64,8 +68,45 @@ class ClickExplorer {
                 href: el.getAttribute("href") || null,
                 hasHandler: el.tagName.toLowerCase() !== "a" || el.hasAttribute("onclick") || el.hasAttribute("role"),
                 newTab: el.getAttribute("target") === "_blank",
+                kind: el.tagName.toLowerCase() === "a" ? "link" : "button",
+                submit: el.tagName === "BUTTON" && el.type === "submit" && !!el.form,
+                hint: [el.getAttribute("aria-label"), el.getAttribute("title"), el.getAttribute("value"), el.id, el.getAttribute("name")].filter(Boolean).join(" "),
             }));
         });
+    }
+
+    /** Record a control the interaction policy refused, for the report and the log. */
+    static recordSkipped(element, reason) {
+        if (skippedLog.length >= MAX_SKIPPED_LOG) return;
+        skippedLog.push({ text: element.text || null, selector: element.selector || null, href: element.href || null, reason });
+    }
+
+    /** Controls skipped by the interaction policy so far in this process (bounded). */
+    static getSkippedControls() {
+        return skippedLog.map((s) => ({ ...s }));
+    }
+
+    static resetSkippedControls() {
+        skippedLog.length = 0;
+    }
+
+    /**
+     * The clickable elements of a page that the interaction policy allows.
+     * Refused controls are logged and recorded, never clicked or followed.
+     */
+    static async listAllowedCandidates(page) {
+        const all = await ClickExplorer.listCandidates(page);
+        const allowed = [];
+        for (const element of all) {
+            const verdict = InteractionPolicy.evaluate(element);
+            if (verdict.allowed) {
+                allowed.push(element);
+            } else {
+                ClickExplorer.recordSkipped(element, verdict.reason);
+                Logger.info(`⏭  Skipped "${element.text || element.selector || element.href}" (${verdict.reason})`);
+            }
+        }
+        return allowed;
     }
 
     /**
@@ -73,6 +114,12 @@ class ClickExplorer {
      * Returns whether a click happened.
      */
     static async clickElement(page, element) {
+        // Defence in depth: callers filter with listAllowedCandidates, but a click is never made on a refused control.
+        const verdict = InteractionPolicy.evaluate(element);
+        if (!verdict.allowed) {
+            ClickExplorer.recordSkipped(element, verdict.reason);
+            return false;
+        }
         let clicked = false;
         if (element.selector) {
             try {
@@ -109,7 +156,7 @@ class ClickExplorer {
         Logger.info(`🌍 Exploring page: ${currentUrl}`);
         this.visitedPages.add(currentUrl);
 
-        const clickableElements = await ClickExplorer.listCandidates(this.page);
+        const clickableElements = await ClickExplorer.listAllowedCandidates(this.page);
 
         // Process a bounded slice to avoid unbounded execution time
         const candidates = clickableElements.filter((el) => el.text).slice(0, 5);
@@ -152,6 +199,7 @@ class ClickExplorer {
         return {
             visitedPages: Array.from(this.visitedPages),
             exploredElements: this.exploredElements,
+            skippedElements: ClickExplorer.getSkippedControls(),
         };
     }
 }
