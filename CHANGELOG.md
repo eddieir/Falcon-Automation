@@ -6,6 +6,17 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## Unreleased: M5/M6 opt-in building blocks
+
+- **New, opt-in:** impact-based journey selection (`--select-impacted`, `--base`, `--full-run`), with full-run fallback on any ambiguity. Partially verified: unit tests exist; end-to-end CLI proof is pending. See [docs/m5-m6-guide.md](docs/m5-m6-guide.md).
+- **New, opt-in:** run budgets (`--max-*`, `--budget-global-cap`). Budgets are per process; `--budget-global-cap` with `--shard` exits 2. Unit-tested only. No savings claim.
+- **New:** deterministic failure clusters. Measured on a 500-failure synthetic fixture only.
+- **New:** `scripts/history-retention.js` (plan, apply, export, verify). Retention is dry-run by default. Audit export authenticity requires an operator-provisioned key. Not a compliance control; no RBAC.
+- **New:** CI templates under `docs/ci/` (inactive until copied) and a CodeQL check classifier. GitLab is unverified. Issue #137 stays open.
+- Defaults, exit codes and existing report keys are unchanged. Rollback: omit the new flags or revert the commits.
+
+---
+
 ## Healing evidence and Playwright interoperability (#83-#88)
 
 - **Benchmark:** the healing corpus has case categories and a deterministic metrics file. Baseline and post-change results are in `docs/benchmarks/`. The corpus is Falcon-authored and says nothing about accuracy on other applications.

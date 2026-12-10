@@ -3,6 +3,8 @@
 Analysed revision: `main` at **`45c20942a08c2082e0c77dc0f6cdf41ca069c73b`** (merge of #159, 10 Dec 2026).
 Market research: public web sources, retrieved 9 to 10 Dec 2026, listed in [Sources](#sources).
 
+> **Dated note (10 Dec 2026, Docs-01, branch `feat/efficient-ci-secure-evidence`, baseline `f01e901`).** The snapshot above is unchanged. Since it was taken, opt-in building blocks for backlog items I-01, I-02, E-02 and E-03 have landed, with unit-level tests only: impact selection, run budgets, failure clusters, retention and audit export, and CI templates. None is yet proven end to end, and none is a savings, compliance or RBAC claim. See [docs/m5-m6-guide.md](../m5-m6-guide.md) and [CAPABILITY-TRUTH-TABLE.md](../CAPABILITY-TRUTH-TABLE.md) (CAP-33 to CAP-40). Competitor and pricing statements below remain vendor-reported and were not re-verified.
+
 This document has three parts:
 
 1. [Market analysis](#part-1-market-analysis): who Falcon competes with, what they charge, and where the market is moving.
@@ -106,7 +108,7 @@ Grouped by how a buyer would compare them with Falcon.
 > **Falcon: the verification layer for Playwright. Self-healing you can audit, and a green build you can trust.**
 
 - **Who:** QA and platform teams already on Playwright, especially in regulated or security-conscious companies that cannot send DOM or screenshots to a vendor, and teams shipping lots of AI-written code who need proof, not vibes.
-- **Promise:** keep your Playwright suite; Falcon adds evidence-backed repair that never guesses, business-outcome checks that stop false greens, and a signed audit trail.
+- **Promise:** keep your Playwright suite; Falcon adds evidence-backed repair that never guesses, business-outcome checks that stop false greens, and an opt-in, operator-keyed audit export (integrity and authenticity only; no identity attribution, no RBAC).
 - **Against Playwright's free healer:** "Theirs may skip a broken test and keep you green. Ours refuses, explains, and asks."
 - **Against SaaS platforms:** "Runs on your machine, with any model or none, and publishes its error rates."
 - **Pricing hypothesis (to validate with buyers, not evidence):** Apache-2.0 core free forever; a paid team tier for the shared approval queue, identity-attributed audit trail, SSO and hosted evidence store, priced per team well below mabl/QA Wolf annual contracts (for reference: QA Wolf self-serve starts at $50 to $150 a month [S5], Octomind Pro $299 a month [S8], managed QA around $90K a year [S4]).
@@ -199,7 +201,7 @@ These are the strategic bets aimed at putting Falcon ahead on the dimension buye
 | L6 | **Safe autonomous exploration**: default-deny destructive actions, dry-run, allow-lists, per-role login, data-reset hooks | Most tools assume humans or a disposable environment | F-01, F-02, F-03, F-04 |
 | L7 | **Verifier for AI-written code**: a PR-scoped mode that tells a coding agent (via MCP) exactly which user journeys broke and why, with evidence | Meticulous and Momentic are moving here [S7][S17] but are closed SaaS | G-01, G-02, G-03 |
 | L8 | **Intent-preserving natural language, compiled to deterministic Playwright**: plain English in, reviewed code and contracts out, no LLM at run time | NL tools run the LLM on every step, which is costly and non-deterministic [S2] | H-01, H-02 |
-| L9 | **Change-aware CI**: run only journeys affected by a diff, with time and AI-cost budgets enforced | Most competitors bill by run minutes or credits [S5][S10], so they gain nothing by running less | I-01, I-02 |
+| L9 | **Change-aware CI**: run only journeys affected by a diff, with time and AI-cost budgets enforced (opt-in, unit-tested; end-to-end proof pending, see dated note) | Most competitors bill by run minutes or credits [S5][S10], so they gain nothing by running less | I-01, I-02 |
 | L10 | **Open benchmark that includes competitors**: a neutral, reproducible harness where anyone can run Falcon, Playwright agents and others on the same corpus | Competitor-inclusive public benchmarks not found | A-04, A-05 |
 
 ### 3.2 Ranked backlog

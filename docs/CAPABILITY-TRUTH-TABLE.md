@@ -49,6 +49,16 @@ A `SHIPPED` row proves the behaviour the test asserts and nothing wider. Evidenc
 | CAP-30 | Governed agentic test creation, failure classification, cross-browser depth (Phases 23-25) | PHASE-PLANS: Phases 23-25 | PLANNED | `docs/PHASE-PLANS.md` | None. |
 | CAP-31 | Static Playwright TypeScript import and export | README: Documentation | PARTIAL | `tests/regression/p19-migrate-import.check.cjs`, `tests/regression/p19-migrate-export.check.cjs`, `tests/regression/p19-migrate-fixture-run.check.cjs`, `tests/regression/p19-migrate-compat.check.cjs`, `tests/regression/p19-migrate-constructs.check.cjs` | A documented subset. Two public corpora (25 specs) were run through it: 5 files import whole, 25 of 88 tests import, the rest are listed per test as not migrated (see docs/playwright-migration.md). |
 | CAP-32 | One-command local demo with setup checks | README: Documentation | PARTIAL | `tests/regression/p19-onboarding.check.cjs` | Loopback fixture only. The container recipe was built and run once on an arm64 Mac; cold-start timings come from the `onboarding-demo` CI job. |
+| CAP-33 | Opt-in change-impact test selection (`--select-impacted`, `--base`, `--full-run`) | docs/m5-m6-guide.md | PARTIAL | `tests/unit/Impact.check.js` | Unit-level only. The `falcon.js` wiring exists; an end-to-end CLI test and the detection benchmark are pending (G-07). Off by default. Falls back to a full run on any ambiguity. Map digest detects edits, is not a signature. |
+| CAP-34 | Opt-in run budgets (`--max-*`, `--budget-global-cap`) | docs/m5-m6-guide.md | PARTIAL | `tests/unit/RunBudget.check.js`, `tests/unit/SchedulerBudget.check.js` | Unit-level only. Per-process accounting; cross-shard global caps are refused with `--shard`. Unknown usage keeps its estimate charged. No currency conversion and no savings claim. Off by default. |
+| CAP-35 | Deterministic failure clusters with confidence labels | docs/m5-m6-guide.md | PARTIAL | `tests/unit/FailureClusters.check.js`, `tests/unit/FailureClustersBenchmark.check.js` | Measured only on a 500-failure synthetic fixture (precision, recall, purity 1.0 on that set). Does not generalize. Rule-based triage, no LLM. |
+| CAP-36 | Retention policy plan and apply, with protected kinds and quarantine | docs/m5-m6-guide.md | PARTIAL | `tests/unit/Retention.check.js`, `tests/unit/HistoryRetentionCli.check.js` | Best-effort deletion inside managed roots. TOCTOU window remains between check and unlink. Not a compliance control. Dry run by default. |
+| CAP-37 | Audit export with signature and verify (`ed25519`, `hmac-sha256`) | docs/m5-m6-guide.md | PARTIAL | `tests/unit/AuditExport.check.js`, `tests/unit/HistoryRetentionCli.check.js` | Authenticity only for operator-provisioned keys (`FALCON_AUDIT_KEY_FILE`, mode 0600). Key rotation and revocation undefined. No RBAC. Unsigned history reports as `unauthenticated-legacy`. |
+| CAP-38 | GitHub reusable CI workflow template and CI gates | docs/ci/README.md | PARTIAL | `tests/unit/ci-workflow-lint.check.js`, `tests/unit/ci-aggregate-gate.check.js`, `tests/unit/ci-artifact-identity.check.js` | Templates are inactive until copied. Validated locally by lint and fixture gates only. No hosted run for this revision. |
+| CAP-39 | GitLab CI template | docs/ci/README.md | UNVERIFIED | none | No hosted GitLab run observed. See G-06. |
+| CAP-40 | CodeQL and Dependabot check classifier | docs/security/codeql-dependabot-policy.md | PARTIAL | `tests/unit/ci-codeql-gate.check.js` | Advisory only; the ruleset has no required checks. Neutral and skipped results count as failures. Issue #137 stays open pending a real Dependabot PR or CTO policy approval. |
+
+Keep CAP-33 to CAP-40 in step with the evidence register below.
 
 ## Evidence gaps
 
@@ -57,6 +67,8 @@ A `SHIPPED` row proves the behaviour the test asserts and nothing wider. Evidenc
 | G-02 | CAP-11 | Hosted CI evidence: the `db-tls` job and `tests/db/TlsConnectionTest.js` are implemented and pass locally against a real TLS Postgres, but the gap stays open until `db-tls` is green on `main`. |
 | G-04 | CAP-19 | Opt-in, secret-gated live provider checks outside the default CI gate. |
 | G-05 | CAP-24 | Accuracy measured on applications Falcon's authors did not write. |
+| G-06 | CAP-39 | A hosted GitLab run of `docs/ci/gitlab-ci.yml`. Local lint and fixture checks only. |
+| G-07 | CAP-33, CAP-34 | End-to-end CLI tests for impact selection and budgets, and the A11 detection benchmark. |
 
 Gaps are tracked here until they are filed as issues. A gap is closed only when a test lands and its row changes status in the same change.
 
