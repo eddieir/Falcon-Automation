@@ -15,6 +15,7 @@ const {
     getChangedPaths,
     parseNameStatusZ,
     normalizeChangedPaths,
+    pathMatches,
 } = require("../../src/core/parallel/Impact");
 const { canonicalJson } = require("../../src/core/parallel/Planning");
 
@@ -249,6 +250,34 @@ test("broken variant (ignores risk=high) would wrongly select instead of full --
     // The real oracle: mode must be "full". A broken implementation that
     // selected mode:"selected" here would fail this assertion.
     assert.notStrictEqual(r.mode, "selected");
+});
+
+// ---- ReDoS regression: adversarial glob/path pair must be linear-time ----
+test("SEC: adversarial glob vs path pair matches/rejects in well under 200ms (no catastrophic backtracking)", () => {
+    // Classic catastrophic-backtracking shape for a naive regex built from
+    // alternating '*'s: many short repeated segments with no overall match.
+    const glob = "a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a".slice(0, 34); // ~34 chars
+    const path = "a".repeat(30) + "b".repeat(30); // 60 chars, no trailing match
+    const start = Date.now();
+    const result = pathMatches(glob, path);
+    const elapsedMs = Date.now() - start;
+    assert.strictEqual(typeof result, "boolean");
+    assert.ok(elapsedMs < 200, `pathMatches took ${elapsedMs}ms, expected < 200ms`);
+});
+
+test("SEC: glob with more wildcard tokens than GLOB_MAX_STARS is rejected as invalid (never matches)", () => {
+    const glob = Array.from({ length: 40 }, () => "a*").join("") + "end";
+    const path = "a".repeat(80) + "end";
+    const result = pathMatches(glob, path);
+    assert.strictEqual(result, false);
+});
+
+test("SEC: validateImpactMap rejects an entry whose glob exceeds the length/star bound", () => {
+    const hugeGlob = "a*".repeat(40) + "end";
+    const map = buildMap([{ glob: hugeGlob, tests: ["t1"] }]);
+    const v = validateImpactMap(map);
+    assert.strictEqual(v.ok, false);
+    assert.strictEqual(v.reason, "invalid-glob");
 });
 
 (async () => {

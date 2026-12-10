@@ -129,6 +129,25 @@ function fingerprintFor(alg, raw) {
     return keyFingerprint(publicDer);
 }
 
+/**
+ * Derive the ONLY algorithm this key material is allowed to sign/verify
+ * with. This is the sole source of truth for alg selection at verify time:
+ * an export's self-declared `signature.alg` is never trusted on its own
+ * (algorithm-confusion fix). PEM key material (public or private) that
+ * parses via createPublicKey() must be ed25519; anything else is treated
+ * as a raw symmetric secret (hmac-sha256). A PEM key of an unsupported
+ * asymmetric type is rejected outright rather than falling back to HMAC.
+ */
+function deriveAlgFromKey(raw) {
+    try {
+        const pub = crypto.createPublicKey(raw);
+        if (pub.asymmetricKeyType === "ed25519") return { ok: true, alg: "ed25519" };
+        return { ok: false, reason: "KEY_ALG_UNSUPPORTED" };
+    } catch {
+        return { ok: true, alg: "hmac-sha256" };
+    }
+}
+
 function signWith(alg, raw, canonicalManifest) {
     if (alg === "hmac-sha256") {
         return { ok: true, value: crypto.createHmac("sha256", raw).update(canonicalManifest).digest("base64") };
@@ -207,9 +226,19 @@ function createExport({ records, project, now, keyFile, alg = "hmac-sha256" } = 
         if (!SUPPORTED_ALGS.has(alg)) return { ok: false, reason: "ALG_UNSUPPORTED" };
         const key = loadKey(keyFile);
         if (!key.ok) return { ok: false, reason: key.reason };
-        const signed = signWith(alg, key.raw, canonicalJson(manifest));
+        // The caller-requested alg must match what the key material itself
+        // supports; a caller cannot force hmac-sha256 signing with an
+        // Ed25519 key file (or vice versa).
+        const derived = deriveAlgFromKey(key.raw);
+        if (!derived.ok) return { ok: false, reason: derived.reason };
+        if (derived.alg !== alg) return { ok: false, reason: "ALG_KEY_MISMATCH" };
+        const keyId = fingerprintFor(alg, key.raw);
+        // alg and keyId are bound into the signed bytes themselves so a
+        // forged export cannot swap either without invalidating the signature.
+        const signedPayload = canonicalJson({ manifest, alg, keyId });
+        const signed = signWith(alg, key.raw, signedPayload);
         if (!signed.ok) return { ok: false, reason: signed.reason };
-        signature = { alg, keyId: fingerprintFor(alg, key.raw), value: signed.value };
+        signature = { alg, keyId, value: signed.value };
     }
 
     return {
@@ -256,8 +285,18 @@ function verifyExport({ exportObj, keyFile } = {}) {
     if (!keyFile) return { ok: false, reason: "KEY_MISSING" };
     const key = loadKey(keyFile);
     if (!key.ok) return { ok: false, reason: key.reason };
-    if (fingerprintFor(signature.alg, key.raw) !== signature.keyId) return { ok: false, reason: "KEY_MISMATCH" };
-    const okSig = verifyWith(signature.alg, key.raw, canonicalJson(manifest), signature.value);
+    // SECURITY: the algorithm used to verify is derived from the
+    // provisioned key material, never from the export's self-declared
+    // `signature.alg`. This closes the algorithm-confusion forgery where a
+    // holder of only the Ed25519 PUBLIC key PEM sets alg=hmac-sha256 and
+    // uses the PEM bytes as an HMAC secret.
+    const derived = deriveAlgFromKey(key.raw);
+    if (!derived.ok) return { ok: false, reason: derived.reason };
+    if (derived.alg !== signature.alg) return { ok: false, reason: "ALG_MISMATCH" };
+    const keyId = fingerprintFor(derived.alg, key.raw);
+    if (keyId !== signature.keyId) return { ok: false, reason: "KEY_MISMATCH" };
+    const signedPayload = canonicalJson({ manifest, alg: derived.alg, keyId });
+    const okSig = verifyWith(derived.alg, key.raw, signedPayload, signature.value);
     return okSig ? { ok: true, status: "verified" } : { ok: false, reason: "BAD_SIGNATURE" };
 }
 

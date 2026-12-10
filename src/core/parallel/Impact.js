@@ -55,7 +55,15 @@ function depthOf(value, seen = new Set()) {
     return 1 + max;
 }
 
-/** glob-lite: '*' matches within a segment, '**' matches across segments. */
+const GLOB_MAX_LEN = 512;
+const GLOB_MAX_STARS = 32;
+
+/**
+ * glob-lite, kept for compatibility but no longer used for matching (see
+ * `pathMatches`): '*' matches within a segment, '**' matches across
+ * segments. Retained only so callers that import it directly still get a
+ * regex back for display/debugging; `pathMatches` never calls this.
+ */
 function globToRegExp(glob) {
     const escaped = String(glob).replace(/[.+^${}()|[\]\\]/g, "\\$&");
     const pattern = escaped
@@ -65,10 +73,87 @@ function globToRegExp(glob) {
     return new RegExp(`^${pattern}$`);
 }
 
+/**
+ * Linear-time, non-backtracking glob matcher. Splits both the glob and the
+ * path into literal segments on `*`/`**` boundaries and walks them with two
+ * indices (classic wildcard-matching DP collapsed to O(n*m) with no regex
+ * backtracking, so no glob/path pair can exhibit catastrophic backtracking
+ * regardless of content). Globs over GLOB_MAX_LEN chars or with more than
+ * GLOB_MAX_STARS wildcard tokens are rejected as invalid (caller treats
+ * that as a map-validation failure -> full fallback), bounding the work
+ * per call independent of input shape.
+ */
+function globMatchBounded(glob, filePath) {
+    if (glob.length > GLOB_MAX_LEN || filePath.length > GLOB_MAX_LEN) return { ok: false, invalid: true };
+    // Tokenize the glob into alternating literal / wildcard tokens.
+    const tokens = [];
+    let i = 0;
+    let starCount = 0;
+    let lit = "";
+    while (i < glob.length) {
+        if (glob[i] === "*") {
+            if (lit.length > 0) {
+                tokens.push({ type: "lit", value: lit });
+                lit = "";
+            }
+            if (glob[i + 1] === "*") {
+                tokens.push({ type: "globstar" });
+                i += 2;
+            } else {
+                tokens.push({ type: "star" });
+                i += 1;
+            }
+            starCount++;
+            if (starCount > GLOB_MAX_STARS) return { ok: false, invalid: true };
+        } else {
+            lit += glob[i];
+            i += 1;
+        }
+    }
+    if (lit.length > 0) tokens.push({ type: "lit", value: lit });
+
+    // Literal-only fast path.
+    if (tokens.every((t) => t.type === "lit")) {
+        return { ok: true, matched: glob === filePath, invalid: false };
+    }
+
+    // Walk literal tokens against the path left-to-right; '*' consumes up
+    // to the next '/' (or end), '**' consumes any run including '/'. Each
+    // token is matched with indexOf (linear scan), and we never re-scan a
+    // span once consumed, so total work is O(tokens * remaining length).
+    let pos = 0;
+    for (let t = 0; t < tokens.length; t++) {
+        const tok = tokens[t];
+        const isLast = t === tokens.length - 1;
+        if (tok.type === "lit") {
+            if (!filePath.startsWith(tok.value, pos)) return { ok: true, matched: false, invalid: false };
+            pos += tok.value.length;
+        } else if (tok.type === "star" || tok.type === "globstar") {
+            const nextLit = isLast ? null : tokens[t + 1];
+            if (nextLit === null) {
+                // Trailing wildcard: '*' must not cross a '/', '**' may.
+                if (tok.type === "star" && filePath.indexOf("/", pos) !== -1) return { ok: true, matched: false, invalid: false };
+                pos = filePath.length;
+                continue;
+            }
+            if (nextLit.type !== "lit") return { ok: false, invalid: true }; // two wildcards in a row: reject as invalid
+            const searchFrom = pos;
+            const idx = filePath.indexOf(nextLit.value, searchFrom);
+            if (idx === -1) return { ok: true, matched: false, invalid: false };
+            if (tok.type === "star" && filePath.slice(pos, idx).includes("/")) return { ok: true, matched: false, invalid: false };
+            pos = idx + nextLit.value.length;
+            t++; // consumed the following literal too
+        }
+    }
+    return { ok: true, matched: pos === filePath.length, invalid: false };
+}
+
 function pathMatches(pattern, filePath) {
     if (pattern === filePath) return true;
     if (!pattern.includes("*")) return false;
-    return globToRegExp(pattern).test(filePath);
+    const result = globMatchBounded(pattern, filePath);
+    if (!result.ok) return false; // invalid/over-bound glob never matches
+    return result.matched;
 }
 
 /**
@@ -97,12 +182,21 @@ function validateImpactMap(raw) {
     if (!Array.isArray(raw.entries) || raw.entries.length > IMPACT_MAX_ENTRIES) {
         return { ok: false, reason: "malformed-map" };
     }
-    if (raw.global !== undefined && !Array.isArray(raw.global)) return { ok: false, reason: "malformed-map" };
+    if (raw.global !== undefined) {
+        if (!Array.isArray(raw.global)) return { ok: false, reason: "malformed-map" };
+        for (const g of raw.global) {
+            if (typeof g !== "string" || g.length === 0 || g.length > GLOB_MAX_LEN) return { ok: false, reason: "invalid-glob" };
+            if ((g.match(/\*/g) || []).length > GLOB_MAX_STARS) return { ok: false, reason: "invalid-glob" };
+        }
+    }
     for (const e of raw.entries) {
         if (!e || typeof e !== "object") return { ok: false, reason: "malformed-map" };
         const hasPath = typeof e.path === "string" && e.path.length > 0 && e.path.length <= IMPACT_MAX_PATH_LEN;
         const hasGlob = typeof e.glob === "string" && e.glob.length > 0 && e.glob.length <= IMPACT_MAX_PATH_LEN;
         if (!hasPath && !hasGlob) return { ok: false, reason: "malformed-map" };
+        if (hasGlob && (e.glob.length > GLOB_MAX_LEN || (e.glob.match(/\*/g) || []).length > GLOB_MAX_STARS)) {
+            return { ok: false, reason: "invalid-glob" };
+        }
         if (!Array.isArray(e.tests)) return { ok: false, reason: "malformed-map" };
         if (e.journeys !== undefined && !Array.isArray(e.journeys)) return { ok: false, reason: "malformed-map" };
         if (e.risk !== undefined && e.risk !== "high" && e.risk !== "normal") return { ok: false, reason: "malformed-map" };

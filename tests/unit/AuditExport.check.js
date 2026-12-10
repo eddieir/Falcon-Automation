@@ -6,6 +6,7 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const AuditExport = require("../../src/core/history/AuditExport");
+const { canonicalJson } = require("../../src/core/parallel/Planning");
 
 let failures = 0;
 function check(label, fn) {
@@ -235,6 +236,63 @@ check("D11: malformed record (missing id/timestamp, __proto__ field) excluded, n
     assert.strictEqual(out.ok, true);
     assert.strictEqual(out.excludedInvalid, 1);
     assert.strictEqual({}.polluted, undefined);
+});
+
+// SECURITY REGRESSION (algorithm confusion forgery): a holder of only the
+// Ed25519 PUBLIC key PEM must NOT be able to forge a verified export by
+// claiming alg=hmac-sha256 and using the PEM bytes as an HMAC secret.
+check("D8-SEC: algorithm-confusion forgery using Ed25519 public key as HMAC secret is rejected", () => {
+    const { pubFile } = ed25519KeyFiles("confuse1");
+    const pubPem = fs.readFileSync(pubFile);
+    const manifestBase = {
+        schema: "falcon.audit-export",
+        version: 1,
+        project: "demo",
+        createdAt: new Date(0).toISOString(),
+        files: [{ name: "records.json", sha256: crypto.createHash("sha256").update(canonicalJson([])).digest("hex"), bytes: Buffer.byteLength(canonicalJson([]), "utf8") }],
+    };
+    const manifestDigest = crypto.createHash("sha256").update(canonicalJson(manifestBase)).digest("hex");
+    const manifest = { ...manifestBase, manifestDigest };
+    const keyId = crypto.createHash("sha256").update(pubPem).digest("hex").slice(0, 16);
+    const forgedValue = crypto.createHmac("sha256", pubPem).update(canonicalJson({ manifest, alg: "hmac-sha256", keyId })).digest("base64");
+    const forgedExport = {
+        schema: "falcon.audit-export",
+        version: 1,
+        manifest,
+        records: [],
+        signature: { alg: "hmac-sha256", keyId, value: forgedValue },
+    };
+    const verified = AuditExport.verifyExport({ exportObj: forgedExport, keyFile: pubFile });
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.reason, "ALG_MISMATCH");
+});
+
+check("D8-SEC: alg downgrade (export claims hmac-sha256 but key is an Ed25519 key) is rejected even with a legitimately-signed export", () => {
+    const { privFile, pubFile } = ed25519KeyFiles("confuse2");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: privFile, alg: "ed25519" });
+    assert.strictEqual(out.ok, true);
+    const downgraded = JSON.parse(JSON.stringify(out.export));
+    downgraded.signature.alg = "hmac-sha256";
+    const verified = AuditExport.verifyExport({ exportObj: downgraded, keyFile: pubFile });
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.reason, "ALG_MISMATCH");
+});
+
+check("D8-SEC: createExport rejects a caller-requested alg that does not match the key material", () => {
+    const { privFile } = ed25519KeyFiles("confuse3");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: privFile, alg: "hmac-sha256" });
+    assert.strictEqual(out.ok, false);
+    assert.strictEqual(out.reason, "ALG_KEY_MISMATCH");
+});
+
+check("D8-SEC: signature alg/keyId are bound into signed bytes (tampering either without re-signing is rejected)", () => {
+    const keyFile = hmacKeyFile("hmac-bind.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile, alg: "hmac-sha256" });
+    const tamperedKeyId = JSON.parse(JSON.stringify(out.export));
+    tamperedKeyId.signature.keyId = "0".repeat(16);
+    const verifiedKeyId = AuditExport.verifyExport({ exportObj: tamperedKeyId, keyFile });
+    assert.strictEqual(verifiedKeyId.ok, false);
+    assert.strictEqual(verifiedKeyId.reason, "KEY_MISMATCH");
 });
 
 if (failures > 0) {
