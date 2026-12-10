@@ -526,6 +526,20 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         process.exit(1);
     }
 
+    // Safe interaction default: destructive-looking controls are skipped unless the
+    // operator opts in (--interaction=..., --allow-action=...). Resolved before any browser work.
+    const InteractionPolicy = require("./src/core/InteractionPolicy");
+    const interaction = InteractionPolicy.resolve(args, process.env);
+    if (!interaction.ok) {
+        Logger.error(`❌ ${interaction.message}`);
+        await Logger.flush();
+        process.exit(2);
+    }
+    InteractionPolicy.configure(interaction);
+    if (interaction.mode !== "safe" || interaction.allow.length > 0) {
+        Logger.info(`🛡  Interaction mode: ${interaction.mode}${interaction.allow.length ? ` (allow: ${interaction.allow.length} pattern(s))` : ""}`);
+    }
+
     const contractCli = await ContractCli.run(args, {
         repoRoot: __dirname,
         stdin: process.stdin,

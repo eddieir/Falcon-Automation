@@ -1,5 +1,6 @@
 const Logger = require("../../utils/Logger");
 const ClickExplorer = require("./ClickExplorer");
+const InteractionPolicy = require("./InteractionPolicy");
 const DOMIssueScanner = require("./DOMIssueScanner");
 const TestGenerator = require("./TestGenerator");
 const TestRunner = require("./TestRunner");
@@ -239,7 +240,26 @@ class SiteSweep {
      */
     async _harvestLinks(page) {
         try {
-            const hrefs = await page.$$eval("a[href]", (anchors) => anchors.map((a) => a.href).filter(Boolean));
+            const anchors = await page.$$eval("a[href]", (els) => els
+                .map((a) => ({
+                    href: a.href,
+                    rawHref: a.getAttribute("href"),
+                    text: (a.innerText || a.textContent || "").trim().substring(0, 100),
+                    hint: [a.getAttribute("aria-label"), a.getAttribute("title"), a.id].filter(Boolean).join(" "),
+                }))
+                .filter((a) => a.href));
+            // Safe interaction default: a link whose label or target looks state-changing
+            // (a GET to /logout or /delete-account is still a request) is not followed.
+            const hrefs = [];
+            for (const a of anchors) {
+                const verdict = InteractionPolicy.evaluate({ kind: "link", text: a.text, href: a.rawHref, hint: a.hint });
+                if (verdict.allowed) {
+                    hrefs.push(a.href);
+                } else {
+                    ClickExplorer.recordSkipped({ text: a.text, href: a.rawHref }, verdict.reason);
+                    Logger.info(`⏭  Not following "${a.text || a.rawHref}" (${verdict.reason})`);
+                }
+            }
             // A link-farm or a paginated index can carry tens of thousands of
             // anchors. Every one of them would become a page record in the
             // report and a row in the dashboard's replay buffer, so cap what we

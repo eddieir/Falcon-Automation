@@ -150,6 +150,28 @@ Open the dashboard URL printed in the terminal; the default is `http://localhost
 
 To watch Chromium as it runs, set `HEADLESS=false` in `.env`. Stop the fixture with **Ctrl+C** when finished.
 
+### Safe interaction by default
+
+Falcon no longer presses every button it finds. By default it follows same-origin links and presses ordinary buttons, but it **skips** anything that looks destructive or state-changing: controls (and link targets) named like delete, remove, pay, purchase, order, submit, confirm, send, transfer, reset, cancel, logout or sign out, and every form submit button. Skipped controls are logged, listed under `skippedElements` in the exploration log, and generated test steps for them appear in the report as `skipped` with the reason, not as passes.
+
+| Mode | Flag | What Falcon does |
+|---|---|---|
+| `safe` (default) | none, or `--interaction=safe` | Skips destructive-looking controls and form submits |
+| `read-only` | `--interaction=read-only` | Only follows plain same-origin links; presses no button, types and selects nothing |
+| `allowlist` | `--interaction=allowlist --allow-action=<text>` | Acts only on controls whose label, selector or link contains an allowed text |
+| `unrestricted` | `--interaction=unrestricted` | Previous behaviour: every control. Opt in only on a disposable environment |
+
+To allow one specific control in the default mode, name it: `--allow-action="delete draft"` (repeatable, case-insensitive substring of the label, selector or link; `FALCON_ALLOW_ACTIONS` takes a comma-separated list). `FALCON_INTERACTION` sets the mode from the environment. `--allow-action` cannot widen `read-only`.
+
+```bash
+# default: safe
+node falcon.js --url=https://staging.example.com
+# also allow the "Save draft" and "Place test order" controls on a disposable account
+node falcon.js --url=https://staging.example.com --allow-action="save draft" --allow-action="place test order"
+```
+
+This is a heuristic on visible names, not a security boundary: a control with a misleading label can still change data. Run against test environments with disposable data and a test account. Approved-contract journeys keep their own, stricter refusal rules.
+
 ### 4. Evaluate your own staging app
 
 Replace the example URL with a test environment you control:

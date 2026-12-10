@@ -5,6 +5,7 @@ const AIHealer = require("./AIHealer/AIHealer");
 const HealingReport = require("./AIHealer/HealingReport");
 const AdaptiveRetry = require("./AIHealer/AdaptiveRetry");
 const FlakinessTracker = require("./FlakinessTracker");
+const InteractionPolicy = require("./InteractionPolicy");
 const NavigationEvaluator = require("./outcome/NavigationEvaluator");
 const DataEvaluator = require("./outcome/DataEvaluator");
 const BackendEvaluator = require("./outcome/BackendEvaluator");
@@ -414,6 +415,23 @@ class TestRunner {
                 status: "skipped",
                 reason: `Unknown action "${scenario.action}"`,
             });
+            return;
+        }
+
+        // Safe interaction default: a generated click/type/select on a control that looks
+        // destructive (delete, pay, submit, logout ...) is skipped and reported, not performed.
+        // Operator-authored flows are exempt: a journey plan (`journey: true`) or a run bound to an approved
+        // business contract names its steps explicitly, so those clicks are the point of the test.
+        const authored = Boolean(this.contractBinding) || (this.testPlan && this.testPlan.journey === true);
+        const verdict = authored ? { allowed: true, reason: null } : InteractionPolicy.evaluate({
+            kind: scenario.action === "click" ? (/^Navigate:/.test(scenario.description) ? "link" : "button") : scenario.action,
+            text: String(scenario.description || "").replace(/^(Click|Navigate:|Fill|Check|Select option on)\s*/i, ""),
+            selector: scenario.locator,
+            submit: scenario.action === "click" && /type="submit"/.test(String(scenario.locator || "")),
+        });
+        if (!verdict.allowed) {
+            Logger.info(`⏭  Skipped by interaction policy: ${scenario.description} (${verdict.reason})`);
+            this.results.push({ name: scenario.description, status: "skipped", reason: `Interaction policy: ${verdict.reason}` });
             return;
         }
 
