@@ -1,0 +1,246 @@
+"use strict";
+
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const crypto = require("crypto");
+const AuditExport = require("../../src/core/history/AuditExport");
+
+let failures = 0;
+function check(label, fn) {
+    try {
+        fn();
+        process.stdout.write(`ok - ${label}\n`);
+    } catch (e) {
+        failures++;
+        process.stdout.write(`FAIL - ${label}: ${e.stack}\n`);
+    }
+}
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-audit-"));
+
+function hmacKeyFile(name) {
+    const file = path.join(tmpDir, name);
+    fs.writeFileSync(file, crypto.randomBytes(32), { mode: 0o600 });
+    return file;
+}
+
+function ed25519KeyFiles(prefix) {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+    const privFile = path.join(tmpDir, `${prefix}-priv.pem`);
+    const pubFile = path.join(tmpDir, `${prefix}-pub.pem`);
+    fs.writeFileSync(privFile, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+    fs.writeFileSync(pubFile, publicKey.export({ type: "spki", format: "pem" }), { mode: 0o600 });
+    return { privFile, pubFile };
+}
+
+const sampleRecords = [
+    { id: "r1", timestamp: "2024-01-01T00:00:00.000Z", project: "demo", commit: "abc123", result: "PASSED", summary: { total: 1, passed: 1 } },
+    { id: "r2", timestamp: "2024-01-02T00:00:00.000Z", project: "demo", commit: "def456", result: "FAILED", summary: { total: 1, failed: 1 } },
+];
+
+// D7: versioned canonical export + manifest digest
+check("D7: export has schema/version/manifest with files + manifestDigest", () => {
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo" });
+    assert.strictEqual(out.ok, true);
+    assert.strictEqual(out.export.schema, "falcon.audit-export");
+    assert.strictEqual(out.export.version, 1);
+    assert.ok(Array.isArray(out.export.manifest.files) && out.export.manifest.files.length === 1);
+    assert.match(out.export.manifest.manifestDigest, /^[0-9a-f]{64}$/);
+});
+
+check("D7: export is canonical/deterministic for the same input regardless of record order", () => {
+    const now = 1700000000000;
+    const a = AuditExport.createExport({ records: sampleRecords, project: "demo", now });
+    const b = AuditExport.createExport({ records: [...sampleRecords].reverse(), project: "demo", now });
+    assert.deepStrictEqual(a.export.records, b.export.records);
+    assert.strictEqual(a.export.manifest.manifestDigest, b.export.manifest.manifestDigest);
+});
+
+// D8: Ed25519/HMAC signature with provisioned key, no keys in output
+check("D8: HMAC-SHA256 signed export verifies with correct key", () => {
+    const keyFile = hmacKeyFile("hmac1.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile, alg: "hmac-sha256" });
+    assert.strictEqual(out.ok, true);
+    assert.strictEqual(out.export.signature.alg, "hmac-sha256");
+    const verified = AuditExport.verifyExport({ exportObj: out.export, keyFile });
+    assert.strictEqual(verified.ok, true);
+    assert.strictEqual(verified.status, "verified");
+});
+
+check("D8: Ed25519 signed export verifies with the public key", () => {
+    const { privFile, pubFile } = ed25519KeyFiles("ed1");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: privFile, alg: "ed25519" });
+    assert.strictEqual(out.ok, true);
+    const verified = AuditExport.verifyExport({ exportObj: out.export, keyFile: pubFile });
+    assert.strictEqual(verified.ok, true);
+    assert.strictEqual(verified.status, "verified");
+});
+
+check("D8: key bytes never appear anywhere in the exported object", () => {
+    const keyFile = hmacKeyFile("hmac2.key");
+    const keyBytes = fs.readFileSync(keyFile);
+    const keyHex = keyBytes.toString("hex");
+    const keyBase64 = keyBytes.toString("base64");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile });
+    const serialized = JSON.stringify(out.export);
+    assert.ok(!serialized.includes(keyHex));
+    assert.ok(!serialized.includes(keyBase64));
+    assert.ok(!serialized.includes(keyBytes.toString("utf8")));
+});
+
+check("D8: key file mode is enforced at 0600 (looser mode rejected)", () => {
+    const keyFile = path.join(tmpDir, "loose.key");
+    fs.writeFileSync(keyFile, crypto.randomBytes(32), { mode: 0o644 });
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile });
+    assert.strictEqual(out.ok, false);
+    assert.strictEqual(out.reason, "KEY_MODE_INVALID");
+});
+
+// D9: reject tamper/truncation/wrong-or-missing-key/malformed/unknown version
+check("D9: tampered records rejected (manifest digest/file hash mismatch)", () => {
+    const keyFile = hmacKeyFile("hmac3.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile });
+    const tampered = JSON.parse(JSON.stringify(out.export));
+    tampered.records[0].result = "PASSED_TAMPERED";
+    const verified = AuditExport.verifyExport({ exportObj: tampered, keyFile });
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.reason, "TAMPERED");
+});
+
+check("D9: tampered manifest.project rejected", () => {
+    const keyFile = hmacKeyFile("hmac4.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile });
+    const tampered = JSON.parse(JSON.stringify(out.export));
+    tampered.manifest.project = "other";
+    const verified = AuditExport.verifyExport({ exportObj: tampered, keyFile });
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.reason, "TAMPERED");
+});
+
+check("D9: truncated/partial export rejected as malformed", () => {
+    const keyFile = hmacKeyFile("hmac5.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile });
+    const truncated = { schema: out.export.schema, version: out.export.version, manifest: out.export.manifest };
+    const verified = AuditExport.verifyExport({ exportObj: truncated, keyFile });
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.reason, "MALFORMED");
+});
+
+check("D9: wrong key rejected", () => {
+    const keyFile = hmacKeyFile("hmac6.key");
+    const wrongKey = hmacKeyFile("hmac6-wrong.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile });
+    const verified = AuditExport.verifyExport({ exportObj: out.export, keyFile: wrongKey });
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.reason, "KEY_MISMATCH");
+});
+
+check("D9: missing key rejected when export is signed", () => {
+    const keyFile = hmacKeyFile("hmac7.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile });
+    const verified = AuditExport.verifyExport({ exportObj: out.export });
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.reason, "KEY_MISSING");
+});
+
+check("D9: unknown schema version rejected", () => {
+    const keyFile = hmacKeyFile("hmac8.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile });
+    const bumped = { ...out.export, version: 99 };
+    const verified = AuditExport.verifyExport({ exportObj: bumped, keyFile });
+    assert.strictEqual(verified.ok, false);
+    assert.strictEqual(verified.reason, "UNKNOWN_VERSION");
+});
+
+check("D9: malformed export (null, non-object, missing manifest) never throws", () => {
+    assert.strictEqual(AuditExport.verifyExport({ exportObj: null }).ok, false);
+    assert.strictEqual(AuditExport.verifyExport({ exportObj: 42 }).ok, false);
+    assert.strictEqual(AuditExport.verifyExport({ exportObj: {} }).ok, false);
+    assert.strictEqual(AuditExport.verifyExport({}).ok, false);
+});
+
+// D10: legacy unsigned labelled unauthenticated-legacy; digest != signature
+check("D10: export with no signature verifies as unauthenticated-legacy, not as verified", () => {
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo" }); // no keyFile
+    assert.strictEqual(out.export.signature, null);
+    const verified = AuditExport.verifyExport({ exportObj: out.export });
+    assert.strictEqual(verified.ok, true);
+    assert.strictEqual(verified.status, "unauthenticated-legacy");
+});
+
+check("D10: manifestDigest alone is never treated as a signature", () => {
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo" });
+    assert.strictEqual(out.export.signature, null);
+    assert.ok(typeof out.export.manifest.manifestDigest === "string");
+    // A digest-only export must not pass a signature-required check (D9's
+    // "missing key" path only applies when signature is present; here the
+    // absence of `signature` is exactly what keeps it labelled legacy).
+    assert.notStrictEqual(out.export.manifest.manifestDigest, out.export.signature);
+});
+
+// D11: allowlist/sanitization + canaries
+check("D11: non-allowlisted fields (error, env, path, stack) are dropped", () => {
+    const dirty = [
+        {
+            id: "r3",
+            timestamp: "2024-01-03T00:00:00.000Z",
+            project: "demo",
+            error: "stack trace with /etc/passwd leak",
+            env: { SECRET_KEY: "shhh" },
+            arbitraryNested: { a: { b: { c: "deep" } } },
+        },
+    ];
+    const out = AuditExport.createExport({ records: dirty, project: "demo" });
+    const serialized = JSON.stringify(out.export);
+    assert.ok(!serialized.includes("passwd"));
+    assert.ok(!serialized.includes("SECRET_KEY"));
+    assert.ok(!serialized.includes("arbitraryNested"));
+});
+
+check("D11: canaries (email, token, PEM header, URL-with-password) never appear in export", () => {
+    const dirty = [
+        {
+            id: "r4",
+            timestamp: "2024-01-04T00:00:00.000Z",
+            project: "demo",
+            commit: "user@example.com token=AAAAAAAAAAAAAAAAAAAAAAAAAAAA -----BEGIN PRIVATE KEY----- https://user:hunter2@host.example/x",
+        },
+    ];
+    const out = AuditExport.createExport({ records: dirty, project: "demo" });
+    const serialized = JSON.stringify(out.export);
+    assert.ok(!serialized.includes("user@example.com"));
+    assert.ok(!serialized.includes("AAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+    assert.ok(!serialized.includes("BEGIN PRIVATE KEY"));
+    assert.ok(!serialized.includes("hunter2"));
+});
+
+check("D11: cross-project record excluded from a single-project export (canary)", () => {
+    const mixed = [
+        { id: "own1", timestamp: "2024-01-05T00:00:00.000Z", project: "demo" },
+        { id: "other1", timestamp: "2024-01-06T00:00:00.000Z", project: "other-project-canary" },
+    ];
+    const out = AuditExport.createExport({ records: mixed, project: "demo" });
+    const ids = out.export.records.map((r) => r.id);
+    assert.ok(ids.includes("own1"));
+    assert.ok(!ids.includes("other1"));
+    assert.strictEqual(out.excludedCrossProject, 1);
+    assert.ok(!JSON.stringify(out.export).includes("other-project-canary"));
+});
+
+check("D11: malformed record (missing id/timestamp, __proto__ field) excluded, never throws", () => {
+    const hostile = [{ __proto__: { polluted: true }, project: "demo" }, { id: "ok1", timestamp: "2024-01-07T00:00:00.000Z", project: "demo" }];
+    const out = AuditExport.createExport({ records: hostile, project: "demo" });
+    assert.strictEqual(out.ok, true);
+    assert.strictEqual(out.excludedInvalid, 1);
+    assert.strictEqual({}.polluted, undefined);
+});
+
+if (failures > 0) {
+    process.stdout.write(`\n${failures} check(s) failed\n`);
+    process.exitCode = 1;
+} else {
+    process.stdout.write("\nall AuditExport checks passed\n");
+    process.exitCode = 0;
+}

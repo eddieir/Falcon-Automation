@@ -1,6 +1,8 @@
 const fs = require("fs");
 const path = require("path");
 const Verification = require("./outcome/Verification");
+const FailureClusters = require("./FailureClusters");
+const Logger = require("../../utils/Logger");
 
 /**
  * ReportManager — produces an accurate, structured test-run summary.
@@ -173,7 +175,7 @@ class ReportManager {
      * `required` claim into this path. Callers that need contract-derived
      * `required` for untrusted/merged rows MUST use `journeyEntries`.
      */
-    static buildReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], runId, duration, timings = null, verificationProvenance, journeyEntries, requireRevalidation } = {}) {
+    static buildReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], runId, duration, timings = null, verificationProvenance, journeyEntries, requireRevalidation, runSummary = null } = {}) {
         if (!Array.isArray(tests) || !Array.isArray(uiIssues) || !Array.isArray(healingEvents) || !Array.isArray(pages)) {
             throw new TypeError("Report results, issues, healing events and pages must be arrays");
         }
@@ -313,16 +315,30 @@ class ReportManager {
         // `execution` before comparing reports for equivalence.
         if (timings && typeof timings === "object") report.execution = { timings };
 
+        // #90, additive and opt-in: when a caller supplies a falcon.run-summary
+        // v1 object, attach its deterministic failure clustering as its own
+        // section. Never computed from `tests`/`tallyRows` directly (clustering
+        // needs the run-summary failure shape), never changes any existing
+        // report key, and is omitted entirely when `runSummary` is not passed —
+        // legacy callers are byte-identical to prior behaviour.
+        if (runSummary && typeof runSummary === "object") {
+            try {
+                report.failureClusters = FailureClusters.clusterFailures(runSummary);
+            } catch (e) {
+                Logger.warning(`ReportManager: failureClusters hook failed: ${e && e.message}`);
+            }
+        }
+
         return report;
     }
 
-    generateReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], journeyEntries, requireRevalidation } = {}) {
+    generateReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], journeyEntries, requireRevalidation, runSummary = null } = {}) {
         const endTime = Date.now();
         const durationSeconds = this._startTime
             ? ((endTime - this._startTime) / 1000).toFixed(2)
             : "unknown";
         const report = ReportManager.buildReport({
-            tests, uiIssues, healingEvents, coverage, pages, journeyEntries, requireRevalidation,
+            tests, uiIssues, healingEvents, coverage, pages, journeyEntries, requireRevalidation, runSummary,
             runId: new Date().toISOString(),
             duration: `${durationSeconds}s`,
         });
