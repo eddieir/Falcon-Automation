@@ -1,0 +1,80 @@
+# Falcon CI template for GitLab — multi-project, sharded, hardened (#95)
+#
+# STATUS: validated locally only (YAML structural checks + the fixture gate
+# script under tests/unit/ci-*.check.js). No hosted GitLab CI run has been
+# observed for this template — GitLab-hosted runners are unavailable in this
+# environment. Acceptance item E10 stays BLOCKED until a real hosted run is
+# observed; treat this file as reviewed-but-unverified-in-production.
+#
+# This is a TEMPLATE under docs/ci/, not an active pipeline. Copy to
+# .gitlab-ci.yml in the target project and set PROJECT_ID before use.
+
+default:
+  image: node:24
+
+variables:
+  FALCON_PROJECT_ID: "<project-id>" # required: unique per project, [A-Za-z0-9._-]{1,64}
+
+workflow:
+  rules:
+    # Merge-request pipelines only; never run untrusted-fork pipelines with
+    # protected-branch variables/secrets exposed. GitLab does not expose
+    # protected CI/CD variables to merge request pipelines from forks unless
+    # explicitly enabled — leave that setting disabled for this template.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+stages:
+  - shard
+  - aggregate
+
+.shard_template:
+  stage: shard
+  timeout: 20 minutes
+  script:
+    - npm ci
+    - node falcon.js --shard=${SHARD_INDEX}/${SHARD_TOTAL}
+  artifacts:
+    # Explicit identity in the artifact name: project/run/commit/shard.
+    name: "falcon-${FALCON_PROJECT_ID}-${CI_PIPELINE_ID}-${CI_COMMIT_SHA}-shard-${SHARD_INDEX}"
+    paths:
+      - reports/
+    expire_in: 14 days
+    when: always
+
+shard-1:
+  extends: .shard_template
+  variables: { SHARD_INDEX: "1", SHARD_TOTAL: "4" }
+shard-2:
+  extends: .shard_template
+  variables: { SHARD_INDEX: "2", SHARD_TOTAL: "4" }
+shard-3:
+  extends: .shard_template
+  variables: { SHARD_INDEX: "3", SHARD_TOTAL: "4" }
+shard-4:
+  extends: .shard_template
+  variables: { SHARD_INDEX: "4", SHARD_TOTAL: "4" }
+
+aggregate:
+  stage: aggregate
+  timeout: 15 minutes
+  # Runs even if a shard job failed, so missing/failed shard evidence is
+  # gated explicitly instead of the aggregate job being silently skipped.
+  rules:
+    - when: always
+  needs:
+    - job: shard-1
+      artifacts: true
+      optional: true
+    - job: shard-2
+      artifacts: true
+      optional: true
+    - job: shard-3
+      artifacts: true
+      optional: true
+    - job: shard-4
+      artifacts: true
+      optional: true
+  script:
+    - npm ci
+    - node scripts/ci/ci-aggregate-gate.js --project="$FALCON_PROJECT_ID" --run="$CI_PIPELINE_ID" --commit="$CI_COMMIT_SHA" --expected-shards=4 --dir=reports/
