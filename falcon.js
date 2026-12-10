@@ -51,6 +51,7 @@ require("dotenv").config({ quiet: true });
 const { chromium }    = require("playwright");
 const DOMIssueScanner = require("./src/core/DOMIssueScanner");
 const ClickExplorer   = require("./src/core/ClickExplorer");
+const Authenticator   = require("./src/core/Authenticator");
 const TestRunner      = require("./src/core/TestRunner");
 const TestGenerator   = require("./src/core/TestGenerator");
 const SiteSweep       = require("./src/core/SiteSweep");
@@ -626,6 +627,25 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         await Logger.flush();
         process.exit(2);
     }
+    // Opt-in authentication for the application under test. Resolved before any
+    // browser work; secrets come only from the environment, never from argv.
+    const authResolved = Authenticator.resolve(args, process.env);
+    if (!authResolved.ok) {
+        Logger.error(`❌ ${authResolved.message}`);
+        await Logger.flush();
+        process.exit(2);
+    }
+    const authConfig = authResolved.config;
+    if (authConfig) {
+        try {
+            Authenticator.checkOrigins(authConfig, url);
+            Authenticator.contextOptions(authConfig);
+        } catch (error) {
+            Logger.error(`❌ Authentication setup refused (${error.code || "error"}): ${error.message}`);
+            await Logger.flush();
+            process.exit(2);
+        }
+    }
     // Default off in CI (process.env.CI is the conventional signal nearly
     // every CI system sets) so a headless run never blocks on a dashboard
     // server nobody can see; --dashboard forces it back on if ever needed.
@@ -669,6 +689,11 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         process.exit(1);
     }
     const parallelRun = !multiJourney && (parallel.shard !== null || parallel.workers > 1);
+    if (authConfig && (parallelRun || multiJourney)) {
+        Logger.error("❌ --auth-* options are not supported with --workers, --shard or several approved-contract plans yet; refusing to run unauthenticated.");
+        await Logger.flush();
+        process.exit(2);
+    }
     if (parallelRun && (singlePage || savedPlan)) {
         Logger.error("❌ --single-page and --plan cannot be combined with --workers or --shard.");
         await Logger.flush();
@@ -854,7 +879,11 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
 
     try {
         browser = await chromium.launch({ headless });
-        const context = await browser.newContext();
+        const context = await browser.newContext(Authenticator.contextOptions(authConfig));
+        if (authConfig) {
+            const authSummary = await Authenticator.authenticate(context, authConfig, process.env, url);
+            Logger.info(`🔑 Authenticated for the run (${authSummary.mode}${authSummary.savedState ? ", state saved" : ""}).`);
+        }
 
         const sweep = savedPlan
             ? await runSavedPlan(context, savedPlan, emit, repeatCount, providerContext, contractBinding, identities)
