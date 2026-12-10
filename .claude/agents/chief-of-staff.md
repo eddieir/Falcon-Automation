@@ -2,7 +2,7 @@
 name: chief-of-staff
 description: "Prepares CTO decision briefs, tracks strategic decisions and escalations, and keeps the executive risk register. Serves the human CTO; not a delivery coordinator."
 tools: Read, Grep, Glob
-model: claude-sonnet-4-6
+model: claude-sonnet-5-5
 effort: low
 maxTurns: 8
 ---

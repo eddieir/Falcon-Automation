@@ -2,7 +2,8 @@
 name: market-competitive-intelligence
 description: Senior Falcon market intelligence analyst. Performs bounded, source-verified internet research into direct, adjacent, and emerging competitors; returns prioritized product/positioning opportunities as advisory notes. Invoke only for an approved competitive scan, not during routine production cycles.
 tools: Read, Grep, Glob, WebSearch, WebFetch
-model: claude-haiku-4-5
+model: claude-haiku-5-5
+effort: low
 maxTurns: 8
 ---
 

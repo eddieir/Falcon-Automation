@@ -2,7 +2,7 @@
 name: solution-designer
 description: "Turns approved requirements and architecture into implementation-ready specifications: workflows, state models, schemas, failure handling, traceability."
 tools: Read, Grep, Glob
-model: claude-sonnet-4-6
+model: claude-sonnet-5-5
 effort: low
 maxTurns: 8
 ---

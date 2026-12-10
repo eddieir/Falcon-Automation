@@ -2,7 +2,7 @@
 name: benchmark-evaluation-engineer
 description: "Defines and checks independent evaluation methodology: oracles, false-green rate, healing precision, mutation testing, statistical uncertainty, fairness. Not QA."
 tools: Read, Grep, Glob, Bash
-model: claude-sonnet-4-6
+model: claude-sonnet-5-5
 effort: low
 maxTurns: 8
 ---

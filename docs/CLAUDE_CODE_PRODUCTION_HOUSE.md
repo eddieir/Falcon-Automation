@@ -31,17 +31,17 @@ The routing table in `CLAUDE.md` is the single source of truth for models; this 
 | Role | Model ID | Turns per invocation | Exclusive responsibility | Main recipients |
 |---|---|---:|---|---|
 | Production Director | `claude-sonnet-5-5` | 12 | Routing, evidence ledger, conflict resolution | Selected specialists |
-| Product Manager | `claude-haiku-4-5` | 8 | User problem, value and measurable outcome | Product Owner |
+| Product Manager | `claude-haiku-5-5` | 8 | User problem, value and measurable outcome | Product Owner |
 | Product Owner | `claude-haiku-5-5` | 8 | Scope, priority, observable AC IDs | Developer, QA, planning roles |
-| Project Manager | `claude-sonnet-4-6` | 8 | Dependency order, task ownership and delivery status | Director |
-| Solution Architect | `claude-sonnet-5-5` | 10 | Interfaces, boundaries, failure and migration design | Developer, QA, Security, DevOps |
-| Developer | `claude-sonnet-5` | 10 | Production implementation and focused tests | QA, Code Reviewer |
-| QA Engineer | `claude-sonnet-4-5` | 10 | Independent AC verification and defect evidence | Developer, Release Manager |
-| Security Engineer | `claude-opus-5-5` | 10 | Trust-boundary findings and security verdict | Developer, Release Manager |
-| DevOps Engineer | `claude-sonnet-4-5` | 10 | CI/runtime/configuration changes and operational evidence | Developer, Release Manager |
+| Project Manager | `claude-sonnet-5-5` | 8 | Dependency order, task ownership and delivery status | Director |
+| Solution Architect | `claude-sonnet-5-5` | 15 | Interfaces, boundaries, failure and migration design | Developer, QA, Security, DevOps |
+| Developer | `claude-sonnet-5` | 30 | Production implementation and focused tests | QA, Code Reviewer |
+| QA Engineer | `claude-sonnet-5-5` | 25 | Independent AC verification and defect evidence | Developer, Release Manager |
+| Security Engineer | `claude-opus-5-5` | 15 | Trust-boundary findings and security verdict | Developer, Release Manager |
+| DevOps Engineer | `claude-sonnet-5-5` | 20 | CI/runtime/configuration changes and operational evidence | Developer, Release Manager |
 | Code Reviewer | `claude-sonnet-4-6` | 10 | Independent read-only diff review | Developer, Release Manager |
-| Technical Writer | `claude-haiku-4-5` | 8 | Documentation of verified behavior | Code Reviewer, Release Manager |
-| Release Manager | `claude-sonnet-4-6` | 8 | Evidence-based readiness decision | Director / human owner |
+| Technical Writer | `claude-haiku-5-5` | 12 | Documentation of verified behavior | Code Reviewer, Release Manager |
+| Release Manager | `claude-sonnet-5-5` | 8 | Evidence-based readiness decision | Director / human owner |
 
 Fable models are prohibited in every assignment and fallback. No role inherits the main session model, and no role escalates or falls back to another model automatically. Turn limits are per invocation, not per whole cycle; continuations count toward the dispatch budget.
 

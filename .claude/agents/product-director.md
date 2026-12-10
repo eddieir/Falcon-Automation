@@ -2,7 +2,7 @@
 name: product-director
 description: "Recommends portfolio-level product strategy, differentiation, and investment options. Does not accept requirements."
 tools: Read, Grep, Glob
-model: claude-sonnet-4-6
+model: claude-sonnet-5-5
 effort: low
 maxTurns: 8
 ---
