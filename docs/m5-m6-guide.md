@@ -18,6 +18,7 @@ Flags, parsed by `parseImpactArgs` in `src/core/parallel/Args.js`:
 | --- | --- |
 | `--select-impacted=<map file>` | Run only journeys the impact map selects for the diff. Requires `--base`. |
 | `--base=<40-hex sha>` | Git base revision to diff against. Must be a full lowercase SHA. Valid only with `--select-impacted`. |
+| `--mandatory=<id,id,...>` | Gate IDs that selection can never skip, even if the map does not mention them. Valid only with `--select-impacted`; otherwise exit 2. At most 200 IDs. |
 | `--full-run` | Run everything. Always wins over a selection. |
 
 Example (replace the SHA and map path with your own):
@@ -51,17 +52,20 @@ node falcon.js --select-impacted=config/impact-map.json --base=<40-hex-sha>
 Any of these yields `mode: "full"` with a reason code, and a warning is logged. The run is never silently reduced:
 
 - no map, unreadable map, malformed map, or digest mismatch (`invalid`);
+- a map entry with no tests and no journeys (`empty-entry`), or a catch-all glob such as `**`, `*` or `**/*` that cannot narrow the selection (`catch-all-glob`);
 - `project` or `baseRevision` does not match the run (`stale`);
 - a changed path matches no entry;
 - a changed path matches a global, config, lockfile or `package.json` glob;
 - two globs overlap ambiguously;
 - Git fails, or a changed path or ID is unknown.
 
-Mandatory gates are never skippable. A skipped test is reported as `NOT_TESTED`, not as passed.
+Mandatory gates are never skippable. A skipped test is reported as `NOT_TESTED`, not as passed, and any run with a `NOT_TESTED` outcome is reported `verification: "UNVERIFIED"` and `completion: "PARTIAL"`, never VERIFIED.
+
+**Trusted map:** the map is read from the base revision (`git show <base>:<path>`, no shell, validated SHA, size-capped at 256 KB), never from the working tree, so a change cannot widen its own selection by editing the map it ships. If the base revision has no such file the run falls back to full. A change to the map file itself is caught only because that path appears in the changed paths and is unmapped or global; its content is not diffed. Glob matching is linear-time and bounded in length and wildcard count.
 
 Changed paths come from `git diff --name-status -z -M <base> <head>` run through `execFile` with no shell. Renames are split into delete and add. The shard plan digest covers the selected set.
 
-**Verification status:** unit tests exist (`tests/unit/Impact.check.js`). The `falcon.js` wiring is implemented. An end-to-end CLI test and the detection benchmark are still being added, so the end-to-end behavior is not yet proven.
+**Verification status:** unit and process-level tests exist (`tests/unit/Impact.check.js`, `ImpactBudgetCli.check.js`, `ImpactBenchmark.check.js`). The detection benchmark is on a synthetic fixture only. A hermetic end-to-end browser run of these flags is listed under limitations until it is evidenced.
 
 ## 2. Run budgets (`PARTIAL`, opt-in)
 
@@ -82,13 +86,13 @@ Accounting semantics:
 
 - **Estimated:** the amount reserved before a step starts. It is charged up front.
 - **Observed:** the amount reported after the step settles. It replaces the estimate.
-- **Unknown:** the provider or step returned no usage. The estimate stays charged, and the run counts `unknownUsage`. Unknown is never treated as zero.
+- **Unknown:** the provider or step returned no usage, or reported a malformed value (NaN, infinite, negative or non-numeric). The estimate stays charged, and the run counts `unknownUsage`. Unknown is never treated as zero.
 - **Exhausted:** no new step starts after the limit is reached. The run is marked `verification: "UNVERIFIED"` and `completion: "PARTIAL"`, and exits non-zero. Real failures are kept.
 - **Shards:** the parent divides each limit across shards (floor split, remainder to the lowest shard). The merge rejects shard sums above the global limit.
 
 Cost is reported in the currency-less units the run uses. Falcon does not convert to money and makes no savings claim. The `pricing` field is `currency: null`.
 
-**Verification status:** `tests/unit/RunBudget.check.js` and `tests/unit/SchedulerBudget.check.js` cover the contract. CLI-level proof is pending, as above.
+**Verification status:** `tests/unit/RunBudget.check.js` and `tests/unit/SchedulerBudget.check.js` cover the contract, including malformed observed values. End-to-end CLI proof is limited as described above.
 
 ## 3. Failure clusters (`PARTIAL`)
 

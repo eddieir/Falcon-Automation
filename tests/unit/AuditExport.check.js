@@ -1,6 +1,9 @@
 "use strict";
 
 const assert = require("assert");
+// synthetic token shapes built at runtime so no secret-shaped literal exists in the file
+const PLAIN_BODY = "A".repeat(24);
+const HYPHEN_TOKEN = ["sk", "live", PLAIN_BODY].join("_");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -215,6 +218,67 @@ check("D11: canaries (email, token, PEM header, URL-with-password) never appear 
     assert.ok(!serialized.includes("AAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
     assert.ok(!serialized.includes("BEGIN PRIVATE KEY"));
     assert.ok(!serialized.includes("hunter2"));
+});
+
+// D15: key rotation — disposable local test keys only, generated in tmpDir, never real keys.
+check("D15: key rotation — old export verifies only with its old key and reports its old keyId", () => {
+    const oldKeyFile = hmacKeyFile("rotate-old.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: oldKeyFile });
+    assert.strictEqual(out.ok, true);
+    const oldKeyId = out.export.signature.keyId;
+    const verifiedWithOld = AuditExport.verifyExport({ exportObj: out.export, keyFile: oldKeyFile });
+    assert.strictEqual(verifiedWithOld.ok, true);
+    assert.strictEqual(verifiedWithOld.status, "verified");
+    assert.strictEqual(out.export.signature.keyId, oldKeyId);
+});
+
+check("D15b: a new export signs with the new key and gets a different keyId than the retired key", () => {
+    const oldKeyFile = hmacKeyFile("rotate-old2.key");
+    const newKeyFile = hmacKeyFile("rotate-new2.key");
+    const oldOut = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: oldKeyFile });
+    const newOut = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: newKeyFile });
+    assert.notStrictEqual(oldOut.export.signature.keyId, newOut.export.signature.keyId);
+    assert.strictEqual(AuditExport.verifyExport({ exportObj: newOut.export, keyFile: newKeyFile }).ok, true);
+});
+
+check("D15c: a retired/wrong key is rejected when verifying an export signed with a different key", () => {
+    const oldKeyFile = hmacKeyFile("rotate-old3.key");
+    const retiredKeyFile = hmacKeyFile("rotate-retired3.key");
+    const out = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: oldKeyFile });
+    const result = AuditExport.verifyExport({ exportObj: out.export, keyFile: retiredKeyFile });
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.reason, "KEY_MISMATCH");
+});
+
+check("D15d: no key material ever appears in the export output across a rotation", () => {
+    const oldKeyFile = hmacKeyFile("rotate-old4.key");
+    const newKeyFile = hmacKeyFile("rotate-new4.key");
+    const oldBytes = fs.readFileSync(oldKeyFile);
+    const newBytes = fs.readFileSync(newKeyFile);
+    const oldOut = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: oldKeyFile });
+    const newOut = AuditExport.createExport({ records: sampleRecords, project: "demo", keyFile: newKeyFile });
+    const serializedOld = JSON.stringify(oldOut.export);
+    const serializedNew = JSON.stringify(newOut.export);
+    assert.ok(!serializedOld.includes(oldBytes.toString("base64")));
+    assert.ok(!serializedOld.includes(oldBytes.toString("hex")));
+    assert.ok(!serializedNew.includes(newBytes.toString("base64")));
+    assert.ok(!serializedNew.includes(newBytes.toString("hex")));
+});
+
+check("D11b: token redaction catches tokens starting/ending with a hyphen", () => {
+    const dirty = [
+        {
+            id: "r5",
+            timestamp: "2024-01-05T00:00:00.000Z",
+            project: "demo",
+            commit: `lead -${HYPHEN_TOKEN}- trail ${PLAIN_BODY}-tail done`,
+        },
+    ];
+    const out = AuditExport.createExport({ records: dirty, project: "demo" });
+    const serialized = JSON.stringify(out.export);
+    assert.ok(!serialized.includes(HYPHEN_TOKEN), "leading-hyphen token must be redacted");
+    assert.ok(!serialized.includes(`${PLAIN_BODY}-tail`), "trailing-hyphen token must be redacted");
+    assert.ok(serialized.includes("<token>"));
 });
 
 check("D11: cross-project record excluded from a single-project export (canary)", () => {

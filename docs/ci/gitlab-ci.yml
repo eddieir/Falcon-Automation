@@ -10,7 +10,13 @@
 # .gitlab-ci.yml in the target project and set PROJECT_ID before use.
 
 default:
-  image: node:24
+  # Pinned by digest, not just a tag: "node:24" alone can move under you.
+  # Digest below was read from the Docker Hub registry manifest for node:24
+  # (multi-arch index) when this template was written. An operator adopting
+  # this template must re-verify and refresh it for the image they intend to run (e.g. `docker pull node:24 && docker inspect --format
+  # '{{index .RepoDigests 0}}' node:24`) before first real use. This mirrors
+  # the SHA-pinning convention used for every `uses:` in the GitHub template.
+  image: "node:24@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624"
 
 variables:
   FALCON_PROJECT_ID: "<project-id>" # required: unique per project, [A-Za-z0-9._-]{1,64}

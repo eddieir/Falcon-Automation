@@ -80,6 +80,64 @@ Dependabot/fork-originated PRs, not a bug in this repo's workflow.
   not a `PASS`, and to `FAIL` (not silently `PASS`) on an empty/missing
   entry list.
 
+## Mandatory pre-merge human verification checklist (interim, until F6 closes)
+
+Because the classifier above is advisory only (the ruleset has no required
+check), every Dependabot PR on this repository must be manually checked
+against this list before a human merges it. None of these steps are
+automated by this change; they are a documented manual control.
+
+1. Open the PR's dependency diff (the version bump itself) and read it —
+   confirm the package, the old/new version range, and that nothing beyond
+   the dependency bump (e.g. an unrelated lockfile/workflow change) rode
+   along in the same PR.
+2. Run `npm audit` (or equivalent) locally or in a scratch checkout against
+   the PR's lockfile and record the result (pass/fail and any advisory ids).
+3. Confirm this repository's own CI (`.github/workflows/ci.yml`, not
+   CodeQL) is green on the PR's head SHA.
+4. Explicitly record the CodeQL check's classification for this PR
+   (`PASS`/`FAIL` and reason, from `scripts/ci/codeql-gate.js`) — a `FAIL`
+   classification (including `NEUTRAL_CONFIG_NOT_FOUND`) does not block the
+   checklist, but it must be written down, not silently ignored.
+5. Only once steps 1-4 are each recorded does a human merge the PR.
+
+### Alternative evidence to attach to the PR or merge record
+
+- The dependency diff review notes (step 1).
+- The `npm audit` (or equivalent) result (step 2), including the exact
+  command run and its output/exit code.
+- The CI run URL/result for the PR's head SHA (step 3).
+- The CodeQL classifier output for the PR (step 4): check-run
+  status/conclusion, reason code, and the SHA it was evaluated against.
+
+### Post-merge CodeQL analysis and remediation/rollback SLA
+
+Default-setup CodeQL analyzes `main` after merge (see "Post-merge
+verification" above). This change adds the following SLA on that result:
+
+- The post-merge CodeQL run against `main` must be checked within **1
+  business day** of the Dependabot PR merging.
+- If that run reports a new `failure`/alert attributable to the merged
+  dependency bump: open a tracking issue within the same business day, and
+  either (a) revert the merge commit, or (b) apply and merge a fix,
+  whichever is faster, within **3 business days** of the alert.
+- If the post-merge run itself comes back neutral/skipped (the same
+  default-setup gap as pre-merge), that is logged as a recurrence of the
+  known limitation, not treated as a pass, and escalated to whoever owns
+  the CodeQL setting decision (Option A above) rather than re-attempted
+  silently.
+
+## Acceptance wording (exact)
+
+The criterion **"documented alternative in place"** for #137 is met only
+after both Security and DevOps have independently accepted this document
+(Option D, the checklist, the evidence list, and the SLA above) as the
+interim policy. Neither this document nor its acceptance is a claim that
+Dependabot PRs actually receive a completed pre-merge CodeQL analysis on
+this repository — they do not, per the "Established facts" section above.
+Acceptance of this document records an agreed manual mitigation for a known
+gap; it does not retroactively assert that gap away.
+
 ## Acceptance status (F6)
 
 **#137 stays OPEN.** This change delivers the classifier, its negative

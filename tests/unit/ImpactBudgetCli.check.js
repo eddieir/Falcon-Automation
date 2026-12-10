@@ -46,7 +46,7 @@ test("process: --full-run with select/base is accepted by validation (not exit 2
     assert.ok(!/select-impacted|--base/.test(r.out), "impact flags must not be rejected when --full-run wins:\n" + r.out.slice(0, 400));
 });
 test("default unchanged: no impact/budget flags => parsers are inert", () => {
-    assert.deepStrictEqual(parseImpactArgs([]), { ok: true, select: null, base: null, fullRun: false });
+    assert.deepStrictEqual(parseImpactArgs([]), { ok: true, select: null, base: null, fullRun: false, mandatory: [] });
     const b = parseBudgetArgs([]);
     assert.strictEqual(b.hasAny, false);
     assert.deepStrictEqual(b.limits, {});

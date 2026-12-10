@@ -24,7 +24,10 @@ function tmpRoot() {
 function writeRecord(root, cls, id, fields = {}) {
     const dir = path.join(root, cls);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ id, timestamp: new Date().toISOString(), ...fields }));
+    fs.writeFileSync(
+        path.join(dir, `${id}.json`),
+        JSON.stringify({ id, timestamp: new Date().toISOString(), project: "p", ...fields })
+    );
 }
 
 const DAY = 86400000;
@@ -173,6 +176,86 @@ check("D12: concurrent plan() calls during apply() never throw and plan stays re
     ]);
     assert.strictEqual(applyResult.ok, true);
     for (const p of planResults) assert.strictEqual(p.ok, true);
+});
+
+// D13: per-project isolation — two disposable projects sharing a root
+check("D13: record belonging to another project is never deleted, quarantined or planned for this project", async () => {
+    const root = tmpRoot();
+    writeRecord(root, "logs", "mine", { timestamp: new Date(Date.now() - 400 * DAY).toISOString(), project: "projA" });
+    writeRecord(root, "logs", "other", { timestamp: new Date(Date.now() - 400 * DAY).toISOString(), project: "projB" });
+    const policy = { project: "projA", classes: { logs: { maxAgeDays: 30 } } };
+    const planned = Retention.plan({ root, policy });
+    assert.strictEqual(planned.ok, true);
+    assert.strictEqual(planned.deletions.length, 1);
+    assert.strictEqual(planned.deletions[0].id, "mine");
+    assert.ok(planned.foreignProject.some((f) => f.file === "other.json" && f.project === "projB"));
+    assert.ok(!planned.kept.some((k) => k.id === "other"));
+    const applied = await Retention.apply({ root, apply: true, policy });
+    assert.strictEqual(applied.ok, true);
+    assert.deepStrictEqual(applied.applied.map((a) => a.id), ["mine"]);
+    assert.ok(fs.existsSync(path.join(root, "logs", "other.json")), "other project's record must survive untouched");
+});
+
+check("D13b: record with no project field is quarantined, never silently treated as the target project's", async () => {
+    const root = tmpRoot();
+    writeRecord(root, "logs", "noproj", { timestamp: new Date(Date.now() - 400 * DAY).toISOString(), project: undefined });
+    // writeRecord spreads fields last, but `project: undefined` still serializes as omitted via JSON.stringify
+    const raw = JSON.parse(fs.readFileSync(path.join(root, "logs", "noproj.json"), "utf8"));
+    delete raw.project;
+    fs.writeFileSync(path.join(root, "logs", "noproj.json"), JSON.stringify(raw));
+    const policy = { project: "projA", classes: { logs: { maxAgeDays: 30 } } };
+    const planned = Retention.plan({ root, policy });
+    assert.strictEqual(planned.ok, true);
+    assert.strictEqual(planned.deletions.length, 0);
+    assert.ok(planned.quarantineCandidates.some((q) => q.file === "noproj.json" && q.reason === "missing-project"));
+    const applied = await Retention.apply({ root, apply: true, policy });
+    assert.strictEqual(applied.ok, true);
+    assert.ok(applied.quarantined.some((q) => q.file === "noproj.json"));
+    assert.ok(!fs.existsSync(path.join(root, "logs", "noproj.json")));
+});
+
+// D14: quarantine directory containment
+check("D14: a symlinked quarantine class directory is rejected, not written through", async () => {
+    const root = tmpRoot();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-retention-outside-"));
+    writeRecord(root, "logs", "corrupt1", {});
+    fs.writeFileSync(path.join(root, "logs", "corrupt1.json"), "{not json");
+    fs.mkdirSync(path.join(root, "quarantine"), { recursive: true });
+    fs.symlinkSync(outside, path.join(root, "quarantine", "logs"));
+    const policy = { project: "p", classes: { logs: { maxAgeDays: 30 } } };
+    const applied = await Retention.apply({ root, apply: true, policy });
+    assert.strictEqual(applied.ok, true);
+    assert.ok(applied.errors.some((e) => e.reason === "quarantine-dir-escape"));
+    assert.ok(fs.existsSync(path.join(root, "logs", "corrupt1.json")), "record must stay in place, not be moved through the symlink");
+    assert.strictEqual(fs.readdirSync(outside).length, 0, "nothing written through the symlinked escape");
+});
+
+check("D14b: traversal name in quarantine class path is rejected", async () => {
+    const root = tmpRoot();
+    writeRecord(root, "logs", "corrupt2", {});
+    fs.writeFileSync(path.join(root, "logs", "corrupt2.json"), "{not json");
+    const policy = { project: "p", classes: { logs: { maxAgeDays: 30 } } };
+    const planned = Retention.plan({ root, policy });
+    assert.ok(planned.quarantineCandidates.some((q) => q.file === "corrupt2.json"));
+    // Class name itself cannot contain traversal (validated earlier), but
+    // confirm the quarantine path resolution is also containment-checked
+    // independent of class-name validation by exercising apply() end-to-end.
+    const applied = await Retention.apply({ root, apply: true, policy });
+    assert.strictEqual(applied.ok, true);
+    assert.ok(applied.quarantined.some((q) => q.file === "corrupt2.json"));
+    const real = fs.realpathSync(path.join(root, "quarantine", "logs", "corrupt2.json"));
+    assert.ok(real.startsWith(fs.realpathSync(root)), "quarantined file must stay under root");
+});
+
+check("D14c: hardlinked record is refused as a quarantine source, never moved", async () => {
+    const root = tmpRoot();
+    writeRecord(root, "logs", "hard1", {});
+    fs.writeFileSync(path.join(root, "logs", "hard1.json"), "{not json");
+    fs.linkSync(path.join(root, "logs", "hard1.json"), path.join(root, "logs", "hard1_link.json"));
+    const policy = { project: "p", classes: { logs: { maxAgeDays: 30 } } };
+    const planned = Retention.plan({ root, policy });
+    assert.ok(planned.unsafe.some((u) => u.reason === "hardlink"));
+    assert.ok(!planned.quarantineCandidates.some((q) => q.file === "hard1.json" || q.file === "hard1_link.json"));
 });
 
 if (failures > 0) {

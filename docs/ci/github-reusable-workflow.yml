@@ -59,7 +59,11 @@ jobs:
       - name: Compute artifact identity
         id: identity
         run: |
-          echo "path=${FALCON_PROJECT_ID}/${{ github.run_id }}/${{ github.sha }}/shard-${{ matrix.shard }}" >> "$GITHUB_OUTPUT"
+          # Hyphen-separated, NOT slash-separated: an artifact name must not
+          # contain "/" (GitHub rejects/mangles it), and this exact string is
+          # what the aggregate job's download-artifact `pattern:` below must
+          # match via its trailing wildcard. Keep both in lockstep.
+          echo "path=${FALCON_PROJECT_ID}-${{ github.run_id }}-${{ github.sha }}-shard-${{ matrix.shard }}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -83,11 +87,9 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Download all shard artifacts for this project/run/commit
-        # TODO before first real use: pin this to a verified full commit SHA
-        # of actions/download-artifact (look it up and verify against the
-        # action's release tag at adoption time; this repo's checkout/
-        # setup-node/upload-artifact pins above were each verified against
-        # their tag before being committed, and this one must be too).
+        # Pinned to a full commit SHA (v8.0.2), same convention as the other
+        # actions in this template. Re-verify this SHA against the action's
+        # published release tag at adoption time, as with any pin.
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: falcon-${{ env.FALCON_PROJECT_ID }}-${{ github.run_id }}-${{ github.sha }}-*

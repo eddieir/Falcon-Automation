@@ -20,6 +20,20 @@
  * export, unknown schema version, and a missing or wrong key. An export with
  * no `signature` block at all (legacy/pre-#93 history) is reported as
  * `unauthenticated-legacy`, never silently treated as verified.
+ *
+ * Key rotation: there is no stored "current key" state in this module — the
+ * caller supplies whichever key file is appropriate for the operation.
+ * Rotating a key means: generate a new key file, start passing it as
+ * `keyFile` to `createExport` for new exports (which embeds the *new* key's
+ * `keyId`, never the key bytes), and keep the old key file available for as
+ * long as old exports must remain verifiable. `verifyExport` always derives
+ * the algorithm from the key file it is given and compares the resulting
+ * fingerprint against the export's stored `keyId` (`KEY_MISMATCH` on any
+ * mismatch) — so an old export only ever verifies against its own old key,
+ * a new export only verifies against its new key, and presenting a
+ * retired/wrong key to either is rejected rather than silently accepted.
+ * See tests/unit/AuditExport.check.js ("D15: key rotation") for the
+ * behavior proven with disposable, generated-in-tmpdir test keys.
  */
 
 const fs = require("fs");
@@ -53,7 +67,7 @@ function sanitizeString(value) {
         .replace(/:\/\/[^\s@/]+:[^\s@/]+@/g, "://<cred>@")
         .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/gi, "<email>")
         .replace(/\?[^\s"'<>]*/g, "")
-        .replace(/\b[A-Za-z0-9_-]{24,}\b/g, "<token>");
+        .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g, "<token>");
     return text;
 }
 

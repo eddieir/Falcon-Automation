@@ -117,11 +117,20 @@ test("negative control: dropping a dependency edge lowers detection below 100%",
     const strict = b.rows.filter((r) => r.allCaught).length;
     console.log(`  negative control: strict detection ${strict}/${b.seeded}`);
     assert.ok(strict < b.seeded, "dropped edge must be observable as missed failing tests");
-    // and dropping ALL edges for a source loses the seeded failure entirely
+    // Dropping ALL edges for a source used to silently lose the seeded
+    // failure (an entry with tests:[] selected nothing for format.js and
+    // the benchmark detected it as missed). #91 item 1a now rejects such an
+    // entry as an invalid map (empty-entry), so the run safely falls back
+    // to full instead of silently dropping coverage; the safety net, not
+    // the detection rate, is what this asserts now.
     const none = fullEdges.filter(([, s]) => s !== "src/format.js");
-    const b2 = benchmark(buildMap(none, ["src/auth.js"]));
-    console.log(`  negative control (all edges dropped for format.js): detected ${b2.detected}/${b2.seeded}`);
-    assert.ok(b2.detected < b2.seeded);
+    const mapWithEmptyEntry = buildMap(none, ["src/auth.js"]);
+    const r2 = run(mapWithEmptyEntry, "src/format.js");
+    assert.strictEqual(r2.mode, "full");
+    assert.strictEqual(r2.fullReason, "empty-entry");
+    const b2 = benchmark(mapWithEmptyEntry);
+    console.log(`  negative control (all edges dropped for format.js): detected ${b2.detected}/${b2.seeded} (safe full-fallback, not silent drop)`);
+    assert.strictEqual(b2.detected, b2.seeded, "empty-entry must fail closed to full, never silently drop coverage");
 });
 
 let failed = 0;

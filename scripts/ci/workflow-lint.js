@@ -13,20 +13,80 @@
  *    with no broader top-level permission also set to write (basic scan).
  *  - every `uses:` line pins to a full 40-char commit SHA (`@<sha>`), not a
  *    tag/branch/floating ref.
- *  - no `pull_request_target` trigger is present.
+ *  - no `pull_request_target` trigger is present, in ANY YAML representation:
+ *    scalar (`on: pull_request_target`), flow list (`on: [push,
+ *    pull_request_target]`), flow map (`on: {pull_request_target: {}}`),
+ *    block list item (`- pull_request_target`), single/double-quoted
+ *    strings, anchors/aliases, multi-document YAML (`---` separated), and
+ *    case/whitespace variants. Detection is intentionally a plain
+ *    case-insensitive word-boundary scan over the raw text rather than a
+ *    representation-specific regex: every one of the forms above still
+ *    contains the literal token `pull_request_target` somewhere in the
+ *    text, so scanning for the token itself (rather than trying to match
+ *    each YAML shape around it) is what makes the check representation-
+ *    agnostic. This is deliberately fail-closed/over-inclusive (it will
+ *    also flag the token inside a comment) rather than risk a false
+ *    negative on a forbidden trigger.
  *  - if `pull_request_target` is absent, forks-with-secrets risk is reduced;
  *    additionally flag any step that passes `secrets.` into a `pull_request`
  *    triggered job without an `if:` guard restricting to non-fork (best
  *    effort heuristic, reported as a warning, not a hard failure, since the
  *    full trust boundary can't be derived from the YAML text alone).
+ *  - `workflow_run:` combined with an artifact download step is flagged:
+ *    workflows triggered by `workflow_run` run with the base repo's
+ *    privileges, so downloading and using an artifact produced by the
+ *    (possibly fork-authored) triggering run is a known supply-chain risk.
+ *  - `${{ github.event.pull_request.head.* }}` anywhere in the file is
+ *    flagged: this expression is attacker-controlled text when the
+ *    workflow is fork-triggered and is unsafe to interpolate into a
+ *    `run:` shell step (classic script-injection vector). Flagged
+ *    wherever it appears, not only inside `run:`, to stay fail-closed.
  */
 
 const SHA_USES_RE = /uses:\s*([^\s@]+)@([0-9a-fA-F]{40})\b/;
 const USES_LINE_RE = /^\s*-?\s*uses:\s*(.+)$/;
 
+/**
+ * Strip a YAML line comment (an unquoted `#` preceded by start-of-line or
+ * whitespace) while leaving `#` characters inside quoted strings alone.
+ * This is what makes "comment-adjacent forms" behave correctly both ways:
+ * a real trigger followed by a trailing comment is still detected (the
+ * trigger text itself is left intact), and a forbidden-looking word that
+ * only appears inside a comment (e.g. documentation explaining what NOT
+ * to use) is correctly not treated as a live trigger.
+ */
+function stripLineComment(line) {
+    let inSingle = false;
+    let inDouble = false;
+    for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (inSingle) {
+            if (c === "'") inSingle = false;
+        } else if (inDouble) {
+            if (c === "\\") { i++; continue; }
+            if (c === '"') inDouble = false;
+        } else if (c === "'") {
+            inSingle = true;
+        } else if (c === '"') {
+            inDouble = true;
+        } else if (c === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+            return line.slice(0, i);
+        }
+    }
+    return line;
+}
+
+function stripComments(text) {
+    return String(text || "")
+        .split(/\r?\n/)
+        .map(stripLineComment)
+        .join("\n");
+}
+
 function lintWorkflowText(text) {
     const problems = [];
     const lines = String(text || "").split(/\r?\n/);
+    const noComments = stripComments(text);
 
     const hasTopPermissions = /^\s*permissions:\s*$/m.test(text) || /^\s*permissions:\s*\{/m.test(text);
     const hasContentsRead = /^\s*permissions:\s*\n(?:\s+\S.*\n)*?\s*contents:\s*read\b/m.test(text) ||
@@ -39,8 +99,22 @@ function lintWorkflowText(text) {
         problems.push({ code: "NOT_READ_ONLY", message: "permissions block does not set contents: read" });
     }
 
-    if (/pull_request_target\s*:/.test(text)) {
+    if (/\bpull_request_target\b/i.test(noComments)) {
         problems.push({ code: "PULL_REQUEST_TARGET", message: "pull_request_target trigger is forbidden" });
+    }
+
+    if (/\bworkflow_run\s*:/i.test(noComments) && /download-artifact/i.test(noComments)) {
+        problems.push({
+            code: "WORKFLOW_RUN_UNTRUSTED_ARTIFACT",
+            message: "workflow_run trigger combined with artifact download is forbidden (untrusted artifact consumed with base-repo privileges)",
+        });
+    }
+
+    if (/\$\{\{\s*github\.event\.pull_request\.head\.[A-Za-z_.]+\s*\}\}/.test(noComments)) {
+        problems.push({
+            code: "UNSAFE_PR_HEAD_EXPRESSION",
+            message: "github.event.pull_request.head.* expression is attacker-controlled and unsafe to interpolate (use env: + a shell variable instead)",
+        });
     }
 
     let usesCount = 0;

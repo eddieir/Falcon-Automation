@@ -58,6 +58,22 @@ function depthOf(value, seen = new Set()) {
 const GLOB_MAX_LEN = 512;
 const GLOB_MAX_STARS = 32;
 
+// Sentinel paths used only to detect a "catch-all" glob at map-validation
+// time (#91 follow-up / #89 item 1a): a pattern that would match every one
+// of these structurally distinct shapes (root file, nested, dotfile, deep
+// path, config-like name) cannot meaningfully narrow selection, so it is
+// rejected as an invalid map entry rather than silently selecting nothing
+// (or everything) for every future change.
+const CATCHALL_SENTINELS = [
+    "a",
+    "a/b",
+    "a/b/c/d/e",
+    ".dotfile",
+    "package.json",
+    "very/deeply/nested/path/to/a/file.ext",
+    "x".repeat(40),
+];
+
 /**
  * glob-lite, kept for compatibility but no longer used for matching (see
  * `pathMatches`): '*' matches within a segment, '**' matches across
@@ -148,6 +164,29 @@ function globMatchBounded(glob, filePath) {
     return { ok: true, matched: pos === filePath.length, invalid: false };
 }
 
+/**
+ * A glob is "catch-all" when it matches every one of CATCHALL_SENTINELS, a
+ * deliberately heterogeneous set of path shapes. Such a pattern (two stars,
+ * one star, "two stars slash star", or any equivalent) cannot narrow
+ * selection, so callers reject it as an invalid entry rather than letting
+ * it stand in as the only coverage for a path.
+ */
+const LITERAL_CATCHALL_GLOBS = new Set(["**", "*", "**/*"]);
+
+function isCatchAllGlob(glob) {
+    if (typeof glob !== "string" || !glob.includes("*")) return false;
+    // These three are always treated as catch-all even though a bare '*'
+    // technically only matches within one path segment: as a whole map
+    // entry it is still never a meaningful narrowing choice, so it is
+    // rejected outright rather than relying solely on the sentinel probe.
+    if (LITERAL_CATCHALL_GLOBS.has(glob)) return true;
+    for (const sentinel of CATCHALL_SENTINELS) {
+        const result = globMatchBounded(glob, sentinel);
+        if (!result.ok || !result.matched) return false;
+    }
+    return true;
+}
+
 function pathMatches(pattern, filePath) {
     if (pattern === filePath) return true;
     if (!pattern.includes("*")) return false;
@@ -197,9 +236,16 @@ function validateImpactMap(raw) {
         if (hasGlob && (e.glob.length > GLOB_MAX_LEN || (e.glob.match(/\*/g) || []).length > GLOB_MAX_STARS)) {
             return { ok: false, reason: "invalid-glob" };
         }
+        if (hasGlob && isCatchAllGlob(e.glob)) return { ok: false, reason: "catch-all-glob" };
         if (!Array.isArray(e.tests)) return { ok: false, reason: "malformed-map" };
         if (e.journeys !== undefined && !Array.isArray(e.journeys)) return { ok: false, reason: "malformed-map" };
         if (e.risk !== undefined && e.risk !== "high" && e.risk !== "normal") return { ok: false, reason: "malformed-map" };
+        // #91 item 1a: an entry with neither tests nor journeys selects
+        // nothing for whatever it matches, which is indistinguishable from
+        // a silently-dropped path; treat it as invalid rather than letting
+        // it stand in as coverage.
+        const hasJourneys = Array.isArray(e.journeys) && e.journeys.length > 0;
+        if (e.tests.length === 0 && !hasJourneys) return { ok: false, reason: "empty-entry" };
     }
     if (typeof raw.mapDigest !== "string" || !/^[0-9a-f]{64}$/.test(raw.mapDigest)) {
         return { ok: false, reason: "malformed-map" };
@@ -264,6 +310,47 @@ async function getChangedPaths({ base, head, cwd, execFileImpl } = {}) {
     } catch (err) {
         Logger.warning(`Impact: git diff failed, falling back to full run (${err && err.code ? err.code : "git-error"})`);
         return { ok: false, reason: "git-failure" };
+    }
+}
+
+const REL_PATH_SAFE = /^[A-Za-z0-9._/-]+$/;
+
+/**
+ * Safely read the TRUSTED impact map from the base revision (#91 item 1d),
+ * never from the proposed working tree: a PR could otherwise edit the map
+ * file itself to widen its own selection. `base` must be a validated 40-hex
+ * SHA and `relPath` a bounded, traversal-free relative path; the read goes
+ * through `git show <base>:<relPath>` via execFile (no shell) and is
+ * size-capped. Absent/unreadable/oversized => {ok:false}, which callers
+ * must treat the same as "no map" (full fallback) — this function never
+ * throws on untrusted input. A PR that changes the map file at `relPath`
+ * itself is NOT reflected here (this reads only the base copy); such a
+ * change must trigger a full run via the normal "map file changed"
+ * unmapped/global-change path over `changedPaths`, which callers evaluate
+ * separately from this read.
+ */
+async function getMapAtRevision({ base, relPath, cwd, execFileImpl } = {}) {
+    if (!SHA40.test(base)) return { ok: false, reason: "invalid-revision" };
+    if (typeof relPath !== "string" || relPath.length === 0 || relPath.length > IMPACT_MAX_PATH_LEN) {
+        return { ok: false, reason: "invalid-path" };
+    }
+    if (relPath.startsWith("/") || relPath.split("/").includes("..") || !REL_PATH_SAFE.test(relPath)) {
+        return { ok: false, reason: "invalid-path" };
+    }
+    const run = execFileImpl || require("child_process").execFile;
+    try {
+        const { stdout } = await new Promise((resolve, reject) => {
+            run("git", ["show", `${base}:${relPath}`], { cwd, maxBuffer: IMPACT_MAX_BYTES + 1024, encoding: "buffer" }, (err, stdout, stderr) => {
+                if (err) reject(err);
+                else resolve({ stdout, stderr });
+            });
+        });
+        const buf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(String(stdout), "utf8");
+        if (buf.length > IMPACT_MAX_BYTES) return { ok: false, reason: "map-too-large" };
+        return { ok: true, raw: buf.toString("utf8") };
+    } catch (err) {
+        Logger.warning(`Impact: could not read impact map from base revision, falling back to full run (${err && err.code ? err.code : "git-error"})`);
+        return { ok: false, reason: "map-read-failed" };
     }
 }
 
@@ -389,10 +476,12 @@ module.exports = {
     selectImpacted,
     validateImpactMap,
     getChangedPaths,
+    getMapAtRevision,
     parseNameStatusZ,
     normalizeChangedPaths,
     globToRegExp,
     pathMatches,
+    isCatchAllGlob,
     IMPACT_MAX_BYTES,
     IMPACT_MAX_DEPTH,
     IMPACT_MAX_ENTRIES,

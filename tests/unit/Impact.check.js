@@ -13,9 +13,11 @@ const {
     selectImpacted,
     validateImpactMap,
     getChangedPaths,
+    getMapAtRevision,
     parseNameStatusZ,
     normalizeChangedPaths,
     pathMatches,
+    isCatchAllGlob,
 } = require("../../src/core/parallel/Impact");
 const { canonicalJson } = require("../../src/core/parallel/Planning");
 
@@ -278,6 +280,101 @@ test("SEC: validateImpactMap rejects an entry whose glob exceeds the length/star
     const v = validateImpactMap(map);
     assert.strictEqual(v.ok, false);
     assert.strictEqual(v.reason, "invalid-glob");
+});
+
+// ---- #91 item 1a: empty-entry / catch-all glob invalidation ----
+test("#91: entry with no tests and no journeys is invalid (empty-entry)", () => {
+    const map = buildMap([{ path: "src/a.js", tests: [] }]);
+    const v = validateImpactMap(map);
+    assert.strictEqual(v.ok, false);
+    assert.strictEqual(v.reason, "empty-entry");
+});
+test("#91: entry with no tests but a non-empty journeys list is still valid", () => {
+    const map = buildMap([{ path: "src/a.js", tests: [], journeys: ["j1"] }]);
+    const v = validateImpactMap(map);
+    assert.strictEqual(v.ok, true);
+});
+for (const glob of ["**", "*", "**/*"]) {
+    test(`#91: catch-all glob "${glob}" is rejected as invalid (never narrows selection)`, () => {
+        assert.strictEqual(isCatchAllGlob(glob), true);
+        const map = buildMap([{ glob, tests: ["t1"] }]);
+        const v = validateImpactMap(map);
+        assert.strictEqual(v.ok, false);
+        assert.strictEqual(v.reason, "catch-all-glob");
+    });
+}
+test("#91: a narrowing glob (not catch-all) is still accepted", () => {
+    assert.strictEqual(isCatchAllGlob("src/*.js"), false);
+    const map = buildMap([{ glob: "src/*.js", tests: ["t1"] }]);
+    assert.strictEqual(validateImpactMap(map).ok, true);
+});
+test("#91: a catch-all-glob entry selecting zero narrowing forces full run via selectImpacted", () => {
+    // Build the map manually so the invalid entry survives into selectImpacted
+    // (validateImpactMap is exercised directly above; here we confirm the
+    // selector's own path through validation falls back to full).
+    const body = {
+        schema: "falcon.impact-map", version: 1, project: "falcon", baseRevision: BASE,
+        entries: [{ glob: "**", tests: ["t1"] }],
+    };
+    const mapDigest = digestOf(body);
+    const map = { ...body, mapDigest };
+    const r = selectImpacted({ map, changed: ["any/path.js"], allIds: ["t1", "t2"], optIn: true, baseRevision: BASE, project: "falcon" });
+    assert.strictEqual(r.mode, "full");
+    assert.strictEqual(r.fullReason, "catch-all-glob");
+});
+
+// ---- #91 item 1b: mandatory ids are never skipped, even with a real map ----
+test("#91: mandatory id is force-included in a selected-mode result from a real map", () => {
+    const map = buildMap([{ path: "src/a.js", tests: ["t1"] }]);
+    const r = selectImpacted({
+        map, changed: ["src/a.js"], allIds: ["t1", "t2", "gate"], optIn: true,
+        baseRevision: BASE, project: "falcon", mandatoryIds: ["gate"],
+    });
+    assert.strictEqual(r.mode, "selected");
+    assert.ok(r.selected.includes("gate"), "mandatory id must be present even though no map entry references it");
+    assert.ok(r.selected.includes("t1"));
+});
+
+// ---- #91 item 1d: TRUSTED map comes from the base revision, never the working tree ----
+test("#91: getMapAtRevision rejects a non-40-hex base without invoking git", async () => {
+    let invoked = false;
+    const r = await getMapAtRevision({ base: "not-a-sha", relPath: "map.json", execFileImpl: () => { invoked = true; } });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.reason, "invalid-revision");
+    assert.strictEqual(invoked, false);
+});
+test("#91: getMapAtRevision rejects a path that escapes the repo (.. or absolute)", async () => {
+    for (const relPath of ["../outside.json", "/etc/passwd", "a/../../b.json"]) {
+        const r = await getMapAtRevision({ base: BASE, relPath, execFileImpl: () => { throw new Error("must not run git"); } });
+        assert.strictEqual(r.ok, false);
+        assert.strictEqual(r.reason, "invalid-path");
+    }
+});
+test("#91: getMapAtRevision reads via `git show <base>:<path>`, not the working tree copy", async () => {
+    const calls = [];
+    const fakeExec = (file, args, opts, cb) => {
+        calls.push({ file, args });
+        cb(null, Buffer.from('{"trusted":true}'), Buffer.alloc(0));
+    };
+    const r = await getMapAtRevision({ base: BASE, relPath: "config/impact-map.json", execFileImpl: fakeExec });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.raw, '{"trusted":true}');
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].file, "git");
+    assert.deepStrictEqual(calls[0].args, ["show", `${BASE}:config/impact-map.json`]);
+});
+test("#91: getMapAtRevision falls back (ok:false) when the base revision has no such file", async () => {
+    const fakeExec = (file, args, opts, cb) => { cb(Object.assign(new Error("fatal: path not in base"), { code: 128 })); };
+    const r = await getMapAtRevision({ base: BASE, relPath: "config/impact-map.json", execFileImpl: fakeExec });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.reason, "map-read-failed");
+});
+test("#91: getMapAtRevision caps oversized output (size-capped read)", async () => {
+    const big = Buffer.alloc(300 * 1024, 0x41);
+    const fakeExec = (file, args, opts, cb) => { cb(null, big, Buffer.alloc(0)); };
+    const r = await getMapAtRevision({ base: BASE, relPath: "map.json", execFileImpl: fakeExec });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.reason, "map-too-large");
 });
 
 (async () => {

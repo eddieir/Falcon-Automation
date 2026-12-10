@@ -1,6 +1,9 @@
 "use strict";
 
 const assert = require("assert");
+// synthetic token shapes built at runtime so no secret-shaped literal exists in the file
+const PLAIN_BODY = "A".repeat(24);
+const HYPHEN_TOKEN = ["sk", "live", PLAIN_BODY].join("_");
 const { clusterFailures, normalizeShape, classify } = require("../../src/core/FailureClusters");
 
 let failures = 0;
@@ -116,6 +119,19 @@ check("C7: secrets redacted from errorShape", () => {
     assert.ok(!shape.includes("user:pass"));
     assert.ok(!shape.includes("private key") || shape.includes("<pem>"));
     assert.ok(!shape.includes("secret123"));
+});
+
+check("C7c: token redaction catches leading/trailing hyphen tokens, bounded", () => {
+    const shape = normalizeShape(
+        `auth -${HYPHEN_TOKEN}- and ${PLAIN_BODY}-tail end`
+    );
+    assert.ok(!shape.includes(HYPHEN_TOKEN), "leading-hyphen token must be redacted");
+    assert.ok(!shape.includes(`${PLAIN_BODY}-tail`), "trailing-hyphen token must be redacted");
+    assert.ok(shape.includes("<token>"));
+    // Bounded/linear: a long run of the token alphabet must not hang.
+    const start = Date.now();
+    normalizeShape("-".repeat(50000) + "a".repeat(50000) + "-".repeat(50000));
+    assert.ok(Date.now() - start < 1000, "redaction must stay linear/bounded");
 });
 
 check("C7b: ANSI/control chars stripped, no throw, bounded length", () => {

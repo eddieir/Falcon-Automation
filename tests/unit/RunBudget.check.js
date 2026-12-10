@@ -114,6 +114,46 @@ test("B6: settle({missing:true}) keeps the estimate charged and flags unknown (n
     assert.notStrictEqual(snap.spent.tokensRun.estimated, 0);
 });
 
+// ---- #91 item 2: settle() rejects malformed observed values as unknown usage ----
+for (const bad of [NaN, -1, Infinity, -Infinity, "40", null, {}, [], true, () => 1]) {
+    test(`#91: settle(observed=${String(bad)}) is treated as unknown usage, not zero/negative`, () => {
+        const b = RunBudget.create({ maxTokensRun: 1000 });
+        const { token } = b.reserve("tokensRun", 100);
+        const r = b.settle(token, { observed: bad });
+        assert.strictEqual(r.ok, true);
+        const snap = b.snapshot();
+        assert.strictEqual(snap.spent.tokensRun.estimated, 100, "estimate must stay charged, never zeroed");
+        assert.strictEqual(snap.spent.tokensRun.observed, 0, "a malformed observed value must never be recorded as real usage");
+        assert.strictEqual(snap.spent.tokensRun.unknown, 1);
+    });
+}
+test("#91: settle(observed=0) is a valid, usable observed value (zero real usage, not unknown)", () => {
+    const b = RunBudget.create({ maxTokensRun: 1000 });
+    const { token } = b.reserve("tokensRun", 100);
+    const r = b.settle(token, { observed: 0 });
+    assert.strictEqual(r.ok, true);
+    const snap = b.snapshot();
+    assert.strictEqual(snap.spent.tokensRun.estimated, 0);
+    assert.strictEqual(snap.spent.tokensRun.observed, 0);
+    assert.strictEqual(snap.spent.tokensRun.unknown, 0);
+});
+test("#91: malformed observed on a browsers-kind settle is also treated as unknown usage", () => {
+    const b = RunBudget.create({ maxBrowsers: 2 });
+    const { token } = b.reserve("browsers", 1);
+    const r = b.settle(token, { observed: NaN });
+    assert.strictEqual(r.ok, true);
+    const snap = b.snapshot();
+    assert.strictEqual(snap.spent.browsers.observed, 0);
+    assert.strictEqual(snap.spent.browsers.unknown, 1);
+    assert.strictEqual(snap.spent.browsers.estimated, 1, "estimate stays charged like missing:true, never zeroed, on malformed observed");
+});
+// ---- #91 item 2: limits validation already rejects the same malformed-number family ----
+for (const bad of [NaN, -1, Infinity, -Infinity, "5", null, {}, [], 0, 1.5]) {
+    test(`#91: RunBudget.create rejects limit value ${String(bad)} (unknown/malformed, never silently accepted)`, () => {
+        assert.throws(() => RunBudget.create({ maxTokensRun: bad }), /invalid-limit/);
+    });
+}
+
 test("B4: settle() resolves a token exactly once; a second settle is rejected (no double count)", () => {
     const b = RunBudget.create({ maxTokensRun: 1000 });
     const { token } = b.reserve("tokensRun", 100);

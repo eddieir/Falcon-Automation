@@ -99,8 +99,18 @@ const SHA40_RE = /^[0-9a-f]{40}$/;
  * otherwise). --full-run never requires the others; design 3.1 states it
  * always wins over a selection when both are given.
  */
+const MANDATORY_ID_RE = /^[A-Za-z0-9._-]{1,200}$/;
+const MANDATORY_MAX_IDS = 200;
+
+/**
+ * --mandatory=<id1,id2,...> names gate ids (e.g. approved-contract plan
+ * basenames) that must never be skipped by selection, regardless of what
+ * the impact map says (#91 item 1b). Optional; only meaningful alongside
+ * --select-impacted. Defaults to an empty list, so a run with no impact
+ * flags at all is unaffected (A12, default unchanged).
+ */
 function parseImpactArgs(argv) {
-  const out = { ok: true, select: null, base: null, fullRun: false };
+  const out = { ok: true, select: null, base: null, fullRun: false, mandatory: [] };
   if (!Array.isArray(argv)) return fail("argv must be an array");
   const seen = new Set();
   for (const arg of argv) {
@@ -111,7 +121,7 @@ function parseImpactArgs(argv) {
       out.fullRun = true;
       continue;
     }
-    const m = /^--(select-impacted|base)(?:=([\s\S]*))?$/.exec(arg);
+    const m = /^--(select-impacted|base|mandatory)(?:=([\s\S]*))?$/.exec(arg);
     if (!m) continue;
     const name = m[1];
     const value = m[2];
@@ -128,10 +138,21 @@ function parseImpactArgs(argv) {
         return fail(`--base must be a 40-hex git SHA, got ${sanitize(value)}`);
       }
       out.base = value;
+    } else if (name === "mandatory") {
+      if (value === "" || value.length > 4096) {
+        return fail(`--mandatory must be a non-empty comma-separated id list, got ${sanitize(value)}`);
+      }
+      const ids = value.split(",");
+      if (ids.length > MANDATORY_MAX_IDS) return fail(`--mandatory lists too many ids (max ${MANDATORY_MAX_IDS})`);
+      for (const id of ids) {
+        if (!MANDATORY_ID_RE.test(id)) return fail(`--mandatory id invalid: ${sanitize(id)}`);
+      }
+      out.mandatory = [...new Set(ids)];
     }
   }
   if (out.select && !out.base) return fail("--select-impacted requires --base=<40-hex sha>");
   if (out.base && !out.select) return fail("--base is only valid with --select-impacted");
+  if (out.mandatory.length > 0 && !out.select) return fail("--mandatory is only valid with --select-impacted");
   return out;
 }
 

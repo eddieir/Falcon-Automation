@@ -64,4 +64,85 @@ test("negative control: secrets referenced alongside pull_request produces a war
     assert.ok(result.warnings.some((w) => w.code === "SECRETS_WITH_PULL_REQUEST"));
 });
 
+// --- Item 4: every representation of the forbidden pull_request_target trigger ---
+
+function perm() {
+    return "permissions:\n  contents: read\n";
+}
+function job() {
+    return "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@" + "a".repeat(40) + "\n";
+}
+
+const representations = {
+    "scalar (no colon)": "on: pull_request_target\n",
+    "flow list": "on: [push, pull_request_target]\n",
+    "flow map": "on: {pull_request_target: {}}\n",
+    "block list item": "on:\n  - pull_request_target\n",
+    "double-quoted": 'on: "pull_request_target"\n',
+    "single-quoted": "on: 'pull_request_target'\n",
+    "anchor definition": "on: &trig pull_request_target\n",
+    "multi-document YAML": "---\non: push\n---\non: pull_request_target\n",
+    "comment-adjacent (trigger itself, trailing comment)": "on: pull_request_target # noqa\n",
+    "uppercase/case variant": "on: PULL_REQUEST_TARGET\n",
+    "mixed-case with surrounding whitespace": "on:   Pull_Request_Target   \n",
+};
+
+for (const [label, onBlock] of Object.entries(representations)) {
+    test(`item4: pull_request_target representation "${label}" is flagged`, () => {
+        const text = perm() + onBlock + job();
+        const result = lintWorkflowText(text);
+        assert.ok(
+            result.problems.some((p) => p.code === "PULL_REQUEST_TARGET"),
+            `expected PULL_REQUEST_TARGET for: ${label}`
+        );
+        assert.strictEqual(result.ok, false);
+    });
+}
+
+test("item4: workflow_run combined with artifact download is flagged", () => {
+    const text =
+        perm() +
+        "on:\n  workflow_run:\n    workflows: [build]\n    types: [completed]\n" +
+        "jobs:\n  a:\n    steps:\n      - uses: actions/download-artifact@" +
+        "a".repeat(40) +
+        "\n      - uses: actions/checkout@" +
+        "b".repeat(40) +
+        "\n";
+    const result = lintWorkflowText(text);
+    assert.ok(result.problems.some((p) => p.code === "WORKFLOW_RUN_UNTRUSTED_ARTIFACT"));
+});
+
+test("item4: workflow_run without artifact download is not flagged for that code", () => {
+    const text = perm() + "on:\n  workflow_run:\n    workflows: [build]\n    types: [completed]\n" + job();
+    const result = lintWorkflowText(text);
+    assert.ok(!result.problems.some((p) => p.code === "WORKFLOW_RUN_UNTRUSTED_ARTIFACT"));
+});
+
+test("item4: github.event.pull_request.head.* expression in run: is flagged", () => {
+    const text =
+        perm() +
+        "on:\n  pull_request: {}\n" +
+        'jobs:\n  a:\n    steps:\n      - run: echo "${{ github.event.pull_request.head.ref }}"\n      - uses: actions/checkout@' +
+        "a".repeat(40) +
+        "\n";
+    const result = lintWorkflowText(text);
+    assert.ok(result.problems.some((p) => p.code === "UNSAFE_PR_HEAD_EXPRESSION"));
+    assert.strictEqual(result.ok, false);
+});
+
+test("item4: a documentation comment merely naming pull_request_target (not a live trigger) is not flagged", () => {
+    const text = perm() + "on: push # never pull_request_target here\n" + job();
+    const result = lintWorkflowText(text);
+    assert.ok(!result.problems.some((p) => p.code === "PULL_REQUEST_TARGET"));
+});
+
+test("item4: safe workflow with no forbidden patterns passes clean", () => {
+    const text = perm() + "on:\n  pull_request: {}\n" + job();
+    const result = lintWorkflowText(text);
+    assert.ok(!result.problems.some((p) => p.code === "PULL_REQUEST_TARGET"));
+    assert.ok(!result.problems.some((p) => p.code === "WORKFLOW_RUN_UNTRUSTED_ARTIFACT"));
+    assert.ok(!result.problems.some((p) => p.code === "UNSAFE_PR_HEAD_EXPRESSION"));
+    assert.strictEqual(result.ok, true);
+});
+
 process.stdout.write(`\n${passed} passing\n`);

@@ -165,6 +165,7 @@ function plan({ root, policy, now } = {}) {
     const kept = [];
     const quarantineCandidates = [];
     const unsafe = [];
+    const foreignProject = [];
 
     for (const cls of Object.keys(validated.policy.classes)) {
         const rule = validated.policy.classes[cls];
@@ -185,6 +186,21 @@ function plan({ root, policy, now } = {}) {
             const record = readRecord(filePath);
             if (!record.ok) {
                 quarantineCandidates.push({ class: cls, file, reason: "corrupt" });
+                continue;
+            }
+            // Per-record project isolation (#93 follow-up): a record without a
+            // project field is never silently treated as belonging to the
+            // target project — it is quarantined. A record whose project does
+            // not match the policy being planned/applied is skipped entirely:
+            // it must never be deleted, quarantined, or exported as part of
+            // this project's plan.
+            const recordProject = record.value.project;
+            if (typeof recordProject !== "string" || recordProject.length === 0) {
+                quarantineCandidates.push({ class: cls, file, reason: "missing-project" });
+                continue;
+            }
+            if (recordProject !== validated.policy.project) {
+                foreignProject.push({ class: cls, file, id: record.value.id, project: recordProject });
                 continue;
             }
             live.push({ file, record: record.value });
@@ -230,6 +246,7 @@ function plan({ root, policy, now } = {}) {
         kept,
         quarantineCandidates,
         unsafe,
+        foreignProject,
     };
 }
 
@@ -255,9 +272,29 @@ async function apply({ root, policy, now, apply: confirmed } = {}) {
                 errors.push({ class: q.class, file: q.file, reason: `unsafe-at-apply:${safety}` });
                 continue;
             }
-            const quarantineDir = path.join(root, "quarantine", q.class);
+            // The quarantine directory itself must go through the same
+            // realpath/containment check as any other path under root: a
+            // pre-existing symlinked "quarantine" (or "quarantine/<class>")
+            // directory, or a traversal name, must be rejected rather than
+            // written through.
+            let quarantineDir;
+            try {
+                quarantineDir = SafeFs.resolveUnder(root, "quarantine", q.class);
+            } catch {
+                errors.push({ class: q.class, file: q.file, reason: "quarantine-dir-escape" });
+                continue;
+            }
             fs.mkdirSync(quarantineDir, { recursive: true, mode: 0o700 });
-            const dest = path.join(quarantineDir, q.file);
+            // Re-check containment now that the directory exists (mkdir could
+            // not have followed a symlink it didn't create, but re-resolving
+            // confirms the realpath still lands under root before we write).
+            let dest;
+            try {
+                dest = SafeFs.resolveUnder(root, "quarantine", q.class, q.file);
+            } catch {
+                errors.push({ class: q.class, file: q.file, reason: "quarantine-dest-escape" });
+                continue;
+            }
             fs.renameSync(src, dest);
             quarantined.push({ class: q.class, file: q.file });
         } catch (e) {

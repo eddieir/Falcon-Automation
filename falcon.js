@@ -308,18 +308,28 @@ const pageBreakdown = (p) => ({
  * named "test ids". Fail-closed: any map/read/git problem falls back to
  * mode:"full" (never a silent skip, never PASS for something unselected).
  */
-async function computeImpactSelection({ impactArgs, allIds }) {
+async function computeImpactSelection({ impactArgs, allIds, mandatoryIds = [] } = {}) {
     if (impactArgs.fullRun || !impactArgs.select || !impactArgs.base) return null;
     let headRevision = null;
     try {
         headRevision = require("./src/core/history/GitInfo").getGitInfo().sha;
     } catch { /* unknown head: Impact still fails closed via git-failure below */ }
+    // #91 item 1d: the TRUSTED map is read from the base revision via
+    // `git show <base>:<path>` (execFile, validated SHA, bounded path,
+    // size-capped) — never from the proposed working tree, so a PR cannot
+    // widen its own selection by editing the map file it ships with. A PR
+    // that changes the map file itself still triggers full run because
+    // that path change appears in `changedPaths` and is unmapped/global.
     let map = null;
-    try {
-        const raw = await require("fs").promises.readFile(impactArgs.select, "utf8");
-        map = JSON.parse(raw);
-    } catch {
-        map = null; // Impact.selectImpacted treats a missing/unreadable map as "no-map" and falls back to full
+    const mapRead = await Impact.getMapAtRevision({ base: impactArgs.base, relPath: impactArgs.select, cwd: __dirname });
+    if (mapRead.ok) {
+        try {
+            map = JSON.parse(mapRead.raw);
+        } catch {
+            map = null; // malformed JSON: Impact.selectImpacted treats null as "no-map" and falls back to full
+        }
+    } else {
+        map = null; // absent/unreadable base copy: full fallback, never read the working tree copy
     }
     let changed = [];
     if (headRevision && /^[0-9a-f]{40}$/.test(headRevision)) {
@@ -327,7 +337,7 @@ async function computeImpactSelection({ impactArgs, allIds }) {
         if (got.ok) changed = got.changed;
     }
     return Impact.selectImpacted({
-        map, changed, allIds, optIn: true, headRevision, baseRevision: impactArgs.base,
+        map, changed, allIds, optIn: true, headRevision, baseRevision: impactArgs.base, mandatoryIds,
     });
 }
 
@@ -814,7 +824,9 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         // wins (computeImpactSelection returns null), which keeps every
         // journey in scope and matches today's unchanged default.
         const allJourneyIds = planValues.values.map((f) => require("path").basename(f));
-        const selection = await computeImpactSelection({ impactArgs, allIds: allJourneyIds });
+        // #91 item 1b: ids named via --mandatory are gate ids that selection
+        // can never skip, even when the impact map does not mention them.
+        const selection = await computeImpactSelection({ impactArgs, allIds: allJourneyIds, mandatoryIds: impactArgs.mandatory || [] });
         const selectedIds = selection && selection.mode === "selected" ? new Set(selection.selected) : null;
 
         const journeys = [];
@@ -881,12 +893,19 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
                 }
                 const allPages = coordinated.entries.flatMap((e) => (Array.isArray(e.pages) ? e.pages : []));
                 const budgetSnapshot = runBudget ? runBudget.snapshot() : null;
+                // #91 item 1c: any NOT_TESTED outcome (selection skip or
+                // budget-exhausted skip) is a degraded run and must never
+                // report VERIFIED/COMPLETE — only the existing non-verified
+                // vocabulary (UNVERIFIED/PARTIAL) applies.
+                const hasNotTested = notTestedEntries.length > 0;
                 let runSummary = null;
-                if (selection || budgetSnapshot) {
+                if (selection || budgetSnapshot || hasNotTested) {
                     runSummary = {
                         schema: "falcon.run-summary", version: 1, runId: mStartedAt.toString(36), project: null,
                         commit: "unknown", startedAt: new Date(mStartedAt).toISOString(), endedAt: new Date().toISOString(),
-                        mode: "multi-journey", verification: "VERIFIED", completion: "COMPLETE",
+                        mode: "multi-journey",
+                        verification: hasNotTested ? "UNVERIFIED" : "VERIFIED",
+                        completion: hasNotTested ? "PARTIAL" : "COMPLETE",
                         outcomes: notTestedEntries.map((e) => ({ id: e.binding.journeyId, status: "NOT_TESTED" })),
                         ...(selection ? { selection: selection.provenance } : {}),
                     };

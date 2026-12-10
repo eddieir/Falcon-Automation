@@ -111,7 +111,7 @@ check("usage: plan with missing policy file exits 2, path not echoed", () => {
 
 check("plan: zero filesystem writes, reports deletions as JSON", () => {
   const root = freshProjectRoot("plan1");
-  writeRecord(root, "run_history", "old", { timestamp: new Date(Date.now() - 400 * 86400000).toISOString() });
+  writeRecord(root, "run_history", "old", { timestamp: new Date(Date.now() - 400 * 86400000).toISOString(), project: "p1" });
   const before = fs.readdirSync(path.join(root, "run_history"));
   const policy = writePolicy("plan1-policy.json", { project: "p1", classes: { run_history: { maxAgeDays: 30 } } });
   const r = run(["plan", `--root=${root}`, `--policy=${policy}`]);
@@ -126,7 +126,7 @@ check("plan: zero filesystem writes, reports deletions as JSON", () => {
 
 check("apply: with --apply removes the expired record", () => {
   const root = freshProjectRoot("apply1");
-  writeRecord(root, "run_history", "old", { timestamp: new Date(Date.now() - 400 * 86400000).toISOString() });
+  writeRecord(root, "run_history", "old", { timestamp: new Date(Date.now() - 400 * 86400000).toISOString(), project: "p1" });
   const policy = writePolicy("apply1-policy.json", { project: "p1", classes: { run_history: { maxAgeDays: 30 } } });
   const r = run(["apply", `--root=${root}`, `--policy=${policy}`, "--apply"]);
   assert.strictEqual(r.code, 0);

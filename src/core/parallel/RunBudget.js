@@ -60,6 +60,18 @@ function freshLedger() {
     return { estimated: 0, observed: 0, unknown: 0 };
 }
 
+/**
+ * A settle()-reported `observed` value is usable only if it is a finite,
+ * non-negative number. NaN, +/-Infinity, negative numbers, and anything
+ * that is not a `number` at all (string, null, object, undefined-but-not-
+ * missing) are all treated as unknown usage: the estimate that was already
+ * charged stays charged (never zeroed, never replaced by a bogus number),
+ * and the kind's `unknown` counter increments (#91 item 2).
+ */
+function isUsableObserved(value) {
+    return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
 class RunBudget {
     constructor(limits, { now = Date.now, pricingAssumption = "no pricing data configured; spend is in request/token units only" } = {}) {
         this.limits = Object.freeze({ ...limits });
@@ -202,15 +214,19 @@ class RunBudget {
         const rec = this._resolve(token);
         if (!rec) return { ok: false, reason: "already-settled" };
 
+        // A malformed observed value (NaN/+-Infinity/negative/non-number)
+        // is indistinguishable from "could not observe usage": keep the
+        // estimate charged and count it as unknown, exactly like missing:true.
+        const treatAsMissing = missing || (observed !== undefined && !isUsableObserved(observed));
         if (rec.kind === "browsers") {
             this._inUse.browsers = Math.max(0, this._inUse.browsers - rec.amount);
             const ledger = this._ledger.browsers;
             ledger.estimated -= rec.amount;
-            if (missing) {
+            if (treatAsMissing) {
                 ledger.estimated += rec.amount;
                 ledger.unknown += 1;
             } else {
-                ledger.observed += typeof observed === "number" ? observed : rec.amount;
+                ledger.observed += isUsableObserved(observed) ? observed : rec.amount;
             }
             return { ok: true };
         }
@@ -218,11 +234,11 @@ class RunBudget {
         if (ledgerKey) {
             const ledger = this._ledger[ledgerKey];
             ledger.estimated -= rec.amount;
-            if (missing) {
+            if (treatAsMissing) {
                 ledger.estimated += rec.amount;
                 ledger.unknown += 1;
             } else {
-                ledger.observed += typeof observed === "number" ? observed : rec.amount;
+                ledger.observed += isUsableObserved(observed) ? observed : rec.amount;
             }
         }
         // retriesPerStep has no observed/estimated split: reservation itself is the record.

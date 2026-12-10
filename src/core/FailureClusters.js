@@ -61,7 +61,7 @@ function redactSecrets(text) {
         .replace(/-----BEGIN [A-Z ]+-----/g, "<pem>")
         .replace(/:\/\/[^\s@/]+:[^\s@/]+@/g, "://<cred>@")
         .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "<email>")
-        .replace(/\b[A-Za-z0-9_-]{24,}\b/g, "<token>");
+        .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g, "<token>");
 }
 
 /**
