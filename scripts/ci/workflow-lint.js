@@ -544,6 +544,98 @@ function parsePlainScalarBlock(state, lines, startIdx, parentIndent, childIndent
 }
 
 /**
+ * Fold a plain scalar that already has inline content on the key's own
+ * line (`firstText`) onto any following continuation lines more-indented
+ * than `parentIndent` (YAML line folding -- `key: first\n  second` means
+ * `key: "first second"`). Mirrors parsePlainScalarBlock's bounds/fail-
+ * closed rules; a dedent (`lw <= parentIndent`) legitimately ends the
+ * scalar, anything structurally inconsistent marks `state` unsupported.
+ */
+function foldPlainScalarContinuation(state, lines, i, parentIndent, firstText) {
+    const parts = [firstText];
+    let k = i + 1;
+    let childIndent = null;
+    while (k < lines.length) {
+        const line = lines[k];
+        if (line.trim() === "") {
+            k++;
+            continue;
+        }
+        const lw = leadingWs(line);
+        if (lw <= parentIndent) break; // dedent: scalar ends here
+        if (childIndent === null) childIndent = lw;
+        if (lw !== childIndent) {
+            markUnsupported(state);
+            break;
+        }
+        const content = line.slice(lw);
+        if (content === "-" || content.startsWith("- ") || looksLikeMappingKeyLine(content)) {
+            markUnsupported(state);
+            break;
+        }
+        parts.push(content.trim());
+        k++;
+    }
+    return { node: { type: "scalar", text: parts.join(" ") }, next: k };
+}
+
+/**
+ * Scan a (possibly multi-line) single/double-quoted scalar starting at
+ * `rawTail[0]` (a quote char), joining forward across physical lines until
+ * the matching unescaped closing quote is found or the byte bound is hit
+ * -- a quoted YAML scalar may legally span multiple lines, with the
+ * newline folded to a space. Escapes are only decoded for double quotes,
+ * matching flowScanQuoted's convention; this is a VALUE position, so
+ * (unlike a quoted key) an escape sequence here is supported, not flagged.
+ */
+function parseBlockQuotedScalar(state, lines, i, rawTail) {
+    const quote = rawTail[0];
+    function findClose(text) {
+        let k = 1;
+        while (k < text.length) {
+            const c = text[k];
+            if (quote === '"' && c === "\\" && k + 1 < text.length) {
+                k += 2;
+                continue;
+            }
+            if (c === quote) return k;
+            k++;
+        }
+        return -1;
+    }
+    let combined = rawTail;
+    let j = i;
+    let closeIdx = findClose(combined);
+    while (closeIdx === -1 && j + 1 < lines.length && combined.length < YAML_FLOW_MAX_BYTES) {
+        j++;
+        combined += "\n" + lines[j];
+        closeIdx = findClose(combined);
+    }
+    if (closeIdx === -1 || combined.length > YAML_FLOW_MAX_BYTES) {
+        state.boundsExceeded = true;
+        return { node: { type: "scalar", text: "" }, next: j + 1 };
+    }
+    let inner = combined.slice(1, closeIdx);
+    if (quote === '"') {
+        let decoded = "";
+        for (let k = 0; k < inner.length; k++) {
+            if (inner[k] === "\\" && k + 1 < inner.length) {
+                decoded += inner[k + 1];
+                k++;
+                continue;
+            }
+            decoded += inner[k];
+        }
+        inner = decoded;
+    }
+    const folded = inner
+        .split("\n")
+        .map((s) => s.trim())
+        .join(" ");
+    return { node: { type: "scalar", text: folded }, next: j + 1 };
+}
+
+/**
  * Parse whatever follows a block mapping/sequence key's ":" (or a sequence
  * item's "-"), i.e. `tail`: a nested block collection on following lines, a
  * flow collection, an alias, a block scalar, or a plain/quoted scalar.
@@ -594,31 +686,54 @@ function parseBlockValue(state, lines, i, indent, rawTail, blockDepth) {
         }
         node = { type: "scalar", text: parts.join("\n").trim() };
         next = j;
+    } else if (rest[0] === '"' || rest[0] === "'") {
+        ({ node, next } = parseBlockQuotedScalar(state, lines, i, rest));
     } else {
-        node = { type: "scalar", text: unquoteScalar(rest) };
-        next = i + 1;
+        ({ node, next } = foldPlainScalarContinuation(state, lines, i, indent, unquoteScalar(rest)));
     }
     registerAnchor(state, anchorName, node);
     return { node, next };
 }
 
-function parseBlockMapping(state, lines, startIdx, indent, blockDepth = 0) {
+/**
+ * Parse a block mapping starting at `lines[startIdx]`, all entries at
+ * exactly `indent` columns. `firstLineContent`, when given, is used as the
+ * (already de-dented) content of the first entry instead of
+ * `lines[startIdx]` -- this is how a sequence item's inline "- key: value"
+ * shorthand is parsed: the item's own line supplies the first key/value at
+ * a virtual column (right after "- "), and parseBlockMapping is re-entered
+ * at that virtual indent to pick up any further same-column sibling keys
+ * on the following physical lines, exactly as it would for a normal
+ * mapping -- no separate/duplicated logic needed for that idiom.
+ */
+function parseBlockMapping(state, lines, startIdx, indent, blockDepth = 0, firstLineContent = null) {
     if (blockDepth > YAML_MAX_BLOCK_DEPTH) {
         state.boundsExceeded = true;
         return { node: { type: "map", entries: [] }, next: startIdx };
     }
     const entries = [];
     let i = startIdx;
+    let useOverride = firstLineContent !== null;
     while (i < lines.length) {
-        const line = lines[i];
-        if (line.trim() === "") {
-            i++;
-            continue;
+        let content;
+        if (useOverride) {
+            content = firstLineContent;
+            useOverride = false;
+        } else {
+            const line = lines[i];
+            if (line.trim() === "") {
+                i++;
+                continue;
+            }
+            if (line.trim() === "---") break;
+            const lw = leadingWs(line);
+            if (lw < indent) break; // legitimate dedent: this mapping ends here
+            if (lw > indent) {
+                markUnsupported(state); // leftover indented content this parser didn't consume
+                break;
+            }
+            content = line.slice(lw);
         }
-        if (line.trim() === "---") break;
-        const lw = leadingWs(line);
-        if (lw !== indent) break;
-        let content = line.slice(lw);
         if (content === "-" || content.startsWith("- ")) break; // this is a sequence, not a mapping
         if (content === "?" || content.startsWith("? ")) {
             markUnsupported(state); // explicit key form is outside the supported subset
@@ -666,11 +781,35 @@ function parseBlockSequence(state, lines, startIdx, indent, blockDepth = 0) {
         }
         if (line.trim() === "---") break;
         const lw = leadingWs(line);
-        if (lw !== indent) break;
+        if (lw < indent) break; // legitimate dedent: this sequence ends here
+        if (lw > indent) {
+            markUnsupported(state); // leftover indented content this parser didn't consume
+            break;
+        }
         const content = line.slice(lw);
         if (!(content === "-" || content.startsWith("- "))) break;
+        const dashWidth = content.length - content.slice(1).replace(/^ /, "").length;
         const rest = content.slice(1).replace(/^ /, "");
-        const { node, next } = parseBlockValue(state, lines, i, indent, rest, blockDepth + 1);
+        let node;
+        let next;
+        // "- key: value" is shorthand for a mapping whose first entry is
+        // inline and whose further sibling keys (e.g. a step's "with:")
+        // appear on later lines at the virtual column right after "- ".
+        // Checked only when `rest` isn't unambiguously something else
+        // (flow/alias/block-scalar), so those keep their normal handling.
+        if (
+            rest !== "" &&
+            rest[0] !== "*" &&
+            rest[0] !== "{" &&
+            rest[0] !== "[" &&
+            !BLOCK_SCALAR_INDICATOR_RE.test(rest) &&
+            looksLikeMappingKeyLine(rest)
+        ) {
+            const virtualIndent = lw + dashWidth;
+            ({ node, next } = parseBlockMapping(state, lines, i, virtualIndent, blockDepth + 1, rest));
+        } else {
+            ({ node, next } = parseBlockValue(state, lines, i, indent, rest, blockDepth + 1));
+        }
         items.push(node);
         i = next;
     }
@@ -682,15 +821,24 @@ function parseBlockSequence(state, lines, startIdx, indent, blockDepth = 0) {
  * Only the first YAML document is parsed (a `---` separator ends it); that
  * is sufficient for GitHub Actions workflow files, which are always a
  * single document. Returns {ok:false} on any bound-exceeded condition,
- * which callers must treat fail-closed.
+ * which callers must treat fail-closed. Any trailing non-blank content
+ * left over after the top-level mapping finishes (lines the parser could
+ * not fit into the structure it was building) marks the document
+ * unsupported rather than being silently dropped.
  */
 function parseYamlStructural(text) {
     if (Buffer.byteLength(text, "utf8") > YAML_MAX_BYTES) return { ok: false, unsupported: true };
     let lines = text.split(/\r?\n/);
     if (lines[0] !== undefined && lines[0].trim() === "---") lines = lines.slice(1);
     const state = { anchors: new Map(), anchorCount: 0, aliasCount: 0, boundsExceeded: false, unsupported: false };
-    const { node } = parseBlockMapping(state, lines, 0, 0);
+    const { node, next } = parseBlockMapping(state, lines, 0, 0);
     if (state.boundsExceeded) return { ok: false, unsupported: true };
+    for (let k = next; k < lines.length; k++) {
+        if (lines[k].trim() !== "" && lines[k].trim() !== "---") {
+            state.unsupported = true;
+            break;
+        }
+    }
     return { ok: true, doc: node, anchors: state.anchors, unsupported: state.unsupported };
 }
 

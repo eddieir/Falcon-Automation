@@ -441,4 +441,137 @@ test("SEC: negative control -- comment text containing the literal string write-
     assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS" || p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
 });
 
+// ---- Security P1 on 262c5de: parser loses its place after block
+// sequences / block scalars / multi-line scalars, silently dropping
+// everything after them (including a trailing job-level permissions:
+// write-all). Each repro below was verified against the real `yaml`
+// package in the scratchpad-only throwaway script before being used here.
+
+const SEC2_PINNED = "actions/checkout@" + "a".repeat(40);
+function sec2Job(mid) {
+    return (
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  b:\n    runs-on: x\n    steps:\n      - uses: " +
+        SEC2_PINNED +
+        "\n" +
+        mid +
+        "    permissions: write-all\n"
+    );
+}
+function sec2JobReadOnly(mid) {
+    return (
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  b:\n    runs-on: x\n    steps:\n      - uses: " +
+        SEC2_PINNED +
+        "\n" +
+        mid +
+        "    permissions:\n      contents: read\n"
+    );
+}
+
+test("SEC2-1: job-level permissions: write-all after a step with a nested `with:` block is rejected", () => {
+    const mid = "        with:\n          x: 1\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-2: job-level permissions: write-all after a step with a `run: |` block scalar is rejected", () => {
+    const mid = "      - run: |\n          x\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-3a: job-level permissions: write-all after an env plain scalar folded onto a continuation line is rejected", () => {
+    const mid = "    env:\n      A: plain\n        continued\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-3b: job-level permissions: write-all after an env double-quoted multi-line scalar is rejected", () => {
+    const mid = '    env:\n      A: "plain\n        continued"\n';
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-4: job-level permissions: write-all after a step sequence followed by a flow permissions-shaped mapping is rejected", () => {
+    const mid = "      - name: b\n        run: echo b\n      - name: c\n        with:\n          cfg: {contents: write}\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+// ---- Differential sweep: more constructs preceding a trailing write-all ----
+
+test("SEC2-sweep: a nested sequence of step mappings before write-all is rejected", () => {
+    const mid = "      - name: a\n        run: echo a\n      - name: b\n        run: echo b\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-sweep: a block scalar with the >- (strip, folded) indicator before write-all is rejected", () => {
+    const mid = "      - run: >-\n          echo hi\n          more\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-sweep: a block scalar with the |+ (keep) indicator before write-all is rejected", () => {
+    const mid = "      - run: |+\n          echo hi\n\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-sweep: a block scalar with an explicit indentation indicator (|2) before write-all is rejected", () => {
+    const mid = "      - run: |2\n          echo hi\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-sweep: a flow sequence value before write-all is rejected", () => {
+    const mid = "    env:\n      LIST: [a, b, c]\n";
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC2-sweep: a quoted multi-line string before write-all is rejected", () => {
+    const mid = '    env:\n      A: "line1\n          line2"\n';
+    const r = lintWorkflowText(sec2Job(mid));
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+// ---- Benign negative controls: same constructs, read-only perms, must stay clean ----
+
+test("SEC2: negative control -- a `with:` block, a run: | block scalar, and an env continuation followed by read-only permissions all stay clean", () => {
+    const cases = [
+        "        with:\n          x: 1\n",
+        "      - run: |\n          x\n",
+        "    env:\n      A: plain\n        continued\n",
+        '    env:\n      A: "plain\n        continued"\n',
+        "    env:\n      LIST: [a, b, c]\n",
+        "      - run: >-\n          echo hi\n          more\n",
+    ];
+    for (const mid of cases) {
+        const r = lintWorkflowText(sec2JobReadOnly(mid));
+        assert.ok(
+            !r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS" || p.code === "UNSUPPORTED_YAML_CONSTRUCT"),
+            `mid=${JSON.stringify(mid)}: ${JSON.stringify(r.problems)}`
+        );
+    }
+});
+
+test("SEC2: negative control -- real repo workflow files still lint clean after the sequence/block-scalar/multi-line-scalar fix", () => {
+    for (const rel of [".github/workflows/ci.yml", ".github/workflows/live-providers.yml", "docs/ci/github-reusable-workflow.yml"]) {
+        const text = fs.readFileSync(path.join(__dirname, "..", "..", rel), "utf8");
+        const r = lintWorkflowText(text);
+        assert.ok(!r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), `${rel}: ${JSON.stringify(r.problems)}`);
+    }
+});
+
 process.stdout.write(`\n${passed} passing\n`);
