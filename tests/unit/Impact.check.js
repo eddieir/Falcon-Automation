@@ -14,6 +14,7 @@ const {
     validateImpactMap,
     getChangedPaths,
     getMapAtRevision,
+    getDirtyTreePaths,
     parseNameStatusZ,
     normalizeChangedPaths,
     pathMatches,
@@ -406,6 +407,63 @@ test("#89: every catch-all spelling is rejected, including **/**", () => {
     const r = I.validateImpactMap({ ...base, entries: [{ glob: "**/**", tests: ["t"] }] });
     assert.strictEqual(r.ok, false);
     assert.strictEqual(r.reason, "catch-all-glob");
+});
+function fakeStatusExec(stdoutStr) {
+    return (file, args, opts, cb) => cb(null, Buffer.from(stdoutStr, "utf8"), Buffer.alloc(0));
+}
+test("getDirtyTreePaths: staged rename (porcelain -z) yields both old and new path, not a mangled one", async () => {
+    // "R  <new>\0<old>\0" — the second token has NO "XY " prefix and must be
+    // taken verbatim; a naive tok.slice(3) on it would corrupt the old path.
+    const buf = "R  newname.txt\u0000oldname.txt\u0000";
+    const r = await getDirtyTreePaths({ execFileImpl: fakeStatusExec(buf) });
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(r.paths, ["newname.txt", "oldname.txt"]);
+});
+test("getDirtyTreePaths: staged copy (C status) also yields both source and destination", () => {
+    const buf = "C  dest/file.js\u0000src/file.js\u0000";
+    return getDirtyTreePaths({ execFileImpl: fakeStatusExec(buf) }).then((r) => {
+        assert.strictEqual(r.ok, true);
+        assert.deepStrictEqual(r.paths, ["dest/file.js", "src/file.js"]);
+    });
+});
+test("getDirtyTreePaths: mixes rename with plain modified/untracked entries correctly", () => {
+    const buf = "R  newname.txt\u0000oldname.txt\u0000 M modified.txt\u0000?? extra.txt\u0000";
+    return getDirtyTreePaths({ execFileImpl: fakeStatusExec(buf) }).then((r) => {
+        assert.strictEqual(r.ok, true);
+        assert.deepStrictEqual(r.paths, ["extra.txt", "modified.txt", "newname.txt", "oldname.txt"]);
+    });
+});
+test("getDirtyTreePaths: negative control -- plain (non-rename) entries are unaffected by the rename fix", () => {
+    const buf = " M a.txt\u0000?? b.txt\u0000";
+    return getDirtyTreePaths({ execFileImpl: fakeStatusExec(buf) }).then((r) => {
+        assert.strictEqual(r.ok, true);
+        assert.deepStrictEqual(r.paths, ["a.txt", "b.txt"]);
+    });
+});
+test("getDirtyTreePaths: git failure falls back to ok:false (unsafe dirty tree)", () => {
+    const failingExec = (file, args, opts, cb) => cb(Object.assign(new Error("boom"), { code: 1 }));
+    return getDirtyTreePaths({ execFileImpl: failingExec }).then((r) => {
+        assert.strictEqual(r.ok, false);
+    });
+});
+
+test("mixed zero-directory matching across multiple **/ segments", () => {
+    const I = require("../../src/core/parallel/Impact");
+    // Each "**/ " may independently match zero directories, including when
+    // there are several globstar segments in the same pattern.
+    assert.strictEqual(I.pathMatches("a/**/b/**/c", "a/b/c"), true);
+    assert.strictEqual(I.pathMatches("a/**/b/**/c", "a/x/b/c"), true);
+    assert.strictEqual(I.pathMatches("a/**/b/**/c", "a/b/y/c"), true);
+    assert.strictEqual(I.pathMatches("a/**/b/**/c", "a/x/b/y/c"), true);
+    assert.strictEqual(I.pathMatches("**/x/**/y.js", "x/y.js"), true);
+    assert.strictEqual(I.pathMatches("**/x/**/y.js", "a/x/y.js"), true);
+    assert.strictEqual(I.pathMatches("**/x/**/y.js", "x/b/y.js"), true);
+    assert.strictEqual(I.pathMatches("**/x/**/y.js", "a/x/b/y.js"), true);
+    // negative controls: structure must still be respected
+    assert.strictEqual(I.pathMatches("a/**/b/**/c", "a/b/x/c/d"), false);
+    assert.strictEqual(I.pathMatches("a/**/b/**/c", "a/b/x"), false);
+    assert.strictEqual(I.pathMatches("**/x/**/y.js", "z.js"), false);
+    assert.strictEqual(I.pathMatches("**/x/**/y.js", "x/y.ts"), false);
 });
 test("#89: an invalid global glob rejects the whole map instead of silently not matching", () => {
     const I = require("../../src/core/parallel/Impact");

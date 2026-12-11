@@ -112,7 +112,23 @@ function lintWorkflowText(text) {
         problems.push({ code: "PULL_REQUEST_TARGET", message: "pull_request_target trigger is forbidden" });
     }
 
-    if (/^[ \t]*["']?permissions["']?[ \t]*:[ \t]*["']?write-all["']?[ \t]*$/im.test(decoded)) {
+    // `permissions: write-all` must be forbidden in every YAML representation
+    // GitHub's parser would still resolve to that string, not only the plain
+    // scalar: a tagged scalar (e.g. "!!str write-all"), and an aliased
+    // scalar (an anchor defined elsewhere as write-all, referenced via
+    // "*name") must also be caught. Strip tags and resolve simple aliases
+    // into plain-scalar form before the same case-insensitive line match
+    // used for the untagged/unaliased case.
+    const untagged = decoded.replace(/:([ \t]*)!!?[\w/-]+([ \t]+)/g, ":$1$2");
+    const anchorValues = new Map();
+    for (const m of untagged.matchAll(/&([A-Za-z0-9_-]+)[ \t]+["']?([\w-]+)["']?/g)) {
+        anchorValues.set(m[1], m[2]);
+    }
+    const aliasResolved = untagged.replace(/\*([A-Za-z0-9_-]+)\b/g, (full, name) =>
+        anchorValues.has(name) ? anchorValues.get(name) : full
+    );
+
+    if (/^[ \t]*["']?permissions["']?[ \t]*:[ \t]*["']?write-all["']?[ \t]*$/im.test(aliasResolved)) {
         problems.push({ code: "WRITE_ALL_PERMISSIONS", message: "permissions: write-all is forbidden (grant only the specific scopes needed)" });
     }
 

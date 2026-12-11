@@ -96,19 +96,47 @@ automated by this change; they are a documented manual control.
 3. Confirm this repository's own CI (`.github/workflows/ci.yml`, not
    CodeQL) is green on the PR's head SHA.
 4. Explicitly record the CodeQL check's classification for this PR
-   (`PASS`/`FAIL` and reason, from `scripts/ci/codeql-gate.js`) — a `FAIL`
-   classification (including `NEUTRAL_CONFIG_NOT_FOUND`) does not block the
-   checklist, but it must be written down, not silently ignored.
-5. Only once steps 1-4 are each recorded does a human merge the PR.
+   (`PASS`/`FAIL` and reason, from `scripts/ci/codeql-gate.js`), evaluated
+   against the PR's exact current head SHA (not a prior push). **Only one
+   `FAIL` reason may proceed to merge via the alternative evidence
+   procedure below: `NEUTRAL_CONFIG_NOT_FOUND`** — the documented,
+   established-fact gap where code scanning is not configured to run
+   against this PR (see "Established facts" above). A `NEUTRAL_CONFIG_NOT_FOUND`
+   result is **not** a successful analysis and must never be recorded or
+   described as one; it is an absence of analysis, mitigated only by the
+   manual steps and post-merge SLA in this document.
+   **Every other `FAIL` reason BLOCKS merge** and the alternative evidence
+   procedure does not apply to it:
+   - `FAILURE` (an actual completed analysis reporting a finding),
+   - any unresolved blocking CodeQL alert on the PR's head SHA,
+   - `PARTIAL_LANGUAGE`, generic `NEUTRAL`, `SKIPPED`, `STALE`, or `MISSING`,
+   - an `npm audit` (or equivalent) failure from step 2 that has not been
+     explicitly risk-accepted in writing by Security before merge.
+   A blocked PR stays blocked until the underlying finding/alert/audit
+   failure is resolved, explicitly accepted by Security with a written
+   justification, or the dependency bump is dropped — whichever happens
+   first; none of these outcomes is silently overridden by this checklist.
+5. Only once steps 1-4 are each recorded, and step 4 shows either `PASS` or
+   the single permitted `NEUTRAL_CONFIG_NOT_FOUND` exception, does a human
+   merge the PR.
 
 ### Alternative evidence to attach to the PR or merge record
 
+This evidence procedure is the approved substitute **only** for the
+documented `NEUTRAL_CONFIG_NOT_FOUND` configuration gap. It does not apply
+to, and must never be used to wave through, an actual `FAILURE`
+conclusion, an unresolved blocking alert, or an unaccepted dependency-audit
+failure — those block merge per step 4 above regardless of what evidence
+is attached.
+
 - The dependency diff review notes (step 1).
 - The `npm audit` (or equivalent) result (step 2), including the exact
-  command run and its output/exit code.
+  command run and its output/exit code, and, if a failure was explicitly
+  risk-accepted, the written acceptance and who gave it.
 - The CI run URL/result for the PR's head SHA (step 3).
 - The CodeQL classifier output for the PR (step 4): check-run
-  status/conclusion, reason code, and the SHA it was evaluated against.
+  status/conclusion, reason code, and the exact SHA it was evaluated
+  against — verified to equal the PR's current head SHA, not a prior one.
 
 ### Post-merge CodeQL analysis and remediation/rollback SLA
 
@@ -136,7 +164,11 @@ interim policy. Neither this document nor its acceptance is a claim that
 Dependabot PRs actually receive a completed pre-merge CodeQL analysis on
 this repository — they do not, per the "Established facts" section above.
 Acceptance of this document records an agreed manual mitigation for a known
-gap; it does not retroactively assert that gap away.
+gap; it does not retroactively assert that gap away. In particular,
+`NEUTRAL_CONFIG_NOT_FOUND` is recorded as a non-pass with a mitigating
+procedure, never as a successful analysis; a real `FAILURE`, an unresolved
+blocking alert, or an unaccepted dependency-audit failure are not covered
+by this alternative-evidence procedure at all and block merge outright.
 
 ## Acceptance status (F6)
 

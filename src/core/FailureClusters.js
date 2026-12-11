@@ -61,9 +61,19 @@ function redactSecrets(text) {
         .replace(/\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16}\b/g, "<aws-key-id>")
         .replace(/\bBearer\s+[A-Za-z0-9._~+\/=-]+/gi, "Bearer <token>")
         .replace(/\b(pass(?:word|wd)?|pwd|secret|api[_-]?key|access[_-]?key|token)(["']?\s*[:=]\s*)(["']?)[^\s"',;&]+/gi, "$1$2$3<redacted>")
+        // Any URL query-parameter value (after a literal "?" or "&"), regardless
+        // of the key name (e.g. ?token=..., &api_key=..., ?session=...): the
+        // value half is data-minimized unconditionally, key name kept for
+        // readability. Runs before the generic email/pem rules so an email
+        // address used as a query value is still caught by either rule.
+        .replace(/([?&][A-Za-z0-9_.\-]+=)[^\s"'&<>]+/g, "$1<redacted>")
         .replace(/-----BEGIN [A-Z ]+-----/g, "<pem>")
         .replace(/:\/\/[^\s@/]+:[^\s@/]+@/g, "://<cred>@")
-        .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "<email>")
+        // Mixed-case email addresses (local part and domain may each contain
+        // any case); \w is case-insensitive already, but matched explicitly
+        // without a case flag so an all-caps or Title-Case address is not
+        // accidentally skipped by a later case-sensitive rule.
+        .replace(/[A-Za-z0-9.+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+/g, "<email>")
         .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g, "<token>");
 }
 
@@ -79,7 +89,12 @@ function normalizeShape(rawMessage) {
     text = text.toLowerCase();
     text = text.replace(/\d{4}-\d{2}-\d{2}[t ]\d{2}:\d{2}:\d{2}(\.\d+)?z?/g, "<ts>");
     text = text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>");
-    text = text.replace(/\?[^\s"'<>]*/g, ""); // strip url query strings
+    // Strip the whole url query string for shape purposes. Values were
+    // already redacted above, so this may consume "<redacted>" placeholders
+    // too (intentionally not excluding "<"/">" from the character class,
+    // which previously caused the strip to stop right before a placeholder
+    // and leave a trailing key/& fragment in the shape).
+    text = text.replace(/\?[^\s"']*/g, "");
     text = text.replace(/(?:\/[\w.\-]+){2,}/g, "<path>");
     text = text.replace(/[a-z]:\\[\w.\-\\]+/g, "<path>");
     text = text.replace(/"[^"]{0,500}"/g, "<str>");

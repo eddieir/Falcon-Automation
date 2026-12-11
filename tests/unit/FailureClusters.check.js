@@ -236,6 +236,47 @@ check("Hostile: __proto__ id/field never pollutes Object.prototype", () => {
     assert.ok(/ordinary failure message/.test(plain), plain);
 })();
 
+// C13: URL query-parameter values are redacted regardless of key name
+check("C13: query-param values redacted (?token=, &api_key=, arbitrary key names)", () => {
+    const CANARY_TOKEN = ["SECRET", "QP", "CANARY", "1234567890"].join("");
+    const CANARY_KEY = ["ANOTHER", "QP", "CANARY", "ABCDEFGHIJ"].join("");
+    const shape = normalizeShape(
+        `GET /api/users?token=${CANARY_TOKEN}&api_key=${CANARY_KEY} failed`
+    );
+    assert.ok(!shape.includes(CANARY_TOKEN), "query token value leaked: " + shape);
+    assert.ok(!shape.includes(CANARY_KEY), "query api_key value leaked: " + shape);
+});
+
+check("C13b: query-param redaction covers non-secret-named keys too (e.g. ?session=, &sig=)", () => {
+    const CANARY_SESSION = ["SESSION", "QP", "CANARY", "ZZ999888777"].join("");
+    const CANARY_SIG = ["SIGQPCANARY", "666555444"].join("");
+    const shape = normalizeShape(`GET /x?session=${CANARY_SESSION}&sig=${CANARY_SIG} failed`);
+    assert.ok(!shape.includes(CANARY_SESSION), "session query value leaked: " + shape);
+    assert.ok(!shape.includes(CANARY_SIG), "sig query value leaked: " + shape);
+});
+
+check("C13c: negative control -- a bare '?' with no key=value is not over-redacted", () => {
+    const shape = normalizeShape("benign text with a question mark? and more words after");
+    assert.ok(/benign text with a question mark/.test(shape), shape);
+    assert.ok(/and more words after/.test(shape), shape);
+});
+
+// C14: mixed-case email addresses are redacted
+check("C14: mixed-case / all-caps / Title-Case email addresses are redacted", () => {
+    const addrs = ["Jane.Doe@Example.COM", "JOHN@EXAMPLE.ORG", "miXed.Case+tag@Sub.Domain.Co"];
+    for (const addr of addrs) {
+        const shape = normalizeShape(`contact ${addr} about it`);
+        assert.ok(!shape.toLowerCase().includes(addr.toLowerCase().split("@")[0]), `email local part leaked for ${addr}: ${shape}`);
+        assert.ok(shape.includes("<email>"), `expected <email> placeholder for ${addr}: ${shape}`);
+    }
+});
+
+check("C14b: negative control -- plain text with '@' but no domain is not treated as an email", () => {
+    const shape = normalizeShape("the user @mentioned something in chat");
+    assert.ok(!shape.includes("<email>"), shape);
+    assert.ok(/mentioned something in chat/.test(shape), shape);
+});
+
 if (failures > 0) {
     process.stdout.write(`\n${failures} check(s) failed\n`);
     process.exitCode = 1;

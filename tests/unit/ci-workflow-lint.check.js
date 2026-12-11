@@ -177,4 +177,21 @@ test("positive control: a benign pull_request workflow stays clean after the esc
     assert.strictEqual(lintWorkflowText(wf("on: pull_request\n")).ok, true);
 });
 
+test("item4: permissions: write-all is flagged under a YAML tag, case variant, and alias; scoped mapping is not", () => {
+    const bad = [
+        "permissions: !!str write-all\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED,
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    permissions: !!str write-all\n    steps:\n" + PINNED,
+        "permissions: WRITE-ALL\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED,
+        "permissions: Write-All\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED,
+        "x: &wa write-all\npermissions: *wa\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED,
+    ];
+    for (const t of bad) assert.ok(lintWorkflowText(t).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), t);
+    // negative control: a job-level mapping granting write to a specific scope
+    // (not write-all) must not be flagged by this code, only by NOT_READ_ONLY
+    // at the top level, which this workflow already satisfies.
+    const scoped =
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    permissions:\n      contents: write\n    steps:\n" + PINNED;
+    assert.ok(!lintWorkflowText(scoped).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"));
+});
+
 process.stdout.write(`\n${passed} passing\n`);

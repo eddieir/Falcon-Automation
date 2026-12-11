@@ -222,19 +222,65 @@ function isCatchAllGlob(glob) {
     return true;
 }
 
+const GLOB_VARIANT_MAX_OCCURRENCES = 8; // 2^8 = 256 combinations, bounded
+
+/**
+ * A double-star segment may independently match zero directories wherever
+ * it is bounded by slashes (or the string start/end): "src" + globstar +
+ * "/x.js" must match "src/x.js", a leading globstar + "/x.js" must match
+ * "x.js", and "x" + globstar at the end must match "x". Each such
+ * occurrence collapses or is removed independently of the others, so a
+ * pattern with multiple globstar segments (e.g. "a" + globstar + "b" +
+ * globstar + "c" with "/" separators) must be checked against every
+ * combination of "this one matched zero directories" / "this one matched
+ * one-or-more" -- collapsing all of them at once (the previous
+ * implementation) misses the mixed case where only some are zero-width.
+ * Bounded at 2^GLOB_VARIANT_MAX_OCCURRENCES combinations so this stays O(1)
+ * relative to adversarial input; beyond that bound only the exact
+ * (non-zero-directory) match is attempted, which is conservative (never
+ * over-matches, only risks under-matching an unrealistic pattern with many
+ * globstars).
+ */
+function globZeroDirVariants(pattern) {
+    const occurrences = [];
+    if (pattern.startsWith("**/")) occurrences.push({ start: 0, end: 3, collapse: "" });
+    if (pattern.endsWith("/**") && !(pattern.length === 3 && pattern === "/**")) {
+        occurrences.push({ start: pattern.length - 3, end: pattern.length, collapse: "" });
+    }
+    let idx = 0;
+    for (;;) {
+        const found = pattern.indexOf("/**/", idx);
+        if (found === -1) break;
+        occurrences.push({ start: found, end: found + 4, collapse: "/" });
+        idx = found + 4;
+    }
+    occurrences.sort((a, b) => a.start - b.start);
+    const n = occurrences.length;
+    if (n === 0 || n > GLOB_VARIANT_MAX_OCCURRENCES) return [pattern];
+    const variants = [];
+    for (let mask = 0; mask < (1 << n); mask++) {
+        let result = "";
+        let last = 0;
+        for (let i = 0; i < n; i++) {
+            const occ = occurrences[i];
+            result += pattern.slice(last, occ.start);
+            result += mask & (1 << i) ? occ.collapse : pattern.slice(occ.start, occ.end);
+            last = occ.end;
+        }
+        result += pattern.slice(last);
+        variants.push(result);
+    }
+    return variants;
+}
+
 function pathMatches(pattern, filePath) {
     if (pattern === filePath) return true;
     if (!pattern.includes("*")) return false;
     const result = globMatchBounded(pattern, filePath);
     if (!result.ok) return false; // invalid/over-bound glob never matches
     if (result.matched) return true;
-    // `**/` also matches zero directories (src/**/x.js must match src/x.js,
-    // **/x.js must match x.js): try the pattern with those segments removed.
-    let variant = pattern;
-    for (let i = 0; i < GLOB_MAX_STARS && /(^|\/)\*\*\//.test(variant); i++) {
-        variant = variant.replace(/(^|\/)\*\*\//, "$1");
-    }
-    if (variant !== pattern && variant.length > 0) {
+    for (const variant of globZeroDirVariants(pattern)) {
+        if (variant === pattern || variant.length === 0) continue;
         const alt = globMatchBounded(variant, filePath);
         if (alt.ok && alt.matched) return true;
     }
@@ -455,12 +501,26 @@ async function getDirtyTreePaths({ cwd, execFileImpl } = {}) {
         const buf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(String(stdout), "utf8");
         const tokens = buf.toString("utf8").split("\u0000").filter((t) => t.length > 0);
         const paths = [];
-        for (const tok of tokens) {
-            // Each entry is "XY <path>" (and for renames "XY <path>\0<orig>"
-            // handled as separate NUL-split tokens by git); take everything
-            // after the two-char status + space as the path.
-            const p = tok.length > 3 ? tok.slice(3) : "";
-            if (p) paths.push(p);
+        // Each entry is "XY <path>". For a staged rename/copy (status code
+        // starting with R or C), git emits the *current* path in that token
+        // and the *original* path as the very next NUL-delimited token, with
+        // NO "XY " status prefix on that second token (it must be taken
+        // verbatim, not sliced) — both the original and the new path are
+        // treated as changed, since Falcon's selection must still pick up
+        // tests mapped to the path that stopped existing.
+        let i = 0;
+        while (i < tokens.length) {
+            const tok = tokens[i];
+            const status = tok.slice(0, 2);
+            const currentPath = tok.length > 3 ? tok.slice(3) : "";
+            if (currentPath) paths.push(currentPath);
+            if (/^[RC]/.test(status)) {
+                const origPath = tokens[i + 1];
+                if (typeof origPath === "string" && origPath.length > 0) paths.push(origPath);
+                i += 2;
+            } else {
+                i += 1;
+            }
         }
         return { ok: true, paths: normalizeChangedPaths(paths) };
     } catch (err) {
