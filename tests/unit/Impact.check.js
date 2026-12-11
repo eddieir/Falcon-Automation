@@ -465,6 +465,44 @@ test("mixed zero-directory matching across multiple **/ segments", () => {
     assert.strictEqual(I.pathMatches("**/x/**/y.js", "z.js"), false);
     assert.strictEqual(I.pathMatches("**/x/**/y.js", "x/y.ts"), false);
 });
+// ---- #89 item 2: globZeroDirVariants complexity bound -> full-run fallback ----
+test("glob complexity: exactly 8 **/ segments (at the bound) is still valid and selects correctly", () => {
+    const I = require("../../src/core/parallel/Impact");
+    const glob = "a/**/b/**/c/**/d/**/e/**/f/**/g/**/h/**/i";
+    assert.strictEqual(I.countGlobZeroDirOccurrences(glob), 8);
+    const map = buildMap([{ glob, tests: ["t1"] }]);
+    const v = validateImpactMap(map);
+    assert.strictEqual(v.ok, true, JSON.stringify(v));
+    // every "**/ " collapsed to zero directories still matches.
+    assert.strictEqual(I.pathMatches(glob, "a/b/c/d/e/f/g/h/i"), true);
+    const r = selectImpacted({ map, changed: ["a/b/c/d/e/f/g/h/i"], allIds: ALL_IDS, optIn: true, baseRevision: BASE, project: "falcon" });
+    assert.strictEqual(r.mode, "selected");
+    assert.deepStrictEqual(r.selected, ["t1"]);
+});
+
+test("glob complexity: 9 **/ segments (over the bound) rejects the map entry (invalid-glob)", () => {
+    const I = require("../../src/core/parallel/Impact");
+    const glob = "a/**/b/**/c/**/d/**/e/**/f/**/g/**/h/**/i/**/j";
+    assert.strictEqual(I.countGlobZeroDirOccurrences(glob), 9);
+    const map = buildMap([{ glob, tests: ["t1"] }]);
+    const v = validateImpactMap(map);
+    assert.strictEqual(v.ok, false);
+    assert.strictEqual(v.reason, "invalid-glob");
+});
+
+test("glob complexity: an over-bound glob in a real map forces full run via the existing fallback (invalid-glob), reason reported", () => {
+    const body = {
+        schema: "falcon.impact-map", version: 1, project: "falcon", baseRevision: BASE,
+        entries: [{ glob: "a/**/b/**/c/**/d/**/e/**/f/**/g/**/h/**/i/**/j", tests: ["t1"] }],
+    };
+    const mapDigest = digestOf(body);
+    const map = { ...body, mapDigest };
+    const r = selectImpacted({ map, changed: ["a/b/c/d/e/f/g/h/i/j"], allIds: ["t1", "t2"], optIn: true, baseRevision: BASE, project: "falcon" });
+    assert.strictEqual(r.mode, "full");
+    assert.strictEqual(r.fullReason, "invalid-glob");
+    assert.deepStrictEqual(r.selected.sort(), ["t1", "t2"]);
+});
+
 test("#89: an invalid global glob rejects the whole map instead of silently not matching", () => {
     const I = require("../../src/core/parallel/Impact");
     const r = I.validateImpactMap({ schema: "falcon.impact-map", version: 1, project: "p", baseRevision: "a".repeat(40), global: ["**/**"], entries: [{ path: "a.js", tests: ["t"] }] });

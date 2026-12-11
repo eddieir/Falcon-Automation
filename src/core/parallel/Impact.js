@@ -241,7 +241,14 @@ const GLOB_VARIANT_MAX_OCCURRENCES = 8; // 2^8 = 256 combinations, bounded
  * over-matches, only risks under-matching an unrealistic pattern with many
  * globstars).
  */
-function globZeroDirVariants(pattern) {
+/**
+ * Locate every independent zero-directory-collapsible occurrence in
+ * `pattern` (leading "**\/", trailing "/**", or an interior "/**\/"). Shared
+ * by globZeroDirVariants (which needs the full occurrence list to generate
+ * variants) and countGlobZeroDirOccurrences (which only needs the count, to
+ * validate a glob before it is ever matched against a path).
+ */
+function findGlobZeroDirOccurrences(pattern) {
     const occurrences = [];
     if (pattern.startsWith("**/")) occurrences.push({ start: 0, end: 3, collapse: "" });
     if (pattern.endsWith("/**") && !(pattern.length === 3 && pattern === "/**")) {
@@ -255,6 +262,25 @@ function globZeroDirVariants(pattern) {
         idx = found + 4;
     }
     occurrences.sort((a, b) => a.start - b.start);
+    return occurrences;
+}
+
+/**
+ * Count of independent zero-directory-collapsible "**\/" occurrences in
+ * `pattern` (see findGlobZeroDirOccurrences/globZeroDirVariants). Used by
+ * validateImpactMap (#89 item 2) to reject, at map-validation time, any glob
+ * whose occurrence count exceeds GLOB_VARIANT_MAX_OCCURRENCES -- beyond that
+ * bound globZeroDirVariants only attempts the exact (non-zero-directory)
+ * match, which silently under-matches real changes rather than erroring, so
+ * the map itself must be rejected (triggering the existing full-run
+ * fallback) instead of letting pathMatches quietly under-select.
+ */
+function countGlobZeroDirOccurrences(pattern) {
+    return findGlobZeroDirOccurrences(pattern).length;
+}
+
+function globZeroDirVariants(pattern) {
+    const occurrences = findGlobZeroDirOccurrences(pattern);
     const n = occurrences.length;
     if (n === 0 || n > GLOB_VARIANT_MAX_OCCURRENCES) return [pattern];
     const variants = [];
@@ -322,6 +348,10 @@ function validateImpactMap(raw) {
             // the whole map rather than silently stop being global (it
             // would otherwise just never match via pathMatches).
             if (g.includes("*") && !tokenizeGlob(g).ok) return { ok: false, reason: "invalid-glob" };
+            // #89 item 2: a glob exceeding the globZeroDirVariants complexity
+            // bound must reject the whole map (-> full-run fallback), not
+            // silently under-match via the single-variant escape hatch.
+            if (countGlobZeroDirOccurrences(g) > GLOB_VARIANT_MAX_OCCURRENCES) return { ok: false, reason: "invalid-glob" };
             if (isCatchAllGlob(g)) return { ok: false, reason: "catch-all-glob" };
         }
     }
@@ -334,6 +364,9 @@ function validateImpactMap(raw) {
             return { ok: false, reason: "invalid-glob" };
         }
         if (hasGlob && e.glob.includes("*") && !tokenizeGlob(e.glob).ok) return { ok: false, reason: "invalid-glob" };
+        if (hasGlob && countGlobZeroDirOccurrences(e.glob) > GLOB_VARIANT_MAX_OCCURRENCES) {
+            return { ok: false, reason: "invalid-glob" };
+        }
         if (hasGlob && isCatchAllGlob(e.glob)) return { ok: false, reason: "catch-all-glob" };
         if (!Array.isArray(e.tests)) return { ok: false, reason: "malformed-map" };
         if (e.journeys !== undefined && !Array.isArray(e.journeys)) return { ok: false, reason: "malformed-map" };
@@ -696,6 +729,7 @@ module.exports = {
     globToRegExp,
     pathMatches,
     isCatchAllGlob,
+    countGlobZeroDirOccurrences,
     IMPACT_MAX_BYTES,
     IMPACT_MAX_DEPTH,
     IMPACT_MAX_ENTRIES,

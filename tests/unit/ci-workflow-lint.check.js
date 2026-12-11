@@ -240,4 +240,88 @@ test("item4: permissions: write-all is flagged under a YAML tag, case variant, a
     assert.ok(!lintWorkflowText(scoped).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"));
 });
 
+// ---- #95 P2 follow-up: split-colon flow mappings ----
+
+test("P2a: split-colon flow mapping ({permissions\\n  : write-all}) is flagged", () => {
+    const text = "permissions: {permissions\n  : write-all}\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED;
+    const r = lintWorkflowText(text);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("P2a: split-colon flow mapping at job level is flagged", () => {
+    const text = jobWrap("b: { jobs2:\n  { permissions\n   : write-all } }");
+    const r = lintWorkflowText(text);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("P2a: negative control -- split-colon flow mapping with a safe read-all value is not flagged", () => {
+    const text = "permissions: {permissions\n  : read-all}\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED;
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+// ---- #95 P2 follow-up: unsafe merge-key permission inheritance ----
+
+test("P2b: merge key (<<: *x) at job level inheriting an anchor with permissions: write-all is flagged", () => {
+    const text =
+        "permissions:\n  contents: read\non: pull_request\n" +
+        "x: &x\n  permissions: write-all\n" +
+        "jobs:\n  a:\n    <<: *x\n    steps:\n" +
+        PINNED;
+    const r = lintWorkflowText(text);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("P2b: merge key at workflow level inheriting an anchor with permissions: write-all is flagged", () => {
+    const text = "x: &x\n  permissions: write-all\n<<: *x\non: pull_request\n" + job();
+    const r = lintWorkflowText(text);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("P2b: merge-sourced write scope inside a permissions mapping (<<: *x bringing in contents: write) is flagged even though a direct explicit write scope is allowed", () => {
+    const text =
+        "x: &x\n  contents: write\n" +
+        "permissions:\n  <<: *x\n  actions: read\n" +
+        "on: pull_request\n" +
+        job();
+    const r = lintWorkflowText(text);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("P2b: a merge key placed alongside an explicit (safe) permissions key at job level is still flagged, not shadowed by the override", () => {
+    const text =
+        "permissions:\n  contents: read\non: pull_request\n" +
+        "x: &x\n  permissions: write-all\n" +
+        "jobs:\n  a:\n    <<: *x\n    permissions:\n      contents: read\n    steps:\n" +
+        PINNED;
+    const r = lintWorkflowText(text);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("P2b: negative control -- a merge key whose anchor contains only a read-all/safe permissions fragment is not flagged", () => {
+    const text =
+        "permissions:\n  contents: read\non: pull_request\n" +
+        "x: &x\n  permissions: read-all\n" +
+        "jobs:\n  a:\n    <<: *x\n    steps:\n" +
+        PINNED;
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("P2b: negative control -- a merge key bringing in only read/none scopes to a permissions mapping is not flagged", () => {
+    const text =
+        "x: &x\n  contents: read\n" +
+        "permissions:\n  <<: *x\n  actions: none\n" +
+        "on: pull_request\n" +
+        job();
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("P2b: negative control -- a direct (non-merge) job-level write scope stays allowed (existing policy unchanged)", () => {
+    const text = jobWrap("permissions:\n      contents: write");
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
 process.stdout.write(`\n${passed} passing\n`);
