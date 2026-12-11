@@ -61,19 +61,25 @@ function redactSecrets(text) {
         .replace(/\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16}\b/g, "<aws-key-id>")
         .replace(/\bBearer\s+[A-Za-z0-9._~+\/=-]+/gi, "Bearer <token>")
         .replace(/\b(pass(?:word|wd)?|pwd|secret|api[_-]?key|access[_-]?key|token)(["']?\s*[:=]\s*)(["']?)[^\s"',;&]+/gi, "$1$2$3<redacted>")
-        // Any URL query-parameter value (after a literal "?" or "&"), regardless
-        // of the key name (e.g. ?token=..., &api_key=..., ?session=...): the
-        // value half is data-minimized unconditionally, key name kept for
-        // readability. Runs before the generic email/pem rules so an email
-        // address used as a query value is still caught by either rule.
-        .replace(/([?&][A-Za-z0-9_.\-]+=)[^\s"'&<>]+/g, "$1<redacted>")
+        // Any URL query/fragment/matrix-parameter value -- after a literal
+        // "?", "&", "#", ";", or the HTML entity "&amp;" (so a chain like
+        // "token=...&amp;api_key=..." still has its second value caught,
+        // not just truncated at the entity) -- regardless of key name, and
+        // even when the key itself is percent-encoded (e.g. "?api%5Fkey=").
+        // The value half is data-minimized unconditionally, key/delimiter
+        // kept for readability. Bounded character classes only (no nested
+        // quantifiers), so this stays linear-time on hostile input.
+        .replace(/((?:[?&#;]|&amp;)[A-Za-z0-9_.%-]+=)[^\s"'&;<>]+/g, "$1<redacted>")
         .replace(/-----BEGIN [A-Z ]+-----/g, "<pem>")
         .replace(/:\/\/[^\s@/]+:[^\s@/]+@/g, "://<cred>@")
-        // Mixed-case email addresses (local part and domain may each contain
-        // any case); \w is case-insensitive already, but matched explicitly
-        // without a case flag so an all-caps or Title-Case address is not
-        // accidentally skipped by a later case-sensitive rule.
-        .replace(/[A-Za-z0-9.+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+/g, "<email>")
+        // Email addresses: the local part may be any non-ASCII/unicode text
+        // (excluding whitespace/quotes/brackets/"@"/"%"), and the "@" may
+        // appear literally or percent-encoded ("%40"); \w is case-
+        // insensitive already, but matched explicitly without a case flag
+        // so an all-caps or Title-Case address is not accidentally skipped.
+        // The domain stays a conservative ASCII hostname shape so ordinary
+        // prose containing a lone "@" is not over-matched.
+        .replace(/[^\s"'<>@%]+(?:@|%40)[A-Za-z0-9-]+\.[A-Za-z0-9.-]+/giu, "<email>")
         .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g, "<token>");
 }
 
@@ -223,4 +229,4 @@ function clusterFailures(summary) {
     return result;
 }
 
-module.exports = { clusterFailures, normalizeShape, classify };
+module.exports = { clusterFailures, normalizeShape, classify, redactSecrets };

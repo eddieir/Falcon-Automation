@@ -111,11 +111,14 @@ automated by this change; they are a documented manual control.
    - any unresolved blocking CodeQL alert on the PR's head SHA,
    - `PARTIAL_LANGUAGE`, generic `NEUTRAL`, `SKIPPED`, `STALE`, or `MISSING`,
    - an `npm audit` (or equivalent) failure from step 2 that has not been
-     explicitly risk-accepted in writing by Security before merge.
+     explicitly risk-accepted in writing by the human repository owner or
+     the CTO before merge. "Security" as a role cannot grant this
+     acceptance; it must be a named human with that authority.
    A blocked PR stays blocked until the underlying finding/alert/audit
-   failure is resolved, explicitly accepted by Security with a written
-   justification, or the dependency bump is dropped — whichever happens
-   first; none of these outcomes is silently overridden by this checklist.
+   failure is resolved, explicitly accepted by the human repository owner
+   or the CTO with a written justification, or the dependency bump is
+   dropped — whichever happens first; none of these outcomes is silently
+   overridden by this checklist.
 5. Only once steps 1-4 are each recorded, and step 4 shows either `PASS` or
    the single permitted `NEUTRAL_CONFIG_NOT_FOUND` exception, does a human
    merge the PR.

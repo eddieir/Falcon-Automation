@@ -83,6 +83,124 @@ function stripComments(text) {
         .join("\n");
 }
 
+function leadingWs(line) {
+    return /^[ \t]*/.exec(line)[0].length;
+}
+
+/**
+ * Strip a leading YAML tag and/or anchor from a scalar's raw text, in
+ * either order (`&p !!str write-all` or `!!str &p write-all`), including a
+ * verbatim tag (`!<tag:yaml.org,2002:str>`). No YAML parser dependency is
+ * in package.json, so this is a bounded, conservative token-stripping pass
+ * rather than a full parse; it only ever removes tag/anchor prefixes, never
+ * alters the remaining scalar text.
+ */
+function stripTagsAndAnchors(raw) {
+    let t = String(raw || "").trim();
+    for (let i = 0; i < 6; i++) {
+        const before = t;
+        t = t.replace(/^&[A-Za-z0-9_-]+[ \t]+/, "");
+        t = t.replace(/^!<[^>\s]*>[ \t]+/, "");
+        t = t.replace(/^!!?[\w:/.,-]*[ \t]+/, "");
+        if (t === before) break;
+    }
+    return t.trim();
+}
+
+function unquoteScalar(s) {
+    const t = String(s || "").trim();
+    if (t.length >= 2 && ((t[0] === '"' && t[t.length - 1] === '"') || (t[0] === "'" && t[t.length - 1] === "'"))) {
+        return t.slice(1, -1);
+    }
+    return t;
+}
+
+const BLOCK_SCALAR_INDICATOR_RE = /^[|>][+-]?\d*$/;
+
+/**
+ * Classify a resolved `permissions:` scalar value. Returns "safe", "unsafe"
+ * or null (value text is empty/ambiguous — the caller must resolve it, e.g.
+ * via a block-mapping/block-scalar lookahead). Fail-closed: GitHub only
+ * accepts `read-all`, `write-all`, or a scope mapping (`{}` included) as a
+ * `permissions:` value, so any scalar that is not confidently `read-all` or
+ * an (empty) flow mapping is treated as unsafe — this also catches
+ * `write-all` in any tag/anchor/quote/case combination, an unresolved alias
+ * (`*name`), and anything else this check cannot resolve with certainty.
+ */
+function classifyPermissionsScalar(raw) {
+    const resolved = stripTagsAndAnchors(raw);
+    const unquoted = unquoteScalar(resolved);
+    if (unquoted === "") return null;
+    if (unquoted.startsWith("{")) return "safe"; // flow mapping (incl. "{}"): scope values are checked elsewhere
+    if (/^read-all$/i.test(unquoted)) return "safe";
+    return "unsafe";
+}
+
+function classifyPermissionsTailOrBlock(tail, noCommentLines, lineIdx, indent) {
+    const trimmedTail = tail.trim();
+    if (trimmedTail === "") {
+        // Block mapping: safe only if a more-indented child line actually
+        // follows; nothing at all (end of block/file) is ambiguous and
+        // fails closed as unsafe rather than being silently accepted.
+        for (let j = lineIdx + 1; j < noCommentLines.length; j++) {
+            if (noCommentLines[j].trim() === "") continue;
+            return leadingWs(noCommentLines[j]) > indent ? "safe" : "unsafe";
+        }
+        return "unsafe";
+    }
+    if (BLOCK_SCALAR_INDICATOR_RE.test(trimmedTail)) {
+        for (let j = lineIdx + 1; j < noCommentLines.length; j++) {
+            if (noCommentLines[j].trim() === "") continue;
+            return classifyPermissionsScalar(noCommentLines[j].trim()) || "unsafe";
+        }
+        return "unsafe";
+    }
+    return classifyPermissionsScalar(trimmedTail) || "unsafe";
+}
+
+const PERMISSIONS_KEY_LINE_RE = /^(\s*)-?\s*["']?permissions["']?\s*:\s*(.*)$/;
+const PERMISSIONS_EXPLICIT_KEY_RE = /^(\s*)-?\s*\?\s*["']?permissions["']?\s*$/;
+const PERMISSIONS_EXPLICIT_VALUE_RE = /^(\s*):\s*(.*)$/;
+const PERMISSIONS_ANY_POSITION_RE = /["']?\bpermissions\b["']?[ \t]*:[ \t]*([^,}\r\n]*)/gi;
+
+/**
+ * Scan every `permissions:` assignment in the document (top level, any job
+ * level, a flow mapping nested mid-line such as `b: { permissions: ... }`,
+ * and the explicit-key form `? permissions` / `: value`) and return true if
+ * any one of them resolves to something other than `read-all` or a (flow or
+ * block) mapping. Two passes are used deliberately: a line-anchored pass
+ * handles block mappings and block scalars, which need lookahead across
+ * following lines; a representation-agnostic any-position pass catches a
+ * `permissions:` key that is not first on its line (nested inside another
+ * flow mapping on the same physical line).
+ */
+function hasUnsafePermissionsAssignment(noComments) {
+    const noCommentLines = noComments.split(/\r?\n/);
+    for (let i = 0; i < noCommentLines.length; i++) {
+        const line = noCommentLines[i];
+        const explicitM = PERMISSIONS_EXPLICIT_KEY_RE.exec(line);
+        if (explicitM) {
+            const indent = explicitM[1].length;
+            for (let j = i + 1; j < noCommentLines.length; j++) {
+                if (noCommentLines[j].trim() === "") continue;
+                const vm = PERMISSIONS_EXPLICIT_VALUE_RE.exec(noCommentLines[j]);
+                if (vm && vm[1].length === indent) {
+                    if (classifyPermissionsTailOrBlock(vm[2], noCommentLines, j, indent) === "unsafe") return true;
+                }
+                break;
+            }
+            continue;
+        }
+        const m = PERMISSIONS_KEY_LINE_RE.exec(line);
+        if (!m) continue;
+        if (classifyPermissionsTailOrBlock(m[2], noCommentLines, i, m[1].length) === "unsafe") return true;
+    }
+    for (const gm of noComments.matchAll(PERMISSIONS_ANY_POSITION_RE)) {
+        if (classifyPermissionsScalar(gm[1].trim()) === "unsafe") return true;
+    }
+    return false;
+}
+
 function lintWorkflowText(text) {
     const problems = [];
     const lines = String(text || "").split(/\r?\n/);
@@ -112,24 +230,14 @@ function lintWorkflowText(text) {
         problems.push({ code: "PULL_REQUEST_TARGET", message: "pull_request_target trigger is forbidden" });
     }
 
-    // `permissions: write-all` must be forbidden in every YAML representation
-    // GitHub's parser would still resolve to that string, not only the plain
-    // scalar: a tagged scalar (e.g. "!!str write-all"), and an aliased
-    // scalar (an anchor defined elsewhere as write-all, referenced via
-    // "*name") must also be caught. Strip tags and resolve simple aliases
-    // into plain-scalar form before the same case-insensitive line match
-    // used for the untagged/unaliased case.
-    const untagged = decoded.replace(/:([ \t]*)!!?[\w/-]+([ \t]+)/g, ":$1$2");
-    const anchorValues = new Map();
-    for (const m of untagged.matchAll(/&([A-Za-z0-9_-]+)[ \t]+["']?([\w-]+)["']?/g)) {
-        anchorValues.set(m[1], m[2]);
-    }
-    const aliasResolved = untagged.replace(/\*([A-Za-z0-9_-]+)\b/g, (full, name) =>
-        anchorValues.has(name) ? anchorValues.get(name) : full
-    );
-
-    if (/^[ \t]*["']?permissions["']?[ \t]*:[ \t]*["']?write-all["']?[ \t]*$/im.test(aliasResolved)) {
-        problems.push({ code: "WRITE_ALL_PERMISSIONS", message: "permissions: write-all is forbidden (grant only the specific scopes needed)" });
+    // Every `permissions:` assignment (workflow or job level, any YAML
+    // representation) must resolve with certainty to `read-all` or a scope
+    // mapping (`{}` included); anything else -- `write-all` in any
+    // tag/anchor/quote/case form, an unresolved alias, a block scalar, a
+    // flow mapping nested mid-line, or an explicit `? permissions` key --
+    // is rejected fail-closed. See hasUnsafePermissionsAssignment.
+    if (hasUnsafePermissionsAssignment(noComments)) {
+        problems.push({ code: "WRITE_ALL_PERMISSIONS", message: "permissions: write-all (or an unresolvable/ambiguous permissions value) is forbidden (grant only the specific scopes needed)" });
     }
 
     if (/\bworkflow_run\s*:/i.test(noComments) && /download-artifact/i.test(noComments)) {

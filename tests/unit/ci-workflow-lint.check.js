@@ -177,6 +177,37 @@ test("positive control: a benign pull_request workflow stays clean after the esc
     assert.strictEqual(lintWorkflowText(wf("on: pull_request\n")).ok, true);
 });
 
+// Job-level permissions injected under job "a", varying only the
+// permissions line/block itself; base structure is otherwise identical to
+// a clean workflow (top-level contents: read, one pinned action).
+const jobWrap = (permBlock) =>
+    "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    " + permBlock + "\n    steps:\n" + PINNED;
+
+test("item5: permissions: write-all is still flagged when hidden behind an anchor, a tag+anchor combo (either order), a verbatim tag, a flow mapping nested mid-line, or a block scalar", () => {
+    const bad = [
+        jobWrap("permissions: &p write-all"),
+        jobWrap("permissions: !!str &p write-all"),
+        jobWrap("permissions: &p !!str write-all"),
+        jobWrap("permissions: !<tag:yaml.org,2002:str> write-all"),
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    b: { permissions: write-all }\n    steps:\n" + PINNED,
+        jobWrap("permissions: >-\n      write-all"),
+        jobWrap("permissions: |\n      write-all"),
+        jobWrap("? permissions\n    : write-all"),
+    ];
+    for (const t of bad) assert.ok(lintWorkflowText(t).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), t);
+});
+
+test("item5: negative controls -- a scoped mapping, read-all, {}, write-all only in a comment, and a step literally named write-all are not flagged", () => {
+    const clean = [
+        jobWrap("permissions:\n      contents: write"),
+        jobWrap("permissions: read-all"),
+        jobWrap("permissions: {}"),
+        jobWrap("permissions: read-all # not write-all"),
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    steps:\n      - name: write-all\n" + PINNED,
+    ];
+    for (const t of clean) assert.ok(!lintWorkflowText(t).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), t);
+});
+
 test("item4: permissions: write-all is flagged under a YAML tag, case variant, and alias; scoped mapping is not", () => {
     const bad = [
         "permissions: !!str write-all\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED,

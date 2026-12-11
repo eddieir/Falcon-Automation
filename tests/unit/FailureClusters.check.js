@@ -4,7 +4,7 @@ const assert = require("assert");
 // synthetic token shapes built at runtime so no secret-shaped literal exists in the file
 const PLAIN_BODY = "A".repeat(24);
 const HYPHEN_TOKEN = ["sk", "live", PLAIN_BODY].join("_");
-const { clusterFailures, normalizeShape, classify } = require("../../src/core/FailureClusters");
+const { clusterFailures, normalizeShape, classify, redactSecrets } = require("../../src/core/FailureClusters");
 
 let failures = 0;
 
@@ -236,45 +236,102 @@ check("Hostile: __proto__ id/field never pollutes Object.prototype", () => {
     assert.ok(/ordinary failure message/.test(plain), plain);
 })();
 
-// C13: URL query-parameter values are redacted regardless of key name
-check("C13: query-param values redacted (?token=, &api_key=, arbitrary key names)", () => {
+// C13: URL query-parameter values are redacted regardless of key name.
+// These call redactSecrets directly (not normalizeShape): normalizeShape
+// also blanket-strips the whole query string further down its pipeline, so
+// testing only through normalizeShape would still pass even if the
+// query-param rule inside redactSecrets were reverted, masking a real
+// regression. Testing redactSecrets in isolation makes that regression
+// detectable.
+check("C13: redactSecrets blanks query-param values (?token=, &api_key=, arbitrary key names)", () => {
     const CANARY_TOKEN = ["SECRET", "QP", "CANARY", "1234567890"].join("");
     const CANARY_KEY = ["ANOTHER", "QP", "CANARY", "ABCDEFGHIJ"].join("");
-    const shape = normalizeShape(
-        `GET /api/users?token=${CANARY_TOKEN}&api_key=${CANARY_KEY} failed`
-    );
-    assert.ok(!shape.includes(CANARY_TOKEN), "query token value leaked: " + shape);
-    assert.ok(!shape.includes(CANARY_KEY), "query api_key value leaked: " + shape);
+    const out = redactSecrets(`GET /api/users?token=${CANARY_TOKEN}&api_key=${CANARY_KEY} failed`);
+    assert.ok(!out.includes(CANARY_TOKEN), "query token value leaked: " + out);
+    assert.ok(!out.includes(CANARY_KEY), "query api_key value leaked: " + out);
+    assert.ok(out.includes("?token=<redacted>"), "expected key name preserved with redacted value: " + out);
 });
 
-check("C13b: query-param redaction covers non-secret-named keys too (e.g. ?session=, &sig=)", () => {
+check("C13b: redactSecrets covers non-secret-named query keys too (e.g. ?session=, &sig=)", () => {
     const CANARY_SESSION = ["SESSION", "QP", "CANARY", "ZZ999888777"].join("");
     const CANARY_SIG = ["SIGQPCANARY", "666555444"].join("");
-    const shape = normalizeShape(`GET /x?session=${CANARY_SESSION}&sig=${CANARY_SIG} failed`);
-    assert.ok(!shape.includes(CANARY_SESSION), "session query value leaked: " + shape);
-    assert.ok(!shape.includes(CANARY_SIG), "sig query value leaked: " + shape);
+    const out = redactSecrets(`GET /x?session=${CANARY_SESSION}&sig=${CANARY_SIG} failed`);
+    assert.ok(!out.includes(CANARY_SESSION), "session query value leaked: " + out);
+    assert.ok(!out.includes(CANARY_SIG), "sig query value leaked: " + out);
 });
 
-check("C13c: negative control -- a bare '?' with no key=value is not over-redacted", () => {
-    const shape = normalizeShape("benign text with a question mark? and more words after");
-    assert.ok(/benign text with a question mark/.test(shape), shape);
-    assert.ok(/and more words after/.test(shape), shape);
+check("C13c: negative control -- a bare '?' with no key=value is not over-redacted by redactSecrets", () => {
+    const out = redactSecrets("benign text with a question mark? and more words after");
+    assert.strictEqual(out, "benign text with a question mark? and more words after");
 });
 
-// C14: mixed-case email addresses are redacted
-check("C14: mixed-case / all-caps / Title-Case email addresses are redacted", () => {
+// Still prove the end-to-end errorShape also loses the canary (defense in
+// depth: either redactSecrets or the later blanket query-strip must work).
+check("C13d: errorShape (normalizeShape) also never contains the raw query-param canary", () => {
+    const CANARY = ["SHAPE", "QP", "CANARY", "9988776655"].join("");
+    const shape = normalizeShape(`GET /api/users?token=${CANARY} failed`);
+    assert.ok(!shape.includes(CANARY), "query token value leaked into errorShape: " + shape);
+});
+
+// C14: mixed-case email addresses are redacted. Direct redactSecrets call
+// for the same isolation reason as C13 above (normalizeShape lowercases
+// the whole string afterward, which would hide a case-handling regression
+// in the email regex itself).
+check("C14: redactSecrets blanks mixed-case / all-caps / Title-Case email addresses", () => {
     const addrs = ["Jane.Doe@Example.COM", "JOHN@EXAMPLE.ORG", "miXed.Case+tag@Sub.Domain.Co"];
     for (const addr of addrs) {
-        const shape = normalizeShape(`contact ${addr} about it`);
-        assert.ok(!shape.toLowerCase().includes(addr.toLowerCase().split("@")[0]), `email local part leaked for ${addr}: ${shape}`);
-        assert.ok(shape.includes("<email>"), `expected <email> placeholder for ${addr}: ${shape}`);
+        const out = redactSecrets(`contact ${addr} about it`);
+        assert.ok(!out.includes(addr), `email leaked verbatim for ${addr}: ${out}`);
+        assert.ok(out.includes("<email>"), `expected <email> placeholder for ${addr}: ${out}`);
     }
 });
 
-check("C14b: negative control -- plain text with '@' but no domain is not treated as an email", () => {
-    const shape = normalizeShape("the user @mentioned something in chat");
-    assert.ok(!shape.includes("<email>"), shape);
-    assert.ok(/mentioned something in chat/.test(shape), shape);
+check("C14b: negative control -- plain text with '@' but no domain is not treated as an email by redactSecrets", () => {
+    const out = redactSecrets("the user @mentioned something in chat");
+    assert.strictEqual(out, "the user @mentioned something in chat");
+});
+
+// C15: fragment params, percent-encoded keys, &amp; separators, matrix
+// params, percent-encoded/non-ASCII emails are also redacted.
+check("C15: fragment param (#access_token=) value is redacted", () => {
+    const CANARY = ["FRAG", "CANARY", "1122334455"].join("");
+    const out = redactSecrets(`url#access_token=${CANARY}`);
+    assert.ok(!out.includes(CANARY), out);
+});
+
+check("C15b: percent-encoded query key (?api%5Fkey=) value is redacted", () => {
+    const CANARY = ["PCTKEY", "CANARY", "6677889900"].join("");
+    const out = redactSecrets(`?api%5Fkey=${CANARY}`);
+    assert.ok(!out.includes(CANARY), out);
+});
+
+check("C15c: &amp; separator does not stop the next param's value from being redacted", () => {
+    const CANARY = ["AMPCHAIN", "CANARY", "1212121212"].join("");
+    const out = redactSecrets(`?token=abc&amp;api_key=${CANARY}`);
+    assert.ok(!out.includes(CANARY), out);
+});
+
+check("C15d: matrix param (;jsessionid=) value is redacted", () => {
+    const CANARY = ["JSESS", "CANARY", "3434343434"].join("");
+    const out = redactSecrets(`path;jsessionid=${CANARY};path=/`);
+    assert.ok(!out.includes(CANARY), out);
+});
+
+check("C15e: percent-encoded email ('%40' instead of '@') is redacted", () => {
+    const out = redactSecrets("contact jane.doe%40example.com now");
+    assert.ok(!out.includes("jane.doe%40example.com"), out);
+    assert.ok(out.includes("<email>"), out);
+});
+
+check("C15f: non-ASCII email local part is redacted", () => {
+    const out = redactSecrets("contact jöhn.müller@example.com now");
+    assert.ok(!out.includes("müller@example.com"), out);
+    assert.ok(out.includes("<email>"), out);
+});
+
+check("C15g: negative control -- a bare ';' or '#' in ordinary prose (no key=value) is not over-redacted", () => {
+    assert.strictEqual(redactSecrets("failed; retrying operation"), "failed; retrying operation");
+    assert.strictEqual(redactSecrets("see section #intro for details"), "see section #intro for details");
 });
 
 if (failures > 0) {
