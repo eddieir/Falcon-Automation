@@ -142,17 +142,55 @@ const YAML_MAX_ALIASES = 2000;
 const YAML_MAX_RESOLVE_DEPTH = 40;
 const YAML_FLOW_MAX_BYTES = 8192;
 const YAML_FLOW_MAX_DEPTH = 20;
+// Recursion-depth ceiling for nested block structure (mapping-in-mapping,
+// sequence-in-mapping, ...). Bounds worst-case parse time/stack depth on
+// adversarial input (e.g. thousands of nested levels) instead of degrading
+// quadratically or overflowing the call stack; exceeding it fails closed.
+const YAML_MAX_BLOCK_DEPTH = 200;
+
+/**
+ * Mark the document as containing a construct outside the supported YAML
+ * subset (see module header / #95 security follow-up): plain/quoted scalar
+ * keys without escapes, block and flow mappings/sequences, plain scalars,
+ * and anchors/aliases only as mapping *values* or merge keys. Anything else
+ * -- a tag (`!`) anywhere, an explicit `? key` form, an alias or tag used
+ * *as* a key, an escape sequence inside a quoted key, or an unterminated/
+ * unrecognized flow form -- sets this flag. The document is still parsed
+ * tolerantly after the flag is set (so permissions classification keeps
+ * working for diagnostics), but the caller rejects the whole document
+ * (UNSUPPORTED_YAML_CONSTRUCT) whenever it is set, independent of whether
+ * the permissions-specific heuristic below could reason about the
+ * construct -- default-deny, not an ever-growing exploit list.
+ */
+function markUnsupported(state) {
+    state.unsupported = true;
+}
 
 /**
  * Parse a single block-mapping "key:" line's key + same-line tail. Scans
  * character-by-character (quote-aware) rather than matching the whole line
  * with one regex, so a key is recognized structurally (first unquoted
  * top-level ":" followed by whitespace/EOL), not by pattern-guessing.
+ * `state`, when provided, is used to flag out-of-subset constructs found
+ * while scanning the key (an escape sequence inside a quoted key, or an
+ * alias/tag used as the key) -- see markUnsupported.
  */
-function scanMappingKeyLine(content) {
+function scanMappingKeyLine(content, state) {
     let i = 0;
     let key;
-    if (content[0] === '"' || content[0] === "'") {
+    if (content[0] === "*" || content[0] === "!") {
+        // An alias or tag used as the key itself is outside the supported
+        // subset (requirement: "anchors/aliases only as mapping values or
+        // merge keys"). Still extract a literal key so the loop can decide
+        // whether to continue trying to resolve permissions-related
+        // diagnostics, but the document overall is rejected.
+        if (state) markUnsupported(state);
+        let j = 0;
+        while (j < content.length && content[j] !== ":" ) j++;
+        if (j >= content.length) return null;
+        key = content.slice(0, j).trim();
+        i = j;
+    } else if (content[0] === '"' || content[0] === "'") {
         const quote = content[0];
         i = 1;
         let buf = "";
@@ -160,6 +198,7 @@ function scanMappingKeyLine(content) {
         while (i < content.length) {
             const c = content[i];
             if (quote === '"' && c === "\\" && i + 1 < content.length) {
+                if (state) markUnsupported(state); // escape sequence in a quoted key: unsupported
                 buf += content[i + 1];
                 i += 2;
                 continue;
@@ -190,6 +229,33 @@ function scanMappingKeyLine(content) {
 }
 
 /**
+ * Non-mutating probe: does `content` look like a block-mapping "key:" line
+ * at all? Used to decide, without side effects, whether a next-line nested
+ * block value is a mapping or a plain scalar (see parseBlockValue).
+ */
+function looksLikeMappingKeyLine(content) {
+    if (content === "?" || content.startsWith("? ")) return true; // explicit key form: still a mapping entry
+    return scanMappingKeyLine(content, null) !== null;
+}
+
+/**
+ * Strip a leading YAML tag (`!`, `!!name`, `!<verbatim>`) from a
+ * block-mapping key LINE (before the key text itself), e.g. `!!str
+ * permissions: write-all`. A tag applied to a key is outside the supported
+ * subset; returns the remaining content and marks `state` unsupported when
+ * a tag was found, so the key can still be re-scanned from the remainder
+ * for diagnostic purposes while the document is rejected overall.
+ */
+function stripLeadingKeyTag(content, state) {
+    if (content[0] !== "!") return content;
+    markUnsupported(state);
+    let j = 0;
+    while (j < content.length && content[j] !== " " && content[j] !== "\t") j++;
+    while (j < content.length && (content[j] === " " || content[j] === "\t")) j++;
+    return content.slice(j);
+}
+
+/**
  * Bounded cursor-based parser for a flow collection (`{...}` / `[...]`),
  * possibly spanning multiple lines (a split-colon or continuation-line flow
  * mapping). Operates on a flattened string (newlines kept as ordinary
@@ -207,13 +273,14 @@ function flowPeek(cur) {
 function flowSkipWs(cur) {
     while (cur.pos < cur.len && /\s/.test(cur.text[cur.pos])) cur.pos++;
 }
-function flowScanQuoted(cur) {
+function flowScanQuoted(cur, isKey) {
     const quote = cur.text[cur.pos];
     cur.pos++;
     let buf = "";
     while (cur.pos < cur.len) {
         const c = cur.text[cur.pos];
         if (quote === '"' && c === "\\" && cur.pos + 1 < cur.len) {
+            if (isKey) markUnsupported(cur.state); // escape sequence in a quoted key: unsupported
             buf += cur.text[cur.pos + 1];
             cur.pos += 2;
             continue;
@@ -251,6 +318,7 @@ function flowParseValue(cur, depth) {
             continue;
         }
         if (flowPeek(cur) === "!") {
+            markUnsupported(cur.state); // a tag anywhere is outside the supported subset
             flowScanBareToken(cur, " \t\n,{}[]"); // consume & discard tag
             continue;
         }
@@ -270,7 +338,7 @@ function flowParseValue(cur, depth) {
     } else if (c === "[") {
         node = flowParseSeq(cur, depth + 1);
     } else if (c === '"' || c === "'") {
-        node = { type: "scalar", text: flowScanQuoted(cur) };
+        node = { type: "scalar", text: flowScanQuoted(cur, false) };
     } else {
         const raw = flowScanBareToken(cur, ",{}[]\n").trim();
         node = { type: "scalar", text: raw };
@@ -291,9 +359,23 @@ function flowParseMap(cur, depth) {
             if (flowPeek(cur) === "}") cur.pos++;
             break;
         }
+        // An explicit key (`? permissions : write-all`) is outside the
+        // supported subset -- GitHub's permissions schema never needs it --
+        // but is still resolved so the permissions-specific check below can
+        // see through it (fail-closed happens via markUnsupported either
+        // way: the whole document is rejected regardless of the outcome).
+        if (flowPeek(cur) === "?") {
+            cur.pos++;
+            markUnsupported(cur.state);
+            flowSkipWs(cur);
+        }
         let key;
         if (flowPeek(cur) === '"' || flowPeek(cur) === "'") {
-            key = flowScanQuoted(cur);
+            key = flowScanQuoted(cur, true);
+        } else if (flowPeek(cur) === "*" || flowPeek(cur) === "!") {
+            // An alias or tag used as the key: outside the supported subset.
+            markUnsupported(cur.state);
+            key = flowScanBareToken(cur, ":,{}[]\n").trim();
         } else {
             key = flowScanBareToken(cur, ":,{}[]\n").trim();
         }
@@ -348,23 +430,30 @@ function flowParseSeq(cur, depth) {
  * lines until the collection is balanced or the byte bound is hit. Returns
  * the parsed node and the index of the last line consumed.
  */
+function bracketDelta(text) {
+    let d = 0;
+    for (let k = 0; k < text.length; k++) {
+        const ch = text[k];
+        if (ch === "{" || ch === "[") d++;
+        else if (ch === "}" || ch === "]") d--;
+    }
+    return d;
+}
+
 function parseFlowAcrossLines(state, lines, i, startText) {
     let combined = startText;
     let j = i;
-    while (j + 1 < lines.length && combined.length < YAML_FLOW_MAX_BYTES) {
-        // Balanced check: naive bracket count, quote-unaware but only ever
-        // over-extends (never under-extends) on a literal brace inside a
-        // quoted scalar, which stays fail-closed.
-        let depth = 0;
-        for (const ch of combined) {
-            if (ch === "{" || ch === "[") depth++;
-            else if (ch === "}" || ch === "]") depth--;
-        }
-        if (depth <= 0) break;
+    // Track bracket depth incrementally (only scanning each newly appended
+    // line once) instead of re-scanning the whole accumulated string on
+    // every iteration -- the latter is O(n^2) in the number of lines a
+    // multi-line flow collection spans.
+    let depth = bracketDelta(combined);
+    while (depth > 0 && j + 1 < lines.length && combined.length < YAML_FLOW_MAX_BYTES) {
         j++;
         combined += "\n" + lines[j];
+        depth += bracketDelta(lines[j]);
     }
-    if (combined.length > YAML_FLOW_MAX_BYTES) state.boundsExceeded = true;
+    if (combined.length > YAML_FLOW_MAX_BYTES || depth > 0) state.boundsExceeded = true;
     const cur = makeFlowCursor(combined, state);
     const node = flowParseValue(cur, 0);
     return { node, next: j + 1 };
@@ -372,9 +461,12 @@ function parseFlowAcrossLines(state, lines, i, startText) {
 
 /**
  * Strip a leading anchor/tag prefix from a block-value tail, returning the
- * anchor name (if any) and the remaining text.
+ * anchor name (if any) and the remaining text. A tag (as opposed to an
+ * anchor) is outside the supported subset ("a tag `!` anywhere") and marks
+ * `state` unsupported -- it is still stripped so the remaining value can be
+ * resolved for diagnostics, but the document is rejected overall either way.
  */
-function stripBlockPrefix(tail) {
+function stripBlockPrefix(tail, state) {
     let t = tail;
     let anchorName = null;
     for (let iter = 0; iter < 6; iter++) {
@@ -388,8 +480,18 @@ function stripBlockPrefix(tail) {
             t = t.slice(am[0].length);
             continue;
         }
-        t = t.replace(/^!<[^>\s]*>[ \t]+/, "");
-        t = t.replace(/^!!?[\w:/.,-]*[ \t]+/, "");
+        const verbatimTag = /^!<[^>\s]*>([ \t]+|$)/.exec(t);
+        if (verbatimTag) {
+            markUnsupported(state);
+            t = t.slice(verbatimTag[0].length);
+            continue;
+        }
+        const shortTag = /^!!?[\w:/.,-]*([ \t]+|$)/.exec(t);
+        if (shortTag) {
+            markUnsupported(state);
+            t = t.slice(shortTag[0].length);
+            continue;
+        }
         if (t === before) break;
     }
     return { anchorName, rest: t };
@@ -403,12 +505,57 @@ function registerAnchor(state, name, node) {
 }
 
 /**
+ * Collect a (possibly multi-line, folded) plain scalar value placed on the
+ * line(s) following a "key:" with nothing on the same line, e.g.:
+ *   permissions:
+ *     write-all
+ * This is a supported construct (a plain scalar), distinct from a nested
+ * block mapping/sequence -- distinguished by `looksLikeMappingKeyLine` and
+ * the sequence-marker check in the caller. Lines are folded (joined with a
+ * single space) while they stay at `childIndent` and don't themselves look
+ * like a mapping key or sequence item; a line that breaks that pattern
+ * before a dedent is an inconsistent/ambiguous structure and marks `state`
+ * unsupported (fail closed) rather than being silently absorbed or dropped.
+ */
+function parsePlainScalarBlock(state, lines, startIdx, parentIndent, childIndent) {
+    const parts = [];
+    let k = startIdx;
+    while (k < lines.length) {
+        const line = lines[k];
+        if (line.trim() === "") {
+            k++;
+            continue;
+        }
+        const lw = leadingWs(line);
+        if (lw <= parentIndent) break; // dedent: scalar block ends here
+        if (lw !== childIndent) {
+            markUnsupported(state); // inconsistent indentation inside a plain scalar block
+            break;
+        }
+        const content = line.slice(lw);
+        if (content === "-" || content.startsWith("- ") || looksLikeMappingKeyLine(content)) {
+            markUnsupported(state); // structure appearing after a plain scalar started
+            break;
+        }
+        parts.push(content.trim());
+        k++;
+    }
+    return { node: { type: "scalar", text: parts.join(" ") }, next: k };
+}
+
+/**
  * Parse whatever follows a block mapping/sequence key's ":" (or a sequence
  * item's "-"), i.e. `tail`: a nested block collection on following lines, a
  * flow collection, an alias, a block scalar, or a plain/quoted scalar.
+ * `blockDepth` bounds nesting (see YAML_MAX_BLOCK_DEPTH) to keep worst-case
+ * parse time/stack usage linear and capped.
  */
-function parseBlockValue(state, lines, i, indent, rawTail) {
-    const { anchorName, rest } = stripBlockPrefix(rawTail.trim());
+function parseBlockValue(state, lines, i, indent, rawTail, blockDepth) {
+    if (blockDepth > YAML_MAX_BLOCK_DEPTH) {
+        state.boundsExceeded = true;
+        return { node: { type: "scalar", text: "" }, next: i + 1 };
+    }
+    const { anchorName, rest } = stripBlockPrefix(rawTail.trim(), state);
     let node;
     let next;
     if (rest === "") {
@@ -421,9 +568,13 @@ function parseBlockValue(state, lines, i, indent, rawTail) {
             const childIndent = leadingWs(lines[j]);
             const childContent = lines[j].slice(childIndent);
             if (childContent === "-" || childContent.startsWith("- ")) {
-                ({ node, next } = parseBlockSequence(state, lines, j, childIndent));
+                ({ node, next } = parseBlockSequence(state, lines, j, childIndent, blockDepth + 1));
+            } else if (childContent[0] === "{" || childContent[0] === "[") {
+                ({ node, next } = parseFlowAcrossLines(state, lines, j, childContent));
+            } else if (looksLikeMappingKeyLine(childContent)) {
+                ({ node, next } = parseBlockMapping(state, lines, j, childIndent, blockDepth + 1));
             } else {
-                ({ node, next } = parseBlockMapping(state, lines, j, childIndent));
+                ({ node, next } = parsePlainScalarBlock(state, lines, j, indent, childIndent));
             }
         }
     } else if (rest[0] === "*") {
@@ -451,7 +602,11 @@ function parseBlockValue(state, lines, i, indent, rawTail) {
     return { node, next };
 }
 
-function parseBlockMapping(state, lines, startIdx, indent) {
+function parseBlockMapping(state, lines, startIdx, indent, blockDepth = 0) {
+    if (blockDepth > YAML_MAX_BLOCK_DEPTH) {
+        state.boundsExceeded = true;
+        return { node: { type: "map", entries: [] }, next: startIdx };
+    }
     const entries = [];
     let i = startIdx;
     while (i < lines.length) {
@@ -463,16 +618,17 @@ function parseBlockMapping(state, lines, startIdx, indent) {
         if (line.trim() === "---") break;
         const lw = leadingWs(line);
         if (lw !== indent) break;
-        const content = line.slice(lw);
+        let content = line.slice(lw);
         if (content === "-" || content.startsWith("- ")) break; // this is a sequence, not a mapping
         if (content === "?" || content.startsWith("? ")) {
+            markUnsupported(state); // explicit key form is outside the supported subset
             const keyRaw = content === "?" ? "" : content.slice(2).trim();
             const key = keyRaw.startsWith('"') || keyRaw.startsWith("'") ? unquoteScalar(keyRaw) : keyRaw;
             let j = i + 1;
             while (j < lines.length && lines[j].trim() === "") j++;
             if (j < lines.length && leadingWs(lines[j]) === indent && lines[j].slice(indent, indent + 1) === ":") {
                 const tail = lines[j].slice(indent + 1);
-                const { node, next } = parseBlockValue(state, lines, j, indent, tail);
+                const { node, next } = parseBlockValue(state, lines, j, indent, tail, blockDepth + 1);
                 entries.push({ key, value: node, merge: key === "<<" });
                 i = next;
             } else {
@@ -481,17 +637,25 @@ function parseBlockMapping(state, lines, startIdx, indent) {
             }
             continue;
         }
-        const parsed = scanMappingKeyLine(content);
-        if (!parsed) break;
+        content = stripLeadingKeyTag(content, state);
+        const parsed = scanMappingKeyLine(content, state);
+        if (!parsed) {
+            markUnsupported(state); // a line here that isn't a recognizable key is an unsupported/malformed construct
+            break;
+        }
         const tail = content.slice(parsed.tailStart);
-        const { node, next } = parseBlockValue(state, lines, i, indent, tail);
+        const { node, next } = parseBlockValue(state, lines, i, indent, tail, blockDepth + 1);
         entries.push({ key: parsed.key, value: node, merge: parsed.key === "<<" });
         i = next;
     }
     return { node: { type: "map", entries }, next: i };
 }
 
-function parseBlockSequence(state, lines, startIdx, indent) {
+function parseBlockSequence(state, lines, startIdx, indent, blockDepth = 0) {
+    if (blockDepth > YAML_MAX_BLOCK_DEPTH) {
+        state.boundsExceeded = true;
+        return { node: { type: "seq", items: [] }, next: startIdx };
+    }
     const items = [];
     let i = startIdx;
     while (i < lines.length) {
@@ -506,7 +670,7 @@ function parseBlockSequence(state, lines, startIdx, indent) {
         const content = line.slice(lw);
         if (!(content === "-" || content.startsWith("- "))) break;
         const rest = content.slice(1).replace(/^ /, "");
-        const { node, next } = parseBlockValue(state, lines, i, indent, rest);
+        const { node, next } = parseBlockValue(state, lines, i, indent, rest, blockDepth + 1);
         items.push(node);
         i = next;
     }
@@ -521,13 +685,13 @@ function parseBlockSequence(state, lines, startIdx, indent) {
  * which callers must treat fail-closed.
  */
 function parseYamlStructural(text) {
-    if (Buffer.byteLength(text, "utf8") > YAML_MAX_BYTES) return { ok: false };
+    if (Buffer.byteLength(text, "utf8") > YAML_MAX_BYTES) return { ok: false, unsupported: true };
     let lines = text.split(/\r?\n/);
     if (lines[0] !== undefined && lines[0].trim() === "---") lines = lines.slice(1);
-    const state = { anchors: new Map(), anchorCount: 0, aliasCount: 0, boundsExceeded: false };
+    const state = { anchors: new Map(), anchorCount: 0, aliasCount: 0, boundsExceeded: false, unsupported: false };
     const { node } = parseBlockMapping(state, lines, 0, 0);
-    if (state.boundsExceeded) return { ok: false };
-    return { ok: true, doc: node, anchors: state.anchors };
+    if (state.boundsExceeded) return { ok: false, unsupported: true };
+    return { ok: true, doc: node, anchors: state.anchors, unsupported: state.unsupported };
 }
 
 /**
@@ -583,17 +747,26 @@ function resolveAlias(node, anchors, seen, depth) {
 /**
  * Classify a resolved `permissions:` value node. Fail-closed: GitHub only
  * accepts `read-all`, `write-all`, or a scope mapping (`{}` included), so
- * any scalar that is not confidently `read-all` is "unsafe". For a scope
- * mapping, an entry written directly on this exact map is trusted as-is
- * (matching existing policy: an explicit, auditable `contents: write` is a
- * legitimate least-privilege grant, not flagged here); an entry that
- * arrived via a merge key (`<<`), at any depth, is opaque at the point of
- * use -- the reviewer would have to go find the anchor definition
- * elsewhere in the file -- so it is held to the stricter `read`/`none`-only
- * standard and anything else (a write scope, `write-all`, unresolved) is
- * "unsafe".
+ * any scalar that is not confidently `read-all` is "unsafe".
+ *
+ * For a scope mapping, an entry written *directly* on the exact map that is
+ * itself the `permissions:` value is trusted as-is (matching existing
+ * policy: an explicit, auditable `contents: write` right there at the
+ * point of use is a legitimate least-privilege grant, not flagged here).
+ * Any entry that arrived through indirection -- a merge key (`<<`) at any
+ * depth, OR the `permissions:` value being an alias to a mapping defined
+ * elsewhere -- is opaque at the point of use (a reviewer would have to go
+ * find the anchor definition elsewhere in the file), so it is held to the
+ * stricter `read`/`none`-only standard; anything else (a write scope,
+ * `write-all`, unresolved) is "unsafe". `rawNode.type === "alias"` is what
+ * distinguishes "defined elsewhere" from "defined right here": once any
+ * alias hop was needed to reach the map, every one of its entries is
+ * treated as indirect, even ones that look "directly authored" on the
+ * anchor's own map (the anchor itself is still "elsewhere" relative to the
+ * `permissions:` key that aliases it).
  */
 function classifyPermissionsNode(rawNode, anchors, depth = 0) {
+    const viaAlias = rawNode && rawNode.type === "alias";
     const node = resolveAlias(rawNode, anchors, new Set(), depth);
     if (!node) return "unsafe";
     if (node.type === "scalar") {
@@ -604,7 +777,7 @@ function classifyPermissionsNode(rawNode, anchors, depth = 0) {
     const eff = effectiveMapEntries(node, anchors, new Set(), depth);
     if (eff === null) return "unsafe";
     for (const [, { value, fromMerge }] of eff) {
-        if (!fromMerge) continue; // directly-authored scope: trusted as-is
+        if (!fromMerge && !viaAlias) continue; // directly-authored scope, defined right here: trusted as-is
         const resolved = resolveAlias(value, anchors, new Set(), depth);
         if (!resolved || resolved.type !== "scalar") return "unsafe";
         if (!/^(read|none)$/i.test(resolved.text.trim())) return "unsafe";
@@ -658,18 +831,19 @@ function walkForUnsafePermissions(node, anchors, visited) {
 }
 
 /**
- * True iff any `permissions:` assignment anywhere in the document (top
- * level, any job level, nested mid-line, behind an anchor/alias/merge key,
- * or with the key/colon split across lines inside a flow mapping) resolves
- * to something other than `read-all` or a scope mapping of `read`/`none`
- * values. Replaces the earlier line-oriented-regex approach with a bounded
- * real structural parse (see parseYamlStructural); a parse failure or a
- * bound exceeded fails closed (returns true).
+ * Analyze `noComments` for (a) any `permissions:` assignment anywhere in
+ * the document that resolves to something other than `read-all` or a
+ * scope mapping of `read`/`none` values, and (b) any construct outside the
+ * supported YAML subset (see markUnsupported). Replaces the earlier
+ * line-oriented-regex approach with a bounded real structural parse (see
+ * parseYamlStructural); a parse failure or a bound exceeded fails closed on
+ * both counts.
  */
-function hasUnsafePermissionsAssignment(noComments) {
+function analyzePermissions(noComments) {
     const parsed = parseYamlStructural(noComments);
-    if (!parsed.ok) return true;
-    return walkForUnsafePermissions(parsed.doc, parsed.anchors, new Set());
+    if (!parsed.ok) return { unsafe: true, unsupported: true };
+    const unsafe = walkForUnsafePermissions(parsed.doc, parsed.anchors, new Set());
+    return { unsafe, unsupported: !!parsed.unsupported };
 }
 
 function lintWorkflowText(text) {
@@ -706,9 +880,18 @@ function lintWorkflowText(text) {
     // mapping (`{}` included); anything else -- `write-all` in any
     // tag/anchor/quote/case form, an unresolved alias, a block scalar, a
     // flow mapping nested mid-line, or an explicit `? permissions` key --
-    // is rejected fail-closed. See hasUnsafePermissionsAssignment.
-    if (hasUnsafePermissionsAssignment(noComments)) {
+    // is rejected fail-closed. Independently, the document is rejected as a
+    // whole (UNSUPPORTED_YAML_CONSTRUCT) if it uses any construct outside
+    // the supported YAML subset (a tag, an explicit key, an alias/tag used
+    // as a key, an escape sequence in a quoted key, or an unresolvable flow
+    // form) -- default-deny, so a form that evades the permissions-specific
+    // heuristic above still fails the lint. See analyzePermissions.
+    const permAnalysis = analyzePermissions(noComments);
+    if (permAnalysis.unsafe) {
         problems.push({ code: "WRITE_ALL_PERMISSIONS", message: "permissions: write-all (or an unresolvable/ambiguous permissions value) is forbidden (grant only the specific scopes needed)" });
+    }
+    if (permAnalysis.unsupported) {
+        problems.push({ code: "UNSUPPORTED_YAML_CONSTRUCT", message: "workflow YAML uses a construct outside the supported subset (a tag, explicit key, alias/tag used as a key, escaped quoted key, or unresolvable flow form); rewrite using plain mappings/sequences and anchors/aliases only as values" });
     }
 
     if (/\bworkflow_run\s*:/i.test(noComments) && /download-artifact/i.test(noComments)) {
@@ -728,6 +911,13 @@ function lintWorkflowText(text) {
     let usesCount = 0;
     let unpinnedCount = 0;
     for (let i = 0; i < lines.length; i++) {
+        // Cheap substring check before the regex: USES_LINE_RE's leading
+        // `\s*-?\s*` has no literal to anchor on before "uses:", so on a
+        // long line with no "uses:" at all (e.g. deep adversarial
+        // indentation) the engine backtracks across every split of the two
+        // `\s*` groups -- O(line length^2) per line. Skipping straight past
+        // lines that can't possibly match avoids that blowup entirely.
+        if (!lines[i].includes("uses:")) continue;
         const m = USES_LINE_RE.exec(lines[i]);
         if (!m) continue;
         usesCount++;

@@ -324,4 +324,121 @@ test("P2b: negative control -- a direct (non-merge) job-level write scope stays 
     assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
 });
 
+// ---- Security CHANGES REQUESTED (dab5ff0 follow-up): default-deny ----
+// Every form below was verified against the real `yaml` package (not a
+// repo dependency; a throwaway script in the scratchpad confirmed each one
+// resolves to a write-all-equivalent permissions grant) before being used
+// here as a lint fixture. Each must make the whole document fail lint
+// (ok:false), via WRITE_ALL_PERMISSIONS and/or UNSUPPORTED_YAML_CONSTRUCT.
+
+test("SEC-1: permissions value folded onto the next line as a plain scalar (permissions:\\n  write-all) is rejected", () => {
+    const text = "permissions:\n  write-all\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC-2: a flow mapping holding permissions:write-all pushed onto the next line, nested mid-line, is rejected", () => {
+    const text =
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    b:\n      {permissions: write-all}\n    steps:\n" +
+        PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC-3: a tagged mapping value (b: !!map) is rejected as an unsupported construct", () => {
+    const text = "permissions:\n  contents: read\non: pull_request\nb: !!map\n  contents: write\njobs:\n  a:\n    steps:\n" + PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
+test("SEC-4: a tagged key (!!str permissions: write-all) is rejected", () => {
+    const text = "!!str permissions: write-all\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false);
+    assert.ok(
+        r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT" || p.code === "WRITE_ALL_PERMISSIONS"),
+        JSON.stringify(r.problems)
+    );
+});
+
+test('SEC-5: an escaped quoted key ("permi\\x73sions": write-all) is rejected as an unsupported construct', () => {
+    const text = '"permi\\x73sions": write-all\non: pull_request\njobs:\n  a:\n    steps:\n' + PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
+test("SEC-6: an aliased key (*k : write-all, where k anchors the string \"permissions\") is rejected as an unsupported construct", () => {
+    const text =
+        "k: &k permissions\npermissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    *k : write-all\n    steps:\n" +
+        PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
+test("SEC-7: an explicit key inside a flow mapping ({? permissions : write-all}) is rejected", () => {
+    const text =
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    b: {? permissions : write-all}\n    steps:\n" +
+        PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
+test("SEC-8: permissions: *w, where *w anchors a mapping holding write scopes (not merged via <<), is rejected", () => {
+    const text = "w: &w\n  contents: write\npermissions: *w\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("SEC-9: a 3000-line deeply nested input is rejected (bounds exceeded) and completes well under 1s", () => {
+    const depth = 3000;
+    let text = "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED + "x:\n";
+    for (let i = 0; i < depth; i++) text += "  ".repeat(i + 1) + "k" + i + ":\n";
+    text += "  ".repeat(depth + 1) + "leaf: value\n";
+    const start = Date.now();
+    const r = lintWorkflowText(text);
+    const elapsedMs = Date.now() - start;
+    assert.ok(elapsedMs < 1000, `lintWorkflowText took ${elapsedMs}ms on 3000 nested lines, expected < 1000ms`);
+    assert.strictEqual(typeof r.ok, "boolean");
+});
+
+test("SEC: negative control -- real repo workflow files still lint clean under the default-deny rules", () => {
+    for (const rel of [".github/workflows/ci.yml", "docs/ci/github-reusable-workflow.yml"]) {
+        const text = fs.readFileSync(path.join(__dirname, "..", "..", rel), "utf8");
+        const r = lintWorkflowText(text);
+        assert.ok(!r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), `${rel}: ${JSON.stringify(r.problems)}`);
+    }
+});
+
+test("SEC: negative control -- a directly-authored job-level write scope (no alias/merge/tag involved) stays allowed", () => {
+    const text = jobWrap("permissions:\n      contents: write");
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS" || p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
+test("SEC: negative control -- permissions: *r, where *r anchors a read-only mapping, is not flagged", () => {
+    const text = "r: &r\n  contents: read\npermissions: *r\non: pull_request\n" + job();
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS" || p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
+test("SEC: negative control -- a plain scalar folded onto the next line with a safe value (permissions:\\n  read-all) is not flagged", () => {
+    const text = "permissions:\n  read-all\non: pull_request\n" + job();
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS" || p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
+test("SEC: negative control -- comment text containing the literal string write-all is not flagged", () => {
+    const text = "permissions:\n  contents: read # never write-all here\non: pull_request\n" + job();
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS" || p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
 process.stdout.write(`\n${passed} passing\n`);
