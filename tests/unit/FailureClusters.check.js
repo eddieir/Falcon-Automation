@@ -334,6 +334,18 @@ check("C15g: negative control -- a bare ';' or '#' in ordinary prose (no key=val
     assert.strictEqual(redactSecrets("see section #intro for details"), "see section #intro for details");
 });
 
+check("C15h: non-ASCII email domain (IDN) is redacted", () => {
+    const out = redactSecrets("contact user@例え.jp now");
+    assert.ok(!out.includes("user@例え.jp"), out);
+    assert.ok(out.includes("<email>"), out);
+});
+
+check("C15i: negative control -- '@' followed by non-dotted text (ASCII or not) is not treated as an email", () => {
+    assert.strictEqual(redactSecrets("the user @mentioned something in chat"), "the user @mentioned something in chat");
+    const out = redactSecrets("这是 @用户 的评论");
+    assert.ok(!out.includes("<email>"), out);
+});
+
 if (failures > 0) {
     process.stdout.write(`\n${failures} check(s) failed\n`);
     process.exitCode = 1;

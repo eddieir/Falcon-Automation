@@ -77,9 +77,11 @@ function redactSecrets(text) {
         // appear literally or percent-encoded ("%40"); \w is case-
         // insensitive already, but matched explicitly without a case flag
         // so an all-caps or Title-Case address is not accidentally skipped.
-        // The domain stays a conservative ASCII hostname shape so ordinary
-        // prose containing a lone "@" is not over-matched.
-        .replace(/[^\s"'<>@%]+(?:@|%40)[A-Za-z0-9-]+\.[A-Za-z0-9.-]+/giu, "<email>")
+        // The domain may also be non-ASCII (e.g. an IDN like "例え.jp"); it
+        // still requires at least one "label." segment before the final
+        // label, so ordinary prose containing a lone "@" with no dotted
+        // domain after it (ASCII or not) is not over-matched.
+        .replace(/[^\s"'<>@%]+(?:@|%40)(?:[^\s"'<>@.]+\.)+[^\s"'<>@.]+/giu, "<email>")
         .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g, "<token>");
 }
 

@@ -161,7 +161,25 @@ function classifyPermissionsTailOrBlock(tail, noCommentLines, lineIdx, indent) {
 const PERMISSIONS_KEY_LINE_RE = /^(\s*)-?\s*["']?permissions["']?\s*:\s*(.*)$/;
 const PERMISSIONS_EXPLICIT_KEY_RE = /^(\s*)-?\s*\?\s*["']?permissions["']?\s*$/;
 const PERMISSIONS_EXPLICIT_VALUE_RE = /^(\s*):\s*(.*)$/;
-const PERMISSIONS_ANY_POSITION_RE = /["']?\bpermissions\b["']?[ \t]*:[ \t]*([^,}\r\n]*)/gi;
+const PERMISSIONS_ANY_POSITION_RE = /["']?\bpermissions\b["']?[ \t]*:[ \t]*/gi;
+const PERMISSIONS_FLOW_LOOKAHEAD_BYTES = 2000;
+
+/**
+ * Net count of unmatched `{` before `idx` in `text` (comments already
+ * stripped by the caller). A naive brace count -- it does not understand
+ * quoted strings, so a literal `{`/`}` inside a quoted scalar elsewhere in
+ * the file can shift this count -- but that only ever pushes a borderline
+ * case towards being treated as "inside a flow mapping" and triggering the
+ * stricter lookahead below, never the other way, so it stays fail-closed.
+ */
+function braceDepthBefore(text, idx) {
+    let d = 0;
+    for (let i = 0; i < idx; i++) {
+        if (text[i] === "{") d++;
+        else if (text[i] === "}" && d > 0) d--;
+    }
+    return d;
+}
 
 /**
  * Scan every `permissions:` assignment in the document (top level, any job
@@ -172,7 +190,13 @@ const PERMISSIONS_ANY_POSITION_RE = /["']?\bpermissions\b["']?[ \t]*:[ \t]*([^,}
  * handles block mappings and block scalars, which need lookahead across
  * following lines; a representation-agnostic any-position pass catches a
  * `permissions:` key that is not first on its line (nested inside another
- * flow mapping on the same physical line).
+ * flow mapping on the same physical line) -- including when a flow
+ * mapping's value is itself pushed onto a continuation line (e.g.
+ * `jobs: {b: {permissions:\n    write-all}}`), by joining forward to the
+ * next `,`/`}` whenever the same-line tail is empty and we are inside an
+ * open `{`; a block mapping's deliberately-empty same-line tail (handled,
+ * correctly, by the line-anchored pass above) is left alone because it is
+ * not inside an open flow brace.
  */
 function hasUnsafePermissionsAssignment(noComments) {
     const noCommentLines = noComments.split(/\r?\n/);
@@ -196,7 +220,16 @@ function hasUnsafePermissionsAssignment(noComments) {
         if (classifyPermissionsTailOrBlock(m[2], noCommentLines, i, m[1].length) === "unsafe") return true;
     }
     for (const gm of noComments.matchAll(PERMISSIONS_ANY_POSITION_RE)) {
-        if (classifyPermissionsScalar(gm[1].trim()) === "unsafe") return true;
+        const afterIdx = gm.index + gm[0].length;
+        const sameLineTail = (/^[^,}\r\n]*/.exec(noComments.slice(afterIdx)) || [""])[0];
+        let valueText = sameLineTail.trim();
+        if (valueText === "" && braceDepthBefore(noComments, gm.index) > 0) {
+            const forward = noComments.slice(afterIdx, afterIdx + PERMISSIONS_FLOW_LOOKAHEAD_BYTES);
+            const joined = /^[\s\S]*?(?=[,}])/.exec(forward);
+            valueText = (joined ? joined[0] : forward).trim();
+        }
+        if (valueText === "") continue; // block-mapping case, handled above
+        if (classifyPermissionsScalar(valueText) === "unsafe") return true;
     }
     return false;
 }

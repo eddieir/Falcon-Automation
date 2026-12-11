@@ -208,6 +208,21 @@ test("item5: negative controls -- a scoped mapping, read-all, {}, write-all only
     for (const t of clean) assert.ok(!lintWorkflowText(t).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), t);
 });
 
+test("item6: permissions: write-all is flagged when a flow mapping's value is pushed onto a continuation line", () => {
+    const bad = jobWrap("jobs2: {b: {permissions:\n    write-all}}");
+    assert.ok(lintWorkflowText(bad).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), bad);
+});
+
+test("item6: negative control -- a multi-line flow mapping with scoped permissions is not flagged", () => {
+    const clean = jobWrap("x: {b: {permissions: {\n    contents: read\n}}}");
+    assert.ok(!lintWorkflowText(clean).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), clean);
+});
+
+test("item6: negative control -- a block permissions: whose scoped mapping is on the next lines is not flagged", () => {
+    const clean = jobWrap("permissions:\n      contents: read");
+    assert.ok(!lintWorkflowText(clean).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), clean);
+});
+
 test("item4: permissions: write-all is flagged under a YAML tag, case variant, and alias; scoped mapping is not", () => {
     const bad = [
         "permissions: !!str write-all\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED,
