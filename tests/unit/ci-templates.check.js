@@ -192,11 +192,39 @@ test("Both templates: aggregate step invokes ci-aggregate-gate.js with matching 
     assert.ok(/when:\s*always/.test(glText));
 });
 
-test("Both templates: shard artifact paths stay under the job's own reports/ directory (no shared cross-project path)", () => {
+test("Both templates: shards write evidence under gate/<project>/<run>/<commit>/shard-N and the aggregate job reads that same root", () => {
     const ghText = readReal(GH_PATH);
     const glText = readReal(GL_PATH);
-    assert.ok(/path:\s*reports\//.test(ghText));
-    assert.ok(/paths:\s*\n\s*-\s*reports\//.test(glText));
+    assert.ok(/path:\s*gate\//.test(ghText) && /merge-multiple:\s*true/.test(ghText));
+    assert.ok(/--dir=artifacts\//.test(ghText));
+    assert.ok(/paths:\s*\n\s*-\s*gate\//.test(glText) && /--dir=gate\//.test(glText));
+    assert.ok(/gate\/\$\{FALCON_PROJECT_ID\}\/\$\{\{ github\.run_id \}\}\/\$\{\{ github\.sha \}\}\/shard-\$\{\{ matrix\.shard \}\}/.test(ghText));
+    assert.ok(/gate\/\$\{FALCON_PROJECT_ID\}\/\$\{CI_PIPELINE_ID\}\/\$\{CI_COMMIT_SHA\}\/shard-\$\{SHARD_INDEX\}/.test(glText));
+});
+
+test("Layout proof: a tree shaped exactly like the template's merged artifacts passes the real aggregate gate; a missing shard fails it closed", () => {
+    const os = require("os");
+    const { spawnSync } = require("child_process");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-layout-"));
+    try {
+        const project = "proj-a", run = "123", commit = "a".repeat(40);
+        for (let i = 1; i <= 4; i++) {
+            const d = path.join(root, project, run, commit, `shard-${i}`);
+            fs.mkdirSync(d, { recursive: true });
+            fs.writeFileSync(path.join(d, "test-report.json"), "{}");
+        }
+        const gate = path.join(__dirname, "..", "..", "scripts", "ci", "ci-aggregate-gate.js");
+        const argv = (dir) => [gate, `--project=${project}`, `--run=${run}`, `--commit=${commit}`, "--expected-shards=4", `--dir=${dir}`];
+        assert.strictEqual(spawnSync(process.execPath, argv(root), { encoding: "utf8" }).status, 0);
+        fs.rmSync(path.join(root, project, run, commit, "shard-3"), { recursive: true });
+        assert.strictEqual(spawnSync(process.execPath, argv(root), { encoding: "utf8" }).status, 2);
+        // the old flat layout (what the pre-fix templates produced) must NOT satisfy the gate
+        const flat = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-flat-"));
+        try {
+            for (let i = 1; i <= 4; i++) fs.mkdirSync(path.join(flat, `falcon-${project}-${run}-${commit}-shard-${i}`), { recursive: true });
+            assert.strictEqual(spawnSync(process.execPath, argv(flat), { encoding: "utf8" }).status, 2);
+        } finally { fs.rmSync(flat, { recursive: true, force: true }); }
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test("GL: only one `image:` is declared (the pinned `default:` image); no job overrides it with an unpinned image of its own", () => {

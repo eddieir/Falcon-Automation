@@ -56,6 +56,16 @@ jobs:
       - run: npm ci
       - name: Run shard
         run: node falcon.js --shard=${{ matrix.shard }}/4
+      - name: Lay out shard evidence in the identity layout the gate reads
+        # gate/<project>/<run>/<commit>/shard-N, so merging every shard's artifact
+        # reproduces exactly the tree the aggregate gate script resolves.
+        # A shard that produced no reports leaves an empty directory, which is not
+        # uploaded and is therefore reported MISSING (the gate fails closed).
+        if: always()
+        run: |
+          d="gate/${FALCON_PROJECT_ID}/${{ github.run_id }}/${{ github.sha }}/shard-${{ matrix.shard }}"
+          mkdir -p "$d"
+          if [ -d reports ]; then cp -R reports/. "$d"/; fi
       - name: Compute artifact identity
         id: identity
         run: |
@@ -68,7 +78,7 @@ jobs:
         if: always()
         with:
           name: falcon-${{ steps.identity.outputs.path }}
-          path: reports/
+          path: gate/
           retention-days: 14
 
   aggregate:
@@ -94,6 +104,6 @@ jobs:
         with:
           pattern: falcon-${{ env.FALCON_PROJECT_ID }}-${{ github.run_id }}-${{ github.sha }}-*
           path: artifacts/
-          merge-multiple: false
+          merge-multiple: true
       - name: Merge shards and gate on missing/mismatched/stale evidence
         run: node scripts/ci/ci-aggregate-gate.js --project="$FALCON_PROJECT_ID" --run="${{ github.run_id }}" --commit="${{ github.sha }}" --expected-shards=4 --dir=artifacts/

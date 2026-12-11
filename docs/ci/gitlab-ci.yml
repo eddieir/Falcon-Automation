@@ -40,11 +40,18 @@ stages:
   script:
     - npm ci
     - node falcon.js --shard=${SHARD_INDEX}/${SHARD_TOTAL}
+  after_script:
+    # Lay out evidence as gate/<project>/<run>/<commit>/shard-N so that restoring
+    # every shard's artifact reproduces the tree the aggregate gate script resolves.
+    # A shard with no reports leaves an empty directory (not uploaded => MISSING).
+    - d="gate/${FALCON_PROJECT_ID}/${CI_PIPELINE_ID}/${CI_COMMIT_SHA}/shard-${SHARD_INDEX}"
+    - mkdir -p "$d"
+    - if [ -d reports ]; then cp -R reports/. "$d"/; fi
   artifacts:
     # Explicit identity in the artifact name: project/run/commit/shard.
     name: "falcon-${FALCON_PROJECT_ID}-${CI_PIPELINE_ID}-${CI_COMMIT_SHA}-shard-${SHARD_INDEX}"
     paths:
-      - reports/
+      - gate/
     expire_in: 14 days
     when: always
 
@@ -83,4 +90,4 @@ aggregate:
       optional: true
   script:
     - npm ci
-    - node scripts/ci/ci-aggregate-gate.js --project="$FALCON_PROJECT_ID" --run="$CI_PIPELINE_ID" --commit="$CI_COMMIT_SHA" --expected-shards=4 --dir=reports/
+    - node scripts/ci/ci-aggregate-gate.js --project="$FALCON_PROJECT_ID" --run="$CI_PIPELINE_ID" --commit="$CI_COMMIT_SHA" --expected-shards=4 --dir=gate/
