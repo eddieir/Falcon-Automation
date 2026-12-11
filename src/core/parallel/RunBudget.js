@@ -391,9 +391,6 @@ function applyBudgetGate(summaryDraft, budgetSnapshot) {
     if (budgetSnapshot.status === "EXHAUSTED") {
         draft.verification = "UNVERIFIED";
         draft.completion = "PARTIAL";
-        draft.outcomes = Array.isArray(draft.outcomes)
-            ? draft.outcomes.map((o) => (o.status === "UNKNOWN" || o.status === "NOT_TESTED" ? o : o))
-            : draft.outcomes;
     }
     return draft;
 }

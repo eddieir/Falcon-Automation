@@ -52,11 +52,12 @@ node falcon.js --select-impacted=config/impact-map.json --base=<40-hex-sha>
 Any of these yields `mode: "full"` with a reason code, and a warning is logged. The run is never silently reduced:
 
 - no map, unreadable map, malformed map, or digest mismatch (`invalid`);
-- a map entry with no tests and no journeys (`empty-entry`), or a catch-all glob such as `**`, `*` or `**/*` that cannot narrow the selection (`catch-all-glob`);
-- `project` or `baseRevision` does not match the run (`stale`);
+- a map entry with no tests and no journeys (`empty-entry`), or a catch-all glob such as `**`, `*`, `**/*`, `**/**` or `*/**` (any pattern made only of `*` and `/`) that cannot narrow the selection (`catch-all-glob`);
+- `project` does not match the run (`project-mismatch`), or the map's `baseRevision` is not a Git ancestor of both `--base` and the current head (`stale-map`). The map is read only from the `--base` commit (`git show <base>:<path>`), so it can never contain that commit's own SHA: `baseRevision` names the earlier commit the map was computed against, and changed paths are computed from `baseRevision` to head so every change since the map was computed is considered;
+- the map file itself changed between `baseRevision` and head, an entry lists the same test id twice, or the working tree has uncommitted or untracked files (they are treated as changed paths, or the run falls back to full when they cannot be enumerated);
 - a changed path matches no entry;
 - a changed path matches a global, config, lockfile or `package.json` glob;
-- two globs overlap ambiguously;
+- (overlapping globs are allowed: when several entries match a path their test sets are unioned; there is no ambiguity fallback for overlap);
 - Git fails, or a changed path or ID is unknown.
 
 Mandatory gates are never skippable. A skipped test is reported as `NOT_TESTED`, not as passed, and any run with a `NOT_TESTED` outcome is reported `verification: "UNVERIFIED"` and `completion: "PARTIAL"`, never VERIFIED.

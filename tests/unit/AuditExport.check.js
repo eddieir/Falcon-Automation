@@ -359,6 +359,21 @@ check("D8-SEC: signature alg/keyId are bound into signed bytes (tampering either
     assert.strictEqual(verifiedKeyId.reason, "KEY_MISMATCH");
 });
 
+
+// ---- secret-canary redaction (AWS ids, password assignments, bearer tokens); values built at runtime
+(function redactionCanaries() {
+    const AWS = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+    const PW = ["hunt", "er2pass"].join("");
+    const BEARER = ["abc", "DEF", "123"].join("");
+    const SLASH = ["wJalr", "XUtnFEMI/K7MDENG", "+bPxRfiCY"].join("");
+    const mixed = `fail ${AWS} Bearer ${BEARER} password=${PW} secret: "${SLASH}" ok-text`;
+    const out = String(AuditExport.sanitizeRecord({ id: "r1", timestamp: "2026-01-01T00:00:00Z", result: mixed }).result);
+    for (const canary of [AWS, PW, BEARER, SLASH]) assert.ok(!out.includes(canary), "canary leaked: " + out);
+    // negative control: ordinary words are not over-redacted
+    const plain = String(AuditExport.sanitizeRecord({ id: "r1", timestamp: "2026-01-01T00:00:00Z", result: "ordinary failure message" }).result);
+    assert.ok(/ordinary failure message/.test(plain), plain);
+})();
+
 if (failures > 0) {
     process.stdout.write(`\n${failures} check(s) failed\n`);
     process.exitCode = 1;

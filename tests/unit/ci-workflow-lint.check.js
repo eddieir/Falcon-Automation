@@ -145,4 +145,36 @@ test("item4: safe workflow with no forbidden patterns passes clean", () => {
     assert.strictEqual(result.ok, true);
 });
 
+const PINNED = "      - uses: actions/checkout@" + "a".repeat(40) + "\n";
+const wf = (onBlock, extra) => "permissions:\n  contents: read\n" + (extra || "") + onBlock + "jobs:\n  a:\n    steps:\n" + PINNED;
+
+test("negative control: YAML-escaped pull_request_target in a double-quoted flow sequence is flagged", () => {
+    const hexEscaped = 'on: ["pull_request_\\x74arget"]\n';
+    const uniEscaped = 'on: ["pull_request_\\u0074arget"]\n';
+    for (const on of [hexEscaped, uniEscaped, 'on: [ "pull_request_target" ]\n', "on: { 'pull_request_target': {} }\n"]) {
+        const r = lintWorkflowText(wf(on));
+        assert.ok(r.problems.some((p) => p.code === "PULL_REQUEST_TARGET"), on);
+    }
+});
+
+test("negative control: line-continuation split of pull_request_target is flagged", () => {
+    const r = lintWorkflowText(wf('on: ["pull_request_\\\n    target"]\n'));
+    assert.ok(r.problems.some((p) => p.code === "PULL_REQUEST_TARGET"));
+});
+
+test("negative control: permissions: write-all (top level, job level, quoted) is flagged; scoped permissions are not", () => {
+    const bad = [
+        "permissions: write-all\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED,
+        "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    permissions: write-all\n    steps:\n" + PINNED,
+        "permissions: 'write-all'\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED,
+    ];
+    for (const t of bad) assert.ok(lintWorkflowText(t).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), t);
+    const ok = lintWorkflowText(wf("on: pull_request\n"));
+    assert.ok(!ok.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS" || p.code === "PULL_REQUEST_TARGET"));
+});
+
+test("positive control: a benign pull_request workflow stays clean after the escape decoding", () => {
+    assert.strictEqual(lintWorkflowText(wf("on: pull_request\n")).ok, true);
+});
+
 process.stdout.write(`\n${passed} passing\n`);

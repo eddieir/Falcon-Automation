@@ -63,6 +63,9 @@ function sanitizeString(value) {
     // Redact anything secret/PII-shaped that should never have been in these
     // fields in the first place (defence in depth for D11 canaries).
     text = text
+        .replace(/\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16}\b/g, "<aws-key-id>")
+        .replace(/\bBearer\s+[A-Za-z0-9._~+\/=-]+/gi, "Bearer <token>")
+        .replace(/\b(pass(?:word|wd)?|pwd|secret|api[_-]?key|access[_-]?key|token)(["']?\s*[:=]\s*)(["']?)[^\s"',;&]+/gi, "$1$2$3<redacted>")
         .replace(/-----BEGIN [A-Z ]+-----/g, "<pem>")
         .replace(/:\/\/[^\s@/]+:[^\s@/]+@/g, "://<cred>@")
         .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/gi, "<email>")

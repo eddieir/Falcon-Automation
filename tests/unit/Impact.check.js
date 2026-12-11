@@ -377,6 +377,42 @@ test("#91: getMapAtRevision caps oversized output (size-capped read)", async () 
     assert.strictEqual(r.reason, "map-too-large");
 });
 
+
+test("#89: glob false negatives fixed (mid-name star, dotted names, zero-directory **/)", () => {
+    const I = require("../../src/core/parallel/Impact");
+    assert.strictEqual(I.pathMatches("**/util*.js", "lib/util/utils.js"), true);
+    assert.strictEqual(I.pathMatches("src/*.js", "src/app.json.js"), true);
+    assert.strictEqual(I.pathMatches("src/**/x.js", "src/x.js"), true);
+    assert.strictEqual(I.pathMatches("**/util*.js", "util.js"), true);
+    assert.strictEqual(I.pathMatches("src/**/x.js", "src/a/b/x.js"), true);
+    // negative controls: must not over-match
+    assert.strictEqual(I.pathMatches("src/*.js", "src/a/b.js"), false);
+    assert.strictEqual(I.pathMatches("src/**/x.js", "srcx.js"), false);
+    assert.strictEqual(I.pathMatches("src/**/x.js", "src/y.js"), false);
+});
+test("#89: glob matching stays linear on adversarial input", () => {
+    const I = require("../../src/core/parallel/Impact");
+    const t = Date.now();
+    for (let i = 0; i < 200; i++) I.pathMatches("**/a*a*a*a*a*b", "a".repeat(500));
+    assert.ok(Date.now() - t < 1000, "worst-case glob matching must stay fast");
+});
+test("#89: every catch-all spelling is rejected, including **/**", () => {
+    const I = require("../../src/core/parallel/Impact");
+    for (const g of ["**", "*", "**/*", "**/**", "**/**/*", "*/**"]) {
+        assert.strictEqual(I.isCatchAllGlob(g), true, g);
+    }
+    assert.strictEqual(I.isCatchAllGlob("src/**"), false);
+    const base = { schema: "falcon.impact-map", version: 1, project: "p", baseRevision: "a".repeat(40), mapDigest: undefined };
+    const r = I.validateImpactMap({ ...base, entries: [{ glob: "**/**", tests: ["t"] }] });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.reason, "catch-all-glob");
+});
+test("#89: an invalid global glob rejects the whole map instead of silently not matching", () => {
+    const I = require("../../src/core/parallel/Impact");
+    const r = I.validateImpactMap({ schema: "falcon.impact-map", version: 1, project: "p", baseRevision: "a".repeat(40), global: ["**/**"], entries: [{ path: "a.js", tests: ["t"] }] });
+    assert.strictEqual(r.ok, false);
+});
+
 (async () => {
     for (const { name, fn } of cases) {
         try {

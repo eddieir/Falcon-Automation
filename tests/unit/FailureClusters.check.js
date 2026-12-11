@@ -221,6 +221,21 @@ check("Hostile: __proto__ id/field never pollutes Object.prototype", () => {
     assert.strictEqual(Object.prototype.polluted, undefined);
 });
 
+
+// ---- secret-canary redaction (AWS ids, password assignments, bearer tokens); values built at runtime
+(function redactionCanaries() {
+    const AWS = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+    const PW = ["hunt", "er2pass"].join("");
+    const BEARER = ["abc", "DEF", "123"].join("");
+    const SLASH = ["wJalr", "XUtnFEMI/K7MDENG", "+bPxRfiCY"].join("");
+    const mixed = `fail ${AWS} Bearer ${BEARER} password=${PW} secret: "${SLASH}" ok-text`;
+    const out = require("../../src/core/FailureClusters").normalizeShape(mixed);
+    for (const canary of [AWS, PW, BEARER, SLASH]) assert.ok(!out.includes(canary), "canary leaked: " + out);
+    // negative control: ordinary words are not over-redacted
+    const plain = require("../../src/core/FailureClusters").normalizeShape("ordinary failure message");
+    assert.ok(/ordinary failure message/.test(plain), plain);
+})();
+
 if (failures > 0) {
     process.stdout.write(`\n${failures} check(s) failed\n`);
     process.exitCode = 1;

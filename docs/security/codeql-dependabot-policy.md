@@ -59,7 +59,7 @@ Dependabot/fork-originated PRs, not a bug in this repo's workflow.
    check), a Dependabot PR's actual code is analyzed shortly after merge.
    This is strictly weaker than pre-merge gating — a vulnerable or
    malicious dependency bump could merge before analysis completes — and
-   is named here as a known, accepted limitation of Option D, not hidden.
+   is named here as a known limitation of Option D, not hidden. Whether this limitation is acceptable is a CTO decision and is pending; nothing in this document records it as accepted.
 
 ## Negative-control test matrix (implemented)
 
@@ -148,14 +148,14 @@ F6. Closing F6 requires one of:
   `javascript-typescript` and `actions` CodeQL analyses actually complete
   (not neutral) against that PR's head SHA, or
 - the **CTO approving this policy** (Option D: classifier + post-merge
-  verification + explicit non-pass on neutral) as the accepted mitigation,
+  verification + explicit non-pass on neutral) as the interim mitigation,
   with the stated pre-merge gating limitation on record.
 
 ## Exact CTO decision required
 
 Approve, reject, or request changes to Option D (classifier-based
 non-binding gate + post-merge verification on `main`, neutral/skipped never
-treated as pass) as the accepted interim policy for the Dependabot/CodeQL
+treated as pass) as the interim policy for the Dependabot/CodeQL
 default-setup gap, **given that**:
 
 - Option A (advanced setup) is not being authorized in this change, and

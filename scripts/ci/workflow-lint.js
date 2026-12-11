@@ -99,8 +99,21 @@ function lintWorkflowText(text) {
         problems.push({ code: "NOT_READ_ONLY", message: "permissions block does not set contents: read" });
     }
 
-    if (/\bpull_request_target\b/i.test(noComments)) {
+    // Double-quoted YAML scalars may hide a trigger name behind escapes
+    // (\x70, \u0070) or line continuations; decode them before matching.
+    const decoded = noComments
+        .replace(/\\\r?\n[ \t]*/g, "")
+        .replace(/\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})/g, (m, a, b, c) => {
+            const cp = parseInt(a || b || c, 16);
+            return cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+        });
+
+    if (/\bpull_request_target\b/i.test(noComments) || /\bpull_request_target\b/i.test(decoded)) {
         problems.push({ code: "PULL_REQUEST_TARGET", message: "pull_request_target trigger is forbidden" });
+    }
+
+    if (/^[ \t]*["']?permissions["']?[ \t]*:[ \t]*["']?write-all["']?[ \t]*$/im.test(decoded)) {
+        problems.push({ code: "WRITE_ALL_PERMISSIONS", message: "permissions: write-all is forbidden (grant only the specific scopes needed)" });
     }
 
     if (/\bworkflow_run\s*:/i.test(noComments) && /download-artifact/i.test(noComments)) {

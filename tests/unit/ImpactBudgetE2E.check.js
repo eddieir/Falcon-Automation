@@ -44,7 +44,7 @@ function run(args) {
             env[k] = v;
         }
         Object.assign(env, {
-            CI: "1", HEADLESS: "true", FALCON_RUN_HISTORY: "off",
+            CI: "1", HEADLESS: "true", FALCON_RUN_HISTORY: "off", FALCON_IMPACT_DEBUG: "1",
             OPENAI_API_KEY: "sk-fixture-unused-0000000000000000", OPENAI_BASE_URL: `http://127.0.0.1:${llm.address().port}`,
         });
         const child = spawn(process.execPath, [path.join(copy, "falcon.js"), ...args], { cwd: copy, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -116,6 +116,15 @@ async function setup() {
     git(["config", "user.email", "qa@example.invalid"]);
     git(["config", "user.name", "qa"]);
     git(["config", "commit.gpgsign", "false"]);
+    // #89 item 1b (dirty-tree safety): commit the whole copied tree as a
+    // baseline first so `git status --porcelain` is clean afterwards --
+    // otherwise every file E.prepareFalconCopy copied in (falcon.js, src/,
+    // etc.) would show as untracked forever and selection would always see
+    // an "unsafe dirty tree", by design, for files that are not actually
+    // part of any test's change under test.
+    fs.writeFileSync(path.join(copy, ".gitignore"), "node_modules\ndata/\nreports/\n");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", "baseline"]);
     fs.writeFileSync(path.join(copy, "marker.txt"), "v1\n");
     writeMap("impact-map.json");
     baseSha = commitAll(["marker.txt", "impact-map.json"], "base");
@@ -184,18 +193,88 @@ for (const [label, setupFn] of [
     });
 }
 
-test("KNOWN-DEFECT (QA-02-D1): a base-revision map can never match --base (map.baseRevision must equal the commit that contains the map) => selection never skips via CLI; run falls back to full (safe)", async () => {
-    // Even a map whose baseRevision names the real base SHA cannot exist at that same commit
-    // (self-referential hash), so the CLI always reports stale-map. When fixed this case fails: update it
-    // to assert the skipped journey is NOT_TESTED / UNVERIFIED / PARTIAL.
-    writeMap("impact-map.json", { baseRevision: baseSha });
-    const b2 = commitAll(["impact-map.json"], "map-names-base");
-    const r = await exec([planA, planB], ["--select-impacted=impact-map.json", `--base=${baseSha}`]);
-    assert.strictEqual(r.code, 0, r.out.slice(-800));
-    assert.match(r.out, /stale-map|falling back to full run|stale/);
-    const s = summaryOf(r.report);
-    assert.ok(!s || s.selection === undefined || s.selection.fullReason, JSON.stringify(s));
-    assert.ok(b2);
+test("QA-02-D1 fixed: real selection via CLI -- ancestor baseRevision, mapped change selects strict subset, --mandatory included, unselected NOT_TESTED, seeded defect fails", async () => {
+    // Freshness is proven via git ancestry, not a self-referential hash: the
+    // map's own baseRevision names an ANCESTOR commit (the repo tip right
+    // now), distinct from the commit the map itself ships in (`mapBase`)
+    // and from head (the change commit after it).
+    const ancestorSha = git(["rev-parse", "HEAD"]);
+    writeMap("impact-map2.json", { baseRevision: ancestorSha, entries: [{ path: "marker.txt", tests: ["j-a.plan.json"] }] });
+    const mapBase = commitAll(["impact-map2.json"], "qa02-positive-map");
+    fs.writeFileSync(path.join(copy, "marker.txt"), "v-positive\n");
+    commitAll(["marker.txt"], "qa02-positive-change");
+
+    const r = await exec([planA, planB, planBad], ["--select-impacted=impact-map2.json", `--base=${mapBase}`, "--mandatory=j-bad.plan.json"]);
+    const lv = r.report.verification.perJourney.map((j) => j.level);
+    assert.ok(lv.includes("FAILED"), `seeded defect in a selected (mandatory) journey must FAIL: ${JSON.stringify(r.report.verification.perJourney)}`);
+    assert.notStrictEqual(r.code, 0, r.out.slice(-1500));
+    assert.notStrictEqual(r.report.result, "PASSED");
+
+    const pj = r.report.verification.perJourney;
+    const byId = (id) => pj.find((j) => j.journeyId === id);
+    // selection is evidenced by which journeys actually ran: the mapped journey and the
+    // --mandatory journey executed (real levels), the unmapped journey did not.
+    assert.ok(byId("j-a") && !/UNVERIFIED|PARTIAL/.test(byId("j-a").level), "mapped journey must run: " + JSON.stringify(pj));
+    assert.strictEqual(byId("j-bad").level, "FAILED", "--mandatory journey must run");
+    assert.ok(pj.length === 3 && pj.filter((j) => /UNVERIFIED|PARTIAL/.test(j.level)).length === 1, "exactly the unselected journey is NOT_TESTED: " + JSON.stringify(pj));
+
+    const unselected = r.report.verification.perJourney.find((j) => j.journeyId === "j-b.plan.json");
+    assert.ok(unselected, JSON.stringify(r.report.verification.perJourney));
+    assert.match(unselected.level, /UNVERIFIED|PARTIAL/);
+});
+
+for (const [label, setupFn] of [
+    ["map file itself changed since baseRevision", () => {
+        const ancestorSha = git(["rev-parse", "HEAD"]);
+        writeMap("impact-map3.json", { baseRevision: ancestorSha, entries: [{ path: "marker.txt", tests: ["j-a.plan.json"] }] });
+        const mb = commitAll(["impact-map3.json"], "qa02-neg-mapbase");
+        writeMap("impact-map3.json", { baseRevision: ancestorSha, entries: [{ path: "marker.txt", tests: ["j-a.plan.json"] }], global: [] });
+        commitAll(["impact-map3.json"], "qa02-neg-maptampered");
+        return { mapRel: "impact-map3.json", baseArg: mb };
+    }],
+    ["non-ancestor baseRevision in the map", () => {
+        writeMap("impact-map4.json", { baseRevision: headSha === baseSha ? "d".repeat(40) : "e".repeat(40), entries: [{ path: "marker.txt", tests: ["j-a.plan.json"] }] });
+        const mb = commitAll(["impact-map4.json"], "qa02-neg-nonancestor");
+        return { mapRel: "impact-map4.json", baseArg: mb };
+    }],
+    ["duplicate test ids inside one map entry", () => {
+        const ancestorSha = git(["rev-parse", "HEAD"]);
+        writeMap("impact-map5.json", { baseRevision: ancestorSha, entries: [{ path: "marker.txt", tests: ["j-a.plan.json", "j-a.plan.json"] }] });
+        const mb = commitAll(["impact-map5.json"], "qa02-neg-dup");
+        return { mapRel: "impact-map5.json", baseArg: mb };
+    }],
+    ["catch-all glob **/** in map entry", () => {
+        const ancestorSha = git(["rev-parse", "HEAD"]);
+        writeMap("impact-map6.json", { baseRevision: ancestorSha, entries: [{ glob: "**/**", tests: ["j-a.plan.json"] }] });
+        const mb = commitAll(["impact-map6.json"], "qa02-neg-catchall");
+        return { mapRel: "impact-map6.json", baseArg: mb };
+    }],
+]) {
+    test(`negative control: ${label} => full run`, async () => {
+        const { mapRel, baseArg } = setupFn();
+        fs.writeFileSync(path.join(copy, "marker.txt"), `v-${label}\n`);
+        commitAll(["marker.txt"], `qa02-neg-change-${label}`);
+        const r = await exec([planA, planB], [`--select-impacted=${mapRel}`, `--base=${baseArg}`]);
+        assert.strictEqual(r.code, 0, r.out.slice(-1200));
+        assert.strictEqual(r.report.verification.perJourney.length, 2, "full run: both journeys must have run");
+        assert.match(r.out, /falling back to full run/);
+    });
+}
+
+test("negative control: dirty working tree (untracked file) forces full run", async () => {
+    const ancestorSha = git(["rev-parse", "HEAD"]);
+    writeMap("impact-map7.json", { baseRevision: ancestorSha, entries: [{ path: "marker.txt", tests: ["j-a.plan.json"] }] });
+    const mb = commitAll(["impact-map7.json"], "qa02-neg-dirty-map");
+    fs.writeFileSync(path.join(copy, "marker.txt"), "v-dirty\n");
+    commitAll(["marker.txt"], "qa02-neg-dirty-change");
+    fs.writeFileSync(path.join(copy, "untracked-dirty.txt"), "dirty\n");
+    try {
+        const r = await exec([planA, planB], ["--select-impacted=impact-map7.json", `--base=${mb}`]);
+        assert.strictEqual(r.code, 0, r.out.slice(-1200));
+        assert.strictEqual(r.report.verification.perJourney.length, 2, "dirty tree: both journeys must have run (safe fallback)");
+    } finally {
+        fs.rmSync(path.join(copy, "untracked-dirty.txt"), { force: true });
+    }
 });
 
 test("working-tree map edits are ignored: only the base revision copy is trusted", async () => {

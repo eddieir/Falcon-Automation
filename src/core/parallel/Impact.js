@@ -90,18 +90,12 @@ function globToRegExp(glob) {
 }
 
 /**
- * Linear-time, non-backtracking glob matcher. Splits both the glob and the
- * path into literal segments on `*`/`**` boundaries and walks them with two
- * indices (classic wildcard-matching DP collapsed to O(n*m) with no regex
- * backtracking, so no glob/path pair can exhibit catastrophic backtracking
- * regardless of content). Globs over GLOB_MAX_LEN chars or with more than
- * GLOB_MAX_STARS wildcard tokens are rejected as invalid (caller treats
- * that as a map-validation failure -> full fallback), bounding the work
- * per call independent of input shape.
+ * Tokenize a glob into alternating literal / wildcard tokens. Returns
+ * {ok:false} for a structurally invalid glob (too many stars, two adjacent
+ * wildcard tokens with nothing literal between them) so callers can reject
+ * the whole map entry rather than silently mismatching.
  */
-function globMatchBounded(glob, filePath) {
-    if (glob.length > GLOB_MAX_LEN || filePath.length > GLOB_MAX_LEN) return { ok: false, invalid: true };
-    // Tokenize the glob into alternating literal / wildcard tokens.
+function tokenizeGlob(glob) {
     const tokens = [];
     let i = 0;
     let starCount = 0;
@@ -120,48 +114,83 @@ function globMatchBounded(glob, filePath) {
                 i += 1;
             }
             starCount++;
-            if (starCount > GLOB_MAX_STARS) return { ok: false, invalid: true };
+            if (starCount > GLOB_MAX_STARS) return { ok: false };
         } else {
             lit += glob[i];
             i += 1;
         }
     }
     if (lit.length > 0) tokens.push({ type: "lit", value: lit });
+    // Two wildcard tokens in a row (e.g. "*foo**bar" tokenizing to
+    // [star, lit, globstar, lit] is fine; back-to-back wildcard tokens with
+    // nothing literal between them, e.g. "**" followed immediately by "*"
+    // via "***", are ambiguous) are rejected as invalid.
+    for (let t = 0; t < tokens.length - 1; t++) {
+        if (tokens[t].type !== "lit" && tokens[t + 1].type !== "lit") return { ok: false };
+    }
+    return { ok: true, tokens };
+}
+
+/**
+ * Non-backtracking (DP, memoized) glob matcher. Tokenizes the glob into
+ * literal/wildcard tokens and matches against the path with a memoized
+ * recursion over (tokenIndex, pathPosition): for a wildcard token the
+ * recurrence is "stop consuming now" OR "consume one more allowed char and
+ * stay on the same wildcard token", which is the standard O(1)-transition
+ * DP form for `.*`-style matching — no re-scanning of a span once a state
+ * is memoized, so the whole match is bounded by
+ * O(tokens * path.length) <= O(GLOB_MAX_STARS * GLOB_MAX_LEN), independent
+ * of input content (no catastrophic backtracking). This also fixes two
+ * correctness bugs in the earlier single-pass indexOf matcher: a trailing
+ * wildcard's "next literal" could match an earlier, incorrect occurrence
+ * of that literal (e.g. "src/" + star + ".js" failing to match
+ * "src/app.json.js" because the first ".js"-shaped substring found
+ * belongs to "json", not the real extension), and a leading globstar
+ * followed by "/util" + star + ".js" failing to match
+ * "lib/util/utils.js" because the greedy first-match for "/util" picked
+ * the wrong boundary. A single star never matches a slash; a double star
+ * (globstar) may.
+ */
+function globMatchBounded(glob, filePath) {
+    if (glob.length > GLOB_MAX_LEN || filePath.length > GLOB_MAX_LEN) return { ok: false, invalid: true };
+    const tokenized = tokenizeGlob(glob);
+    if (!tokenized.ok) return { ok: false, invalid: true };
+    const tokens = tokenized.tokens;
 
     // Literal-only fast path.
     if (tokens.every((t) => t.type === "lit")) {
         return { ok: true, matched: glob === filePath, invalid: false };
     }
 
-    // Walk literal tokens against the path left-to-right; '*' consumes up
-    // to the next '/' (or end), '**' consumes any run including '/'. Each
-    // token is matched with indexOf (linear scan), and we never re-scan a
-    // span once consumed, so total work is O(tokens * remaining length).
-    let pos = 0;
-    for (let t = 0; t < tokens.length; t++) {
-        const tok = tokens[t];
-        const isLast = t === tokens.length - 1;
-        if (tok.type === "lit") {
-            if (!filePath.startsWith(tok.value, pos)) return { ok: true, matched: false, invalid: false };
-            pos += tok.value.length;
-        } else if (tok.type === "star" || tok.type === "globstar") {
-            const nextLit = isLast ? null : tokens[t + 1];
-            if (nextLit === null) {
-                // Trailing wildcard: '*' must not cross a '/', '**' may.
-                if (tok.type === "star" && filePath.indexOf("/", pos) !== -1) return { ok: true, matched: false, invalid: false };
-                pos = filePath.length;
-                continue;
+    const pathLen = filePath.length;
+    const memo = new Map();
+    function matchFrom(tIdx, pos) {
+        const key = tIdx * (pathLen + 1) + pos;
+        const cached = memo.get(key);
+        if (cached !== undefined) return cached;
+        let result;
+        if (tIdx === tokens.length) {
+            result = pos === pathLen;
+        } else {
+            const tok = tokens[tIdx];
+            if (tok.type === "lit") {
+                result = filePath.startsWith(tok.value, pos) && matchFrom(tIdx + 1, pos + tok.value.length);
+            } else {
+                // star/globstar: stop here, or consume one more char and
+                // stay on this same wildcard token.
+                result = matchFrom(tIdx + 1, pos);
+                if (!result && pos < pathLen) {
+                    const ch = filePath[pos];
+                    if (tok.type === "globstar" || ch !== "/") {
+                        result = matchFrom(tIdx, pos + 1);
+                    }
+                }
             }
-            if (nextLit.type !== "lit") return { ok: false, invalid: true }; // two wildcards in a row: reject as invalid
-            const searchFrom = pos;
-            const idx = filePath.indexOf(nextLit.value, searchFrom);
-            if (idx === -1) return { ok: true, matched: false, invalid: false };
-            if (tok.type === "star" && filePath.slice(pos, idx).includes("/")) return { ok: true, matched: false, invalid: false };
-            pos = idx + nextLit.value.length;
-            t++; // consumed the following literal too
         }
+        memo.set(key, result);
+        return result;
     }
-    return { ok: true, matched: pos === filePath.length, invalid: false };
+    return { ok: true, matched: matchFrom(0, 0), invalid: false };
 }
 
 /**
@@ -173,6 +202,11 @@ function globMatchBounded(glob, filePath) {
  */
 const LITERAL_CATCHALL_GLOBS = new Set(["**", "*", "**/*"]);
 
+// Any pattern consisting only of '*' and '/' (e.g. "**/**", "**/**/*",
+// "*/*") can never narrow a selection and is always treated as catch-all,
+// regardless of how the sentinel probe below would score it.
+const ONLY_STAR_SLASH = /^[*/]+$/;
+
 function isCatchAllGlob(glob) {
     if (typeof glob !== "string" || !glob.includes("*")) return false;
     // These three are always treated as catch-all even though a bare '*'
@@ -180,6 +214,7 @@ function isCatchAllGlob(glob) {
     // entry it is still never a meaningful narrowing choice, so it is
     // rejected outright rather than relying solely on the sentinel probe.
     if (LITERAL_CATCHALL_GLOBS.has(glob)) return true;
+    if (ONLY_STAR_SLASH.test(glob)) return true;
     for (const sentinel of CATCHALL_SENTINELS) {
         const result = globMatchBounded(glob, sentinel);
         if (!result.ok || !result.matched) return false;
@@ -192,7 +227,18 @@ function pathMatches(pattern, filePath) {
     if (!pattern.includes("*")) return false;
     const result = globMatchBounded(pattern, filePath);
     if (!result.ok) return false; // invalid/over-bound glob never matches
-    return result.matched;
+    if (result.matched) return true;
+    // `**/` also matches zero directories (src/**/x.js must match src/x.js,
+    // **/x.js must match x.js): try the pattern with those segments removed.
+    let variant = pattern;
+    for (let i = 0; i < GLOB_MAX_STARS && /(^|\/)\*\*\//.test(variant); i++) {
+        variant = variant.replace(/(^|\/)\*\*\//, "$1");
+    }
+    if (variant !== pattern && variant.length > 0) {
+        const alt = globMatchBounded(variant, filePath);
+        if (alt.ok && alt.matched) return true;
+    }
+    return false;
 }
 
 /**
@@ -226,6 +272,11 @@ function validateImpactMap(raw) {
         for (const g of raw.global) {
             if (typeof g !== "string" || g.length === 0 || g.length > GLOB_MAX_LEN) return { ok: false, reason: "invalid-glob" };
             if ((g.match(/\*/g) || []).length > GLOB_MAX_STARS) return { ok: false, reason: "invalid-glob" };
+            // #89 item 1c: a structurally invalid global glob must reject
+            // the whole map rather than silently stop being global (it
+            // would otherwise just never match via pathMatches).
+            if (g.includes("*") && !tokenizeGlob(g).ok) return { ok: false, reason: "invalid-glob" };
+            if (isCatchAllGlob(g)) return { ok: false, reason: "catch-all-glob" };
         }
     }
     for (const e of raw.entries) {
@@ -236,6 +287,7 @@ function validateImpactMap(raw) {
         if (hasGlob && (e.glob.length > GLOB_MAX_LEN || (e.glob.match(/\*/g) || []).length > GLOB_MAX_STARS)) {
             return { ok: false, reason: "invalid-glob" };
         }
+        if (hasGlob && e.glob.includes("*") && !tokenizeGlob(e.glob).ok) return { ok: false, reason: "invalid-glob" };
         if (hasGlob && isCatchAllGlob(e.glob)) return { ok: false, reason: "catch-all-glob" };
         if (!Array.isArray(e.tests)) return { ok: false, reason: "malformed-map" };
         if (e.journeys !== undefined && !Array.isArray(e.journeys)) return { ok: false, reason: "malformed-map" };
@@ -354,6 +406,69 @@ async function getMapAtRevision({ base, relPath, cwd, execFileImpl } = {}) {
     }
 }
 
+/**
+ * True iff `ancestor` is an ancestor of, or equal to, `descendant` in the
+ * git history (`git merge-base --is-ancestor`, execFile, no shell). Both
+ * inputs must already be validated 40-hex SHAs; this never resolves an
+ * arbitrary ref so a malicious/garbage string can't be smuggled in as a
+ * revision. Any git error (unknown object, not-an-ancestor, non-repo, etc.)
+ * resolves to `false` — callers must treat that as "freshness unverified"
+ * and fall back to full, never throw.
+ */
+async function isAncestorOrEqual({ ancestor, descendant, cwd, execFileImpl } = {}) {
+    if (!SHA40.test(ancestor) || !SHA40.test(descendant)) return false;
+    if (ancestor === descendant) return true;
+    const run = execFileImpl || require("child_process").execFile;
+    try {
+        await new Promise((resolve, reject) => {
+            run("git", ["merge-base", "--is-ancestor", ancestor, descendant], { cwd }, (err) => {
+                if (err) reject(err);
+                else resolve();
+            });
+        });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Detect unsafe "dirty tree" input (#89 item 1b): tracked uncommitted
+ * changes or untracked files in the working tree that `git status
+ * --porcelain=v1 -z` reports. Their existence means the files Falcon is
+ * about to analyze/run are not the ones recorded at `head`, so selection
+ * computed purely from committed diffs could miss a real change. Returns
+ * the bounded, normalized list of such paths (empty when the tree is
+ * clean); callers fold this into `changedPaths` or fall back to full.
+ * Never throws on git failure — resolves to `{ ok:false }` instead, which
+ * callers must also treat as unsafe (fall back to full).
+ */
+async function getDirtyTreePaths({ cwd, execFileImpl } = {}) {
+    const run = execFileImpl || require("child_process").execFile;
+    try {
+        const { stdout } = await new Promise((resolve, reject) => {
+            run("git", ["status", "--porcelain=v1", "-z"], { cwd, maxBuffer: 16 * 1024 * 1024, encoding: "buffer" }, (err, stdout, stderr) => {
+                if (err) reject(err);
+                else resolve({ stdout, stderr });
+            });
+        });
+        const buf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(String(stdout), "utf8");
+        const tokens = buf.toString("utf8").split("\u0000").filter((t) => t.length > 0);
+        const paths = [];
+        for (const tok of tokens) {
+            // Each entry is "XY <path>" (and for renames "XY <path>\0<orig>"
+            // handled as separate NUL-split tokens by git); take everything
+            // after the two-char status + space as the path.
+            const p = tok.length > 3 ? tok.slice(3) : "";
+            if (p) paths.push(p);
+        }
+        return { ok: true, paths: normalizeChangedPaths(paths) };
+    } catch (err) {
+        Logger.warning(`Impact: git status failed, treating as unsafe dirty tree (${err && err.code ? err.code : "git-error"})`);
+        return { ok: false, paths: [] };
+    }
+}
+
 function isGlobalChange(filePath, globalGlobs) {
     for (const re of MANDATORY_GLOBAL_GLOBS) if (re.test(filePath)) return true;
     for (const g of globalGlobs || []) if (pathMatches(g, filePath)) return true;
@@ -392,11 +507,33 @@ function buildFull({ allIds, baseRevision, headRevision, mapVersion, mapDigest, 
 /**
  * Pure selector. `optIn` must be true to attempt selection at all (A8/A12 —
  * default full-run is unchanged); `changed` must already be the normalized
- * path list (e.g. from getChangedPaths); `allIds` is the full known test id
- * set; `mandatoryIds` (optional) are gate ids that can never be skipped.
+ * path list (e.g. from getChangedPaths over map.baseRevision..head, per
+ * #89 item 1a); `allIds` is the full known test id set; `mandatoryIds`
+ * (optional) are gate ids that can never be skipped.
+ *
+ * `ancestryVerified` (optional tri-state) replaces the old self-referential
+ * "map.baseRevision === --base" equality check, which always failed because
+ * the trusted map is read via `git show <base>:path` and so can never
+ * contain --base's own SHA. The real freshness check — "is map.baseRevision
+ * a 40-hex SHA that is an ancestor-or-equal of both --base and head" — needs
+ * git and is done by the caller (falcon.js) via `isAncestorOrEqual`; the
+ * caller passes the boolean result here so this function stays pure.
+ *   - true  -> caller verified ancestry; skip the legacy equality check.
+ *   - false -> caller found map.baseRevision is NOT an ancestor/valid SHA
+ *              -> stale-map.
+ *   - undefined -> no git-verified ancestry available (e.g. direct/unit
+ *     callers); fall back to the legacy `baseRevision` equality check so
+ *     pure callers keep working without git.
+ * `mapChanged` (optional boolean) is true when the map file itself differs
+ * between the trusted `--base` commit and `head` (computed by the caller,
+ * since the map's own historical introduction between map.baseRevision and
+ * `--base` is expected and must NOT trip this check) — a PR that edits the
+ * map file after it was trusted at `--base` cannot be allowed to widen its
+ * own selection, so this forces a full run.
  */
-function selectImpacted({ map, changed, allIds, optIn, headRevision, baseRevision, project, mandatoryIds = [] } = {}) {
-    const allIdSet = new Set(allIds || []);
+function selectImpacted({ map, changed, allIds, optIn, headRevision, baseRevision, project, mandatoryIds = [], ancestryVerified, mapChanged } = {}) {
+    const allIdList = Array.isArray(allIds) ? allIds : [];
+    const allIdSet = new Set(allIdList);
     const changedPaths = normalizeChangedPaths(Array.isArray(changed) ? changed : []);
 
     if (!optIn) {
@@ -404,6 +541,9 @@ function selectImpacted({ map, changed, allIds, optIn, headRevision, baseRevisio
     }
     if (map === null || map === undefined) {
         return buildFull({ allIds, headRevision, changedPaths, fullReason: "no-map" });
+    }
+    if (allIdList.length !== allIdSet.size) {
+        return buildFull({ allIds, headRevision, changedPaths, fullReason: "duplicate-test-id" });
     }
     const validated = validateImpactMap(map);
     if (!validated.ok) {
@@ -413,16 +553,28 @@ function selectImpacted({ map, changed, allIds, optIn, headRevision, baseRevisio
     if (project !== undefined && m.project !== project) {
         return buildFull({ allIds, headRevision, changedPaths, mapVersion: m.version, mapDigest: m.mapDigest, fullReason: "project-mismatch" });
     }
-    if (baseRevision !== undefined && m.baseRevision !== baseRevision) {
+    if (ancestryVerified === false) {
         return buildFull({ allIds, headRevision, changedPaths, mapVersion: m.version, mapDigest: m.mapDigest, fullReason: "stale-map" });
     }
+    if (ancestryVerified === undefined && baseRevision !== undefined && m.baseRevision !== baseRevision) {
+        return buildFull({ allIds, headRevision, changedPaths, mapVersion: m.version, mapDigest: m.mapDigest, fullReason: "stale-map" });
+    }
+    if (mapChanged === true) {
+        return buildFull({ allIds, headRevision, changedPaths, mapVersion: m.version, mapDigest: m.mapDigest, fullReason: "map-changed" });
+    }
 
-    // Unknown test ids referenced anywhere in the map are ambiguous.
+    // Unknown or duplicate test ids referenced anywhere in the map are
+    // ambiguous/unsafe.
     for (const e of m.entries) {
+        const seen = new Set();
         for (const id of e.tests) {
             if (typeof id !== "string" || !allIdSet.has(id)) {
                 return buildFull({ allIds, headRevision, changedPaths, mapVersion: m.version, mapDigest: m.mapDigest, fullReason: "ambiguous-map" });
             }
+            if (seen.has(id)) {
+                return buildFull({ allIds, headRevision, changedPaths, mapVersion: m.version, mapDigest: m.mapDigest, fullReason: "duplicate-test-id" });
+            }
+            seen.add(id);
         }
     }
 
@@ -477,6 +629,8 @@ module.exports = {
     validateImpactMap,
     getChangedPaths,
     getMapAtRevision,
+    isAncestorOrEqual,
+    getDirtyTreePaths,
     parseNameStatusZ,
     normalizeChangedPaths,
     globToRegExp,

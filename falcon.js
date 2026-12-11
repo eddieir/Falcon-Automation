@@ -332,14 +332,63 @@ async function computeImpactSelection({ impactArgs, allIds, mandatoryIds = [] } 
     } else {
         map = null; // absent/unreadable base copy: full fallback, never read the working tree copy
     }
+    // #89 item 1a: freshness is "map.baseRevision is an ancestor-or-equal of
+    // both --base and head", verified via git (never the old self
+    // -referential map.baseRevision === --base equality, which can never
+    // hold because the trusted map is read from <base>'s own commit).
+    // Changed paths are then computed over map.baseRevision..head rather
+    // than --base..head, so every change since the map was computed is
+    // considered.
+    let ancestryVerified;
     let changed = [];
-    if (headRevision && /^[0-9a-f]{40}$/.test(headRevision)) {
-        const got = await Impact.getChangedPaths({ base: impactArgs.base, head: headRevision, cwd: __dirname });
-        if (got.ok) changed = got.changed;
+    const haveHead = headRevision && /^[0-9a-f]{40}$/.test(headRevision);
+    if (map && typeof map === "object" && typeof map.baseRevision === "string" && haveHead) {
+        const [ancOfBase, ancOfHead] = await Promise.all([
+            Impact.isAncestorOrEqual({ ancestor: map.baseRevision, descendant: impactArgs.base, cwd: __dirname }),
+            Impact.isAncestorOrEqual({ ancestor: map.baseRevision, descendant: headRevision, cwd: __dirname }),
+        ]);
+        ancestryVerified = ancOfBase && ancOfHead;
+        if (ancestryVerified) {
+            const got = await Impact.getChangedPaths({ base: map.baseRevision, head: headRevision, cwd: __dirname });
+            if (got.ok) changed = got.changed;
+            else ancestryVerified = false; // can't safely enumerate changes -> fail closed
+        }
+    } else if (haveHead) {
+        ancestryVerified = false;
     }
-    return Impact.selectImpacted({
-        map, changed, allIds, optIn: true, headRevision, baseRevision: impactArgs.base, mandatoryIds,
+    // #89 item 1b: an unsafe dirty working tree (tracked uncommitted edits
+    // or untracked files) is folded into the changed-path set so it can
+    // never be silently missed by a selection computed purely from
+    // committed diffs.
+    const dirty = await Impact.getDirtyTreePaths({ cwd: __dirname });
+    if (!dirty.ok) {
+        ancestryVerified = false;
+    } else if (dirty.paths.length > 0) {
+        changed = [...changed, ...dirty.paths];
+    }
+    // #89 item 1b: the map file itself must not have changed between the
+    // TRUSTED `--base` commit and `head` — a PR editing the map after it
+    // was trusted at `--base` cannot be allowed to widen its own
+    // selection. This is a *separate* diff from map.baseRevision..head
+    // above: the map's own historical introduction between
+    // map.baseRevision and `--base` is expected and must not trip this.
+    let mapChanged = false;
+    if (haveHead && /^[0-9a-f]{40}$/.test(impactArgs.base)) {
+        const baseToHead = await Impact.getChangedPaths({ base: impactArgs.base, head: headRevision, cwd: __dirname });
+        if (!baseToHead.ok) mapChanged = true; // can't prove the map is unchanged -> fail closed
+        else mapChanged = baseToHead.changed.includes(impactArgs.select);
+    }
+    // The map's own path legitimately appears in the map.baseRevision..head
+    // diff whenever the map was introduced after map.baseRevision (expected,
+    // historical) — that question is already answered precisely by
+    // `mapChanged` above (base..head only), so exclude it here to avoid a
+    // spurious "unmapped-path" fallback on every selected run.
+    const changedForSelection = changed.filter((p) => p !== impactArgs.select);
+    const result = Impact.selectImpacted({
+        map, changed: changedForSelection, allIds, optIn: true, headRevision, baseRevision: impactArgs.base, project: impactArgs.project,
+        mandatoryIds, ancestryVerified, mapChanged,
     });
+    return result;
 }
 
 /** Coverage totals derived from a page list, for callers that don't build their own. */
