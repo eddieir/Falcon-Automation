@@ -1112,7 +1112,7 @@ Limitations, merge exit codes and CI details: [docs/phase-16-operations.md](../d
 
 ```sh
 # Full autonomous pipeline with live dashboard
-node falcon.js
+node falcon.js --url=http://127.0.0.1:4173
 
 # Same, with the dashboard requiring a token (see CHANGELOG.md#phase-7--dashboard-hardening). Open the
 # printed URL once; it carries ?token=..., which the dashboard swaps for a cookie

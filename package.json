@@ -1,7 +1,7 @@
 {
   "name": "falcon-automation",
   "version": "1.0.0",
-  "description": "AI-Powered Autonomous Testing Framework",
+  "description": "Playwright-based test automation with reviewable, refusal-first locator recovery; no AI provider required",
   "main": "falcon.js",
   "directories": {
     "test": "tests"

@@ -6,6 +6,12 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## Unreleased: first-run safety
+
+- **Breaking:** `--url=<url>` (or `--plan=<file>`) is now required. Falcon no longer defaults to `https://www.saucedemo.com`; a run without a target exits 2.
+- **New:** `--help` / `-h` prints usage and exits 0 without starting a browser or dashboard.
+- **Fixed:** unknown options, positional arguments and `--name value` forms exit 2 instead of being silently ignored.
+
 ## Unreleased: M5/M6 opt-in building blocks
 
 - **New, opt-in:** impact-based journey selection (`--select-impacted`, `--base`, `--full-run`), with full-run fallback on any ambiguity. Partially verified: unit tests exist; end-to-end CLI proof is pending. See [docs/m5-m6-guide.md](docs/m5-m6-guide.md).
