@@ -6,6 +6,10 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## Unreleased: README status refresh
+
+- **Docs:** roadmap shows M2 as in progress and M3, M4 and M5 as partly delivered, with the unmet gates listed. The exploration warning now matches the safe interaction default. Added a "Measured so far" section with the 29-case healing corpus results and its limits.
+
 ## Unreleased: first-run safety
 
 - **Breaking:** `--url=<url>` (or `--plan=<file>`) is now required. Falcon no longer defaults to `https://www.saucedemo.com`; a run without a target exits 2.
