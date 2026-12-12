@@ -24,7 +24,7 @@ Falcon brings discovery, execution, recovery, and review into one workflow:
 | --- | --- |
 | Spend less time repairing selectors | Retries, approved replacements, local evidence matching, and optional AI-assisted recovery for clicks, text entry, and dropdown selection. |
 | Explore an unfamiliar application | A bounded crawl that discovers pages and generates interaction scenarios from their DOM. |
-| Understand what a run actually covered | Page-level coverage, explicit reasons for untested pages, and pass/fail/skip results. Today a pass means the interaction succeeded; reporting verified business outcomes separately is planned for [M1](#roadmap). |
+| Understand what a run actually covered | Page-level coverage, explicit reasons for untested pages, and pass/fail/skip results. Without an approved business contract, a pass means the interaction succeeded. Approved contracts add verified-outcome reporting; a strict `--require-verified` mode is not in the code yet (see [M1](#roadmap)). |
 | Review recovery decisions | Scoped locator proposals, approve/reject controls, rollback, and persisted decision history. |
 | Investigate unstable tests | Repeated execution, flaky-scenario tracking, quarantine review, and run-history trends. |
 | Fit into an existing delivery workflow | CLI execution, GitHub Actions, reports, page-level parallelism, and deterministic sharding. |
@@ -104,6 +104,21 @@ Copy the identity and current proposal ID from the review output. Old `LocatorSt
 
 Local matching needs previously captured evidence with a stable identifier. It is designed to decline when that evidence is missing or ambiguous. Healing also does not establish business correctness: retain assertions that verify the intended outcome.
 
+<a id="measured-so-far"></a>
+
+## Measured so far
+
+Falcon's local recovery is scored on a built-in corpus of 29 locator-change cases (`docs/benchmarks/healing-postchange.json`). Reproduce it with `npm run healing:benchmark`.
+
+| Outcome | Cases |
+| --- | --- |
+| Correct heal (the right element was chosen) | 14 |
+| False heal (a wrong element was chosen) | 0 |
+| Refused (ambiguous or contradictory evidence) | 14 |
+| No candidate found | 1 |
+
+Conditions: the corpus was written by the Falcon team, runs on local fixtures and does not include applications the team did not write. It shows how the matcher behaves on these 29 cases, not what share of a real suite it would repair. External-application accuracy is tracked as [G-05](docs/CAPABILITY-TRUTH-TABLE.md) (CAP-24, PARTIAL).
+
 <a id="installation"></a>
 
 ## Quick start
@@ -112,7 +127,7 @@ For a one-command local check with no API key, run `npm run demo` after installi
 
 **Prerequisites:** Git, Node.js **22 or newer**, and npm. CI uses Node.js 24.
 
-> **Use a local fixture, staging, or disposable test environment.** Discovery clicks links and buttons and fills real controls. These actions can change application data, even before a recovery proposal is approved. Do not point autonomous exploration at production.
+> **Use a local fixture, staging, or disposable test environment.** By default Falcon skips controls that look destructive (see [safe interaction](#safe-interaction-by-default)), but that is a heuristic on visible names, not a guarantee. A misleading label, `--interaction=unrestricted`, `--allow-action`, and inputs filled during exploration can still change application data, even before a recovery proposal is approved. Do not point autonomous exploration at production.
 
 ### 1. Install
 
@@ -154,7 +169,7 @@ To watch Chromium as it runs, set `HEADLESS=false` in `.env`. Stop the fixture w
 
 ### Safe interaction by default
 
-Falcon no longer presses every button it finds. By default it follows same-origin links and presses ordinary buttons, but it **skips** anything that looks destructive or state-changing: controls (and link targets) named like delete, remove, pay, purchase, order, submit, confirm, send, transfer, reset, cancel, logout or sign out, and every form submit button. Skipped controls are logged, listed under `skippedElements` in the exploration log, and generated test steps for them appear in the report as `skipped` with the reason, not as passes.
+By default Falcon does not press every control it finds. It follows same-origin links and presses ordinary buttons, but it **skips** anything that looks destructive or state-changing: controls (and link targets) named like delete, remove, pay, purchase, order, submit, confirm, send, transfer, reset, cancel, logout or sign out, and every form submit button. Skipped controls are logged, listed under `skippedElements` in the exploration log, and generated test steps for them appear in the report as `skipped` with the reason, not as passes.
 
 | Mode | Flag | What Falcon does |
 |---|---|---|
@@ -336,13 +351,15 @@ gantt
     M0 Competitive evidence baseline    :done, m0, 2026-10-23, 2026-11-13
     M1 Trustworthy Alpha                :done, m1, 2026-10-27, 2026-11-10
 
-    section Next
-    M2 Secure Technical Preview         :m2, 2027-01-11, 2027-02-19
+    section In progress
+    M2 Secure Technical Preview         :active, m2, 2026-12-09, 2027-02-19
+
+    section Partly delivered
+    M3 Verified Self-Healing            :active, m3, 2026-12-09, 2027-03-26
+    M4 Developer Beta                   :active, m4, 2026-12-09, 2027-05-07
+    M5 Efficient CI                     :active, m5, 2026-12-09, 2027-06-18
 
     section Planned
-    M3 Verified Self-Healing            :m3, 2027-02-22, 2027-03-26
-    M4 Developer Beta                   :m4, 2027-03-29, 2027-05-07
-    M5 Efficient CI                     :m5, 2027-05-10, 2027-06-18
     M6 Enterprise Operations            :m6, 2027-06-21, 2027-08-13
     M7 Customer Pilot                   :m7, 2027-08-16, 2027-09-24
     M8 Advanced QA                      :m8, 2027-09-27, 2027-12-03
@@ -353,10 +370,10 @@ gantt
 | --- | --- | --- | --- |
 | [M0 — Competitive evidence baseline](https://github.com/eddieir/Falcon-Automation/milestone/1) | 13 Nov 2026 | ✅ Done | A public record of what works today, with evidence behind every claim |
 | [M1 — Trustworthy Alpha](https://github.com/eddieir/Falcon-Automation/milestone/2) | 8 Jan 2027 | 🟢 Issues closed 10 Nov 2026; known exclusions below | Results that show green only when your business checks pass, not just when clicks succeed |
-| [M2 — Secure Technical Preview](https://github.com/eddieir/Falcon-Automation/milestone/3) | 19 Feb 2027 | 🟡 In progress: safe interaction default and single-account login shipped; per-role logins (#82) open; #80 blocked on owner decisions and an independent human reviewer | Safe exploration by default, and isolated test logins for each user role |
-| [M3 — Verified Self-Healing](https://github.com/eddieir/Falcon-Automation/milestone/4) | 26 Mar 2027 | ⚪ Planned | Measured, explainable healing that you can review and undo |
-| [M4 — Developer Beta](https://github.com/eddieir/Falcon-Automation/milestone/5) | 7 May 2027 | ⚪ Planned | Bring your Playwright tests in, take clean Playwright tests out, and get started in five minutes |
-| [M5 — Efficient CI](https://github.com/eddieir/Falcon-Automation/milestone/6) | 18 Jun 2027 | ⚪ Planned | Faster, cheaper CI that runs only the affected tests, within time and AI-cost limits |
+| [M2 — Secure Technical Preview](https://github.com/eddieir/Falcon-Automation/milestone/3) | 19 Feb 2027 | 🟡 In progress: safe interaction default and single-account login shipped; per-role logins (#82) and the #81 refusal-evidence follow-up are open; no independent human security review has been recorded | Safe exploration by default, and isolated test logins for each user role |
+| [M3 — Verified Self-Healing](https://github.com/eddieir/Falcon-Automation/milestone/4) | 26 Mar 2027 | 🟡 Partly delivered: corpus, matching and undo issues (#83 to #85) closed 9 Dec 2026; no results on applications the team did not write yet | Measured, explainable healing that you can review and undo |
+| [M4 — Developer Beta](https://github.com/eddieir/Falcon-Automation/milestone/5) | 7 May 2027 | 🟡 Partly delivered: import, export and the local demo (#86 to #88) closed 9 Dec 2026; supported subset only, no hosted or customer evidence | Bring your Playwright tests in, take clean Playwright tests out, and get started in five minutes |
+| [M5 — Efficient CI](https://github.com/eddieir/Falcon-Automation/milestone/6) | 18 Jun 2027 | 🟡 Partly delivered: opt-in impact selection, budgets and failure clusters are in main; #89 to #91 are still open | Faster, cheaper CI that runs only the affected tests, within time and AI-cost limits |
 | [M6 — Enterprise Operations](https://github.com/eddieir/Falcon-Automation/milestone/7) | 13 Aug 2027 | ⚪ Planned | Team roles, audit trails, and retention controls for larger organizations |
 | [M7 — Customer Pilot](https://github.com/eddieir/Falcon-Automation/milestone/8) | 24 Sep 2027 | ⚪ Planned | Results from real design-partner pilots, plus a cost and ROI model |
 | [M8 — Advanced QA](https://github.com/eddieir/Falcon-Automation/milestone/9) | 3 Dec 2027 | ⚪ Planned | Accessibility, visual, and API checks inside the same customer journeys |
@@ -418,7 +435,7 @@ gantt
 
 #### M2 — Secure Technical Preview · target 19 Feb 2027 · 🟡 In progress
 
-**Shipped so far:** [safe interaction by default](#safe-interaction-by-default), and [form login and `storageState` reuse](#authenticated-applications) for one account per run. Not yet: isolated logins per user role (#82), authentication with `--workers` or `--shard`, MFA or cross-origin SSO, and the independent security review (#80).
+**Shipped so far:** [safe interaction by default](#safe-interaction-by-default), and [form login and `storageState` reuse](#authenticated-applications) for one account per run. Not yet: isolated logins per user role (#82), authentication with `--workers` or `--shard`, MFA or cross-origin SSO, and an independent human security review (none recorded; #80 was closed as not planned on 12 Dec 2026).
 
 **Done when:** Destructive actions are blocked by default, with a visible reason. Each user role runs in its own browser context, with no shared sessions or leaked secrets. An independent human security review signs off.
 
@@ -432,13 +449,18 @@ gantt
     tickInterval 1week
     todayMarker off
 
-    section Scope
-    Security review gates (#80)                   :t1, 2027-01-11, 2027-01-30
-    Risky actions blocked by default (#81)        :t2, 2027-01-25, 2027-02-11
+    section Done
+    Safe interaction default (PR #162)            :done, t2, 2026-12-09, 2026-12-10
+    Form login and storageState (PR #161)         :done, t4, 2026-12-09, 2026-12-10
+
+    section Open
+    Refusal evidence follow-up (#81)              :t1, 2027-01-11, 2027-02-11
     Isolated logins per user role (#82)           :t3, 2027-02-01, 2027-02-18
 ```
 
-#### M3 — Verified Self-Healing · target 26 Mar 2027 · ⚪ Planned
+#### M3 — Verified Self-Healing · target 26 Mar 2027 · 🟡 Partly delivered
+
+**Delivered so far:** the 29-case healing corpus and metrics (#83), stricter matching and replay (#84), and explain/approve/rollback review (#85), all closed on 9 Dec 2026 (see [Measured so far](#measured-so-far)). **Not met:** accuracy on applications the Falcon team did not write; the corpus is Falcon-authored ([G-05](docs/CAPABILITY-TRUTH-TABLE.md)).
 
 **Done when:** Healing accuracy, wrong-action and refusal rates are published reproducibly, including on applications the Falcon team did not write. Ambiguous matches are refused, and every repair can be traced and undone.
 
@@ -458,7 +480,9 @@ gantt
     Explain and undo every repair (#85)           :t3, 2027-03-15, 2027-03-27
 ```
 
-#### M4 — Developer Beta · target 7 May 2027 · ⚪ Planned
+#### M4 — Developer Beta · target 7 May 2027 · 🟡 Partly delivered
+
+**Delivered so far:** static import of a supported Playwright TypeScript subset, export, and `npm run demo` (#86 to #88, closed 9 Dec 2026). **Not met:** Falcon is not installable as an npm package, and the demo and import evidence is limited to local fixtures (CAP-31, CAP-32 are PARTIAL).
 
 **Done when:** Playwright suites import without running their code, and anything unsupported is listed rather than skipped. Exported tests compile and pass. A first run works on Node.js 22 and 24 without an API key.
 
@@ -478,7 +502,9 @@ gantt
     Five-minute onboarding (#88)                  :t3, 2027-04-19, 2027-05-08
 ```
 
-#### M5 — Efficient CI · target 18 Jun 2027 · ⚪ Planned
+#### M5 — Efficient CI · target 18 Jun 2027 · 🟡 Partly delivered
+
+**Delivered so far:** opt-in impact selection, run budgets, failure clusters, retention and signed audit export, all off by default (CAP-33 to CAP-38, [guide](docs/m5-m6-guide.md)). **Not met:** #89 to #91 are open; impact selection and budgets have unit-level evidence only, and cluster quality is measured on a synthetic fixture.
 
 **Done when:** If the impact of a change is unknown, the full relevant test set runs. A run that hits its budget reports PARTIAL or UNKNOWN, never PASSED. Related failures are grouped without hiding different root causes.
 
