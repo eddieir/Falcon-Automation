@@ -615,4 +615,31 @@ test("YAML-MIGRATION: compact `- uses:` sequence at the same indent as `steps:` 
     assert.strictEqual(r.ok, true, JSON.stringify(r.problems));
 });
 
+test("CASE-1: a case-variant permissions key (Permissions: write-all) is flagged at top level and job level", () => {
+    const top = "Permissions: write-all\non: pull_request\njobs:\n  a:\n    steps:\n" + PINNED;
+    const job = "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    PERMISSIONS: write-all\n    steps:\n" + PINNED;
+    for (const t of [top, job]) {
+        const r = lintWorkflowText(t);
+        assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+        assert.strictEqual(r.ok, false);
+    }
+});
+
+test("CASE-2: a case-variant permissions key smuggled via a merge key is still flagged", () => {
+    const text = "x: &x\n  Permissions: write-all\npermissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    <<: *x\n    steps:\n" + PINNED;
+    const r = lintWorkflowText(text);
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+});
+
+test("CASE-3: a case-variant uses key (Uses: ...) with an unpinned ref is flagged as UNPINNED_ACTION", () => {
+    const text = "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    steps:\n      - Uses: actions/checkout@v4\n";
+    const r = lintWorkflowText(text);
+    assert.ok(r.problems.some((p) => p.code === "UNPINNED_ACTION"), JSON.stringify(r.problems));
+});
+
+test("CASE: negative control -- the lowercase spelling stays unaffected (still safe/clean when scoped and pinned)", () => {
+    const r = lintWorkflowText(perm() + "on:\n  pull_request: {}\n" + job());
+    assert.strictEqual(r.ok, true, JSON.stringify(r.problems));
+});
+
 process.stdout.write(`\n${passed} passing\n`);

@@ -180,6 +180,25 @@ function keyText(pair, doc) {
 }
 
 /**
+ * Case-insensitive match for a structural/policy key name (`permissions`,
+ * `uses`). GitHub Actions itself only recognizes the exact lowercase key,
+ * but this lint stays fail-closed/over-inclusive on a case variant (e.g.
+ * `Permissions: write-all`) rather than assuming it is silently ignored.
+ */
+function keyIs(pair, doc, name) {
+    const k = keyText(pair, doc);
+    return k !== null && k.toLowerCase() === name;
+}
+
+/** Case-insensitive lookup of a key name in an effectiveMapEntries() map. */
+function getCI(effMap, name) {
+    for (const [k, v] of effMap) {
+        if (k.toLowerCase() === name) return v;
+    }
+    return undefined;
+}
+
+/**
  * Resolve a map node's effective entries after applying any merge keys
  * (`<<`): entries from merge-sourced anchors are merged first (later merge
  * sources override earlier ones, per YAML merge-key semantics), then the
@@ -270,7 +289,7 @@ function walkForUnsafePermissions(node, doc, visited, depth) {
     visited.add(node);
     if (YAML.isMap(node)) {
         for (const pair of node.items) {
-            if (!isMergePair(pair) && keyText(pair, doc) === "permissions") {
+            if (!isMergePair(pair) && keyIs(pair, doc, "permissions")) {
                 if (classifyPermissionsNode(pair.value, doc) === "unsafe") return true;
             }
             if (isMergePair(pair)) {
@@ -281,7 +300,8 @@ function walkForUnsafePermissions(node, doc, visited, depth) {
                     if (YAML.isMap(resolved)) {
                         const eff = effectiveMapEntries(resolved, doc, new Set(), 0);
                         if (eff === null) return true;
-                        if (eff.has("permissions") && classifyPermissionsNode(eff.get("permissions").value, doc) === "unsafe") {
+                        const permEntry = getCI(eff, "permissions");
+                        if (permEntry && classifyPermissionsNode(permEntry.value, doc) === "unsafe") {
                             return true;
                         }
                     }
@@ -314,7 +334,7 @@ function collectUsesProblems(node, doc, visited, depth, lineCounter, problems, c
     let boundsExceeded = false;
     if (YAML.isMap(node)) {
         for (const pair of node.items) {
-            if (keyText(pair, doc) === "uses" && YAML.isScalar(pair.value)) {
+            if (keyIs(pair, doc, "uses") && YAML.isScalar(pair.value)) {
                 counters.usesCount++;
                 const val = (scalarText(pair.value) || "").trim();
                 if (!SHA_USES_RE.test(val)) {
