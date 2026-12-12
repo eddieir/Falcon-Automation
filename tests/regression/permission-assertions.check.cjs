@@ -401,6 +401,30 @@ test("P10 hidden-but-present is not absent: a CSS-hidden #delete fails the absen
     assert.strictEqual(by["delete-absent"].assertion.outcome, "ui_present");
 });
 
+test("P11 FALCON_IDENTITIES_PATH outside the OS temp directory is refused, never silently falls back", async () => {
+    const assertions = [
+        { id: "admin-access", required: true, check: "accessEquals", locator: "authz:access", expected: "allowed", source: accessSource("/api/admin", "admin", "admin"), provenance: prov },
+    ];
+    const ctx = await setup({ role: "admin", assertions, journeyId: "outside-tmp-journey" });
+    const outside = FALCON; // real, existing file, but not under os.tmpdir()
+    const r = await new Promise((resolve) => {
+        const child = spawn(process.execPath, [FALCON, "--plan=plan.json", "--no-dashboard", `--store-root=${ctx.store}`], {
+            cwd: ctx.dir,
+            env: {
+                ...process.env, CI: "1", FALCON_RUN_HISTORY: "off", FALCON_IDENTITIES_PATH: outside,
+                OPENAI_API_KEY: "sk-fixture-unused-0000000000000000", OPENAI_BASE_URL: `http://127.0.0.1:${llm.address().port}`,
+            },
+        });
+        let out = "";
+        child.stdout.on("data", (d) => { out += d; });
+        child.stderr.on("data", (d) => { out += d; });
+        child.on("close", (code) => resolve({ code, out }));
+    });
+    assert.notStrictEqual(r.code, 0, r.out);
+    assert.ok(r.out.includes("temp directory"), r.out);
+    assert.ok(!fs.existsSync(path.join(ctx.dir, "reports", "test-report.json")), "a rejected override must never silently fall back to a real run");
+});
+
 test("runtime made zero LLM requests across every run", () => {
     assert.strictEqual(llmHits, 0);
 });

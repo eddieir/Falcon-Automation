@@ -555,9 +555,15 @@ const runEntryPageOnly = async (context, url, emit, repeatCount = 1, providerCon
  * `FALCON_LOCATOR_SALT`: tests use this to point at a private, per-run file
  * instead of mutating the shared repo-root fixture (see GH #164: concurrent
  * regression files racing on that one shared file produced intermittent
- * `unavailable` accessEquals outcomes). The override still resolves through
- * `LocalSource.readFileJson`'s own-directory confinement, so an unsafe path
- * (symlink, outside its own directory) still fails closed.
+ * `unavailable` accessEquals outcomes). Since this value can come from the
+ * environment (including `.env`), it is deliberately restricted to the OS
+ * temp directory — never an operator-chosen arbitrary path — checked by
+ * realpath (so a `/var` -> `/private/var` symlink on macOS, or any other
+ * symlink hop, is resolved before the containment check). An override
+ * outside that boundary, or one that fails to resolve, is a hard
+ * misconfiguration: falcon.js exits with a clear error rather than silently
+ * falling back to the default path. The resolved override still also goes
+ * through `LocalSource.readFileJson`'s own-directory confinement.
  */
 const loadIdentitiesFor = async (binding) => {
     const needs = Boolean(
@@ -565,13 +571,32 @@ const loadIdentitiesFor = async (binding) => {
         && binding.contract.assertions.some((a) => a.check === "accessEquals")
     );
     if (!needs) return {};
+    const path = require("path");
+    const override = typeof process.env.FALCON_IDENTITIES_PATH === "string" ? process.env.FALCON_IDENTITIES_PATH.trim() : "";
+    let relFile = "fixtures/identities.json";
+    let baseDir = __dirname;
+    if (override) {
+        const fs = require("fs");
+        const os = require("os");
+        let realOverride, realTmp;
+        try {
+            realOverride = fs.realpathSync(override);
+            realTmp = fs.realpathSync(os.tmpdir());
+        } catch {
+            Logger.error("❌ FALCON_IDENTITIES_PATH must point to an existing file; it did not resolve.");
+            process.exit(2);
+        }
+        const rel = path.relative(realTmp, realOverride);
+        const inside = rel !== "" && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel);
+        if (!inside) {
+            Logger.error("❌ FALCON_IDENTITIES_PATH must resolve inside the OS temp directory.");
+            process.exit(2);
+        }
+        relFile = path.basename(realOverride);
+        baseDir = path.dirname(realOverride);
+    }
     try {
         const LocalSource = require("./src/core/outcome/LocalSource");
-        const override = typeof process.env.FALCON_IDENTITIES_PATH === "string" ? process.env.FALCON_IDENTITIES_PATH.trim() : "";
-        const path = require("path");
-        const [relFile, baseDir] = override && path.isAbsolute(override)
-            ? [path.basename(override), path.dirname(override)]
-            : ["fixtures/identities.json", __dirname];
         const read = await LocalSource.readFileJson(relFile, baseDir);
         if (read.ok && read.body && typeof read.body === "object") return structuredClone(read.body);
     } catch {
