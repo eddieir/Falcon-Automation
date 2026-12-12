@@ -144,6 +144,8 @@ In a second terminal, from the same directory:
 node falcon.js --url=http://127.0.0.1:4173 --max-pages=5 --budget-ms=120000
 ```
 
+`--url` (or `--plan`) is required. `node falcon.js --help` lists every option; an unknown option stops the run with exit code 2.
+
 Open the dashboard URL printed in the terminal; the default is `http://localhost:3000`. Review the execution events, result totals, and pages omitted by the limits. The default configuration keeps the dashboard available for 60 seconds after completion; increase `DASHBOARD_LINGER_MS` in `.env` before a presentation if needed.
 
 **No API key or database is needed for this walkthrough.** With the fresh configuration above, Tier 3 is disabled. A first run collects evidence; it does not guarantee that a healing event will occur. This fixture walkthrough demonstrates discovery and execution.
@@ -351,7 +353,7 @@ gantt
 | --- | --- | --- | --- |
 | [M0 — Competitive evidence baseline](https://github.com/eddieir/Falcon-Automation/milestone/1) | 13 Nov 2026 | ✅ Done | A public record of what works today, with evidence behind every claim |
 | [M1 — Trustworthy Alpha](https://github.com/eddieir/Falcon-Automation/milestone/2) | 8 Jan 2027 | 🟢 Issues closed 10 Nov 2026; known exclusions below | Results that show green only when your business checks pass, not just when clicks succeed |
-| [M2 — Secure Technical Preview](https://github.com/eddieir/Falcon-Automation/milestone/3) | 19 Feb 2027 | 🟡 Next; #80 blocked on owner decisions and an independent human reviewer | Safe exploration by default, and isolated test logins for each user role |
+| [M2 — Secure Technical Preview](https://github.com/eddieir/Falcon-Automation/milestone/3) | 19 Feb 2027 | 🟡 In progress: safe interaction default and single-account login shipped; per-role logins (#82) open; #80 blocked on owner decisions and an independent human reviewer | Safe exploration by default, and isolated test logins for each user role |
 | [M3 — Verified Self-Healing](https://github.com/eddieir/Falcon-Automation/milestone/4) | 26 Mar 2027 | ⚪ Planned | Measured, explainable healing that you can review and undo |
 | [M4 — Developer Beta](https://github.com/eddieir/Falcon-Automation/milestone/5) | 7 May 2027 | ⚪ Planned | Bring your Playwright tests in, take clean Playwright tests out, and get started in five minutes |
 | [M5 — Efficient CI](https://github.com/eddieir/Falcon-Automation/milestone/6) | 18 Jun 2027 | ⚪ Planned | Faster, cheaper CI that runs only the affected tests, within time and AI-cost limits |
@@ -394,7 +396,7 @@ gantt
 All four M1 issues (#79, #125, #77, #78) are closed on GitHub. Closure is not full delivery of every planned item. Not delivered in M1:
 
 - A CLI discovery flag, and `JourneyExplorer` use inside site sweeps. #78 delivered a library module only (PR #142), proven on local fixtures. See [journey discovery](docs/journey-discovery.md).
-- Real-site validation, and form entry, login or multi-tab exploration. Discovery is click-only.
+- Real-site validation, form entry during discovery, and multi-tab exploration. Discovery follows clicks only. Signing in before a run arrived later (see [Authenticated applications](#authenticated-applications)).
 - Strict `--require-verified` CLI mode, dashboard and Allure agreement (#79 follow-up). It is not in the code today.
 
 These stay planned future work without a committed date.
@@ -414,7 +416,9 @@ gantt
     Journey discovery library (#78)               :done, t4, 2026-11-02, 2026-11-10
 ```
 
-#### M2 — Secure Technical Preview · target 19 Feb 2027 · 🟡 Next
+#### M2 — Secure Technical Preview · target 19 Feb 2027 · 🟡 In progress
+
+**Shipped so far:** [safe interaction by default](#safe-interaction-by-default), and [form login and `storageState` reuse](#authenticated-applications) for one account per run. Not yet: isolated logins per user role (#82), authentication with `--workers` or `--shard`, MFA or cross-origin SSO, and the independent security review (#80).
 
 **Done when:** Destructive actions are blocked by default, with a visible reason. Each user role runs in its own browser context, with no shared sessions or leaked secrets. An independent human security review signs off.
 
@@ -428,7 +432,7 @@ gantt
     tickInterval 1week
     todayMarker off
 
-    section Planned
+    section Scope
     Security review gates (#80)                   :t1, 2027-01-11, 2027-01-30
     Risky actions blocked by default (#81)        :t2, 2027-01-25, 2027-02-11
     Isolated logins per user role (#82)           :t3, 2027-02-01, 2027-02-18

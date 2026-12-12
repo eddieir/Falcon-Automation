@@ -44,7 +44,7 @@
  *
  * Phase 1/2 fixes (retained):
  *   const → let for uiIssues, TestRunner arity, executeExploratoryTest args,
- *   headless env var respected, --url= optional (defaults to saucedemo).
+ *   headless env var respected.
  */
 
 require("dotenv").config({ quiet: true });
@@ -52,6 +52,7 @@ const { chromium }    = require("playwright");
 const DOMIssueScanner = require("./src/core/DOMIssueScanner");
 const ClickExplorer   = require("./src/core/ClickExplorer");
 const Authenticator   = require("./src/core/Authenticator");
+const CliArgs         = require("./src/core/CliArgs");
 const TestRunner      = require("./src/core/TestRunner");
 const TestGenerator   = require("./src/core/TestGenerator");
 const SiteSweep       = require("./src/core/SiteSweep");
@@ -69,8 +70,6 @@ const { isKeyShapedValue } = require("./src/core/llm/transport/guardedFetch");
 const ContractCli      = require("./src/core/outcome/ContractCli");
 const ExecutionBinding = require("./src/core/outcome/ExecutionBinding");
 const JourneyCoordinator = require("./src/core/outcome/JourneyCoordinator");
-
-const DEFAULT_URL = "https://www.saucedemo.com";
 
 /**
  * Phase 15 — run history. Ledger options for this process.
@@ -657,6 +656,17 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         process.exit(1);
     }
 
+    if (CliArgs.wantsHelp(args)) {
+        process.stdout.write(`${CliArgs.USAGE}\n`);
+        return;
+    }
+    const argError = CliArgs.unknownArgError(args);
+    if (argError) {
+        Logger.error(`❌ ${argError}`);
+        await Logger.flush();
+        process.exit(2);
+    }
+
     // #89/#91 (opt-in, Phase 17): --select-impacted/--base/--full-run and the
     // --max-*/--budget-global-cap flags are strict and validated before any
     // other work. Unset (the default) leaves every existing exit code and
@@ -788,8 +798,14 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
     let identities = await loadIdentitiesFor(contractBinding);
 
     const urlArg      = args.find((a) => a.startsWith("--url="));
-    const rawUrl      = urlArg ? urlArg.slice("--url=".length) : (savedPlan ? savedPlan.url : DEFAULT_URL);
-    const url         = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
+    const rawUrl      = urlArg ? urlArg.slice("--url=".length) : (savedPlan ? savedPlan.url : "");
+    const url         = !rawUrl || rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
+    // No default target: Falcon never crawls a site the operator did not name. `merge` crawls nothing.
+    if (!urlArg && !savedPlan && !multiJourney && args[0] !== "merge") {
+        Logger.error("❌ --url=<url> is required (or --plan=<file>). Run with --help.");
+        await Logger.flush();
+        process.exit(2);
+    }
     if (savedPlan && new URL(url).origin !== new URL(savedPlan.url).origin) {
         Logger.error("❌ --url does not match the origin of the saved plan's URL.");
         await Logger.flush();
@@ -899,10 +915,6 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         process.exit(1);
     }
     const providerContext = invocationResult.context;
-
-    if (!urlArg && !savedPlan && !multiJourney) {
-        Logger.info(`ℹ️  No --url supplied — defaulting to ${DEFAULT_URL}`);
-    }
 
     const headless = process.env.HEADLESS !== "false";
 

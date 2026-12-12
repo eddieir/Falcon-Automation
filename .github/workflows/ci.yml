@@ -255,7 +255,7 @@ jobs:
 
       # ── Autonomous exploration (no dashboard in CI) ─────────────────────────
       - name: Run Falcon autonomous pipeline
-        run: node falcon.js --no-dashboard --repeat=3
+        run: node falcon.js --no-dashboard --repeat=3 --url=https://www.saucedemo.com
 
       # Runs even if the pipeline step above failed — the exact case where a
       # new failure sample must be persisted for D2/quarantine to accumulate.
