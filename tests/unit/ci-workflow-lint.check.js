@@ -214,8 +214,12 @@ test("item6: permissions: write-all is flagged when a flow mapping's value is pu
 });
 
 test("item6: negative control -- a multi-line flow mapping with scoped permissions is not flagged", () => {
-    const clean = jobWrap("x: {b: {permissions: {\n    contents: read\n}}}");
-    assert.ok(!lintWorkflowText(clean).problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), clean);
+    // Closing braces for a multi-line flow collection in block context must
+    // be indented past the enclosing key's own column, or real YAML (unlike
+    // the previous hand-rolled parser) rejects it as BAD_INDENT.
+    const clean = jobWrap("x: {b: {permissions: {\n        contents: read\n      }}}");
+    const r = lintWorkflowText(clean);
+    assert.ok(!r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS" || p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
 });
 
 test("item6: negative control -- a block permissions: whose scoped mapping is on the next lines is not flagged", () => {
@@ -347,11 +351,17 @@ test("SEC-2: a flow mapping holding permissions:write-all pushed onto the next l
     assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
 });
 
-test("SEC-3: a tagged mapping value (b: !!map) is rejected as an unsupported construct", () => {
+test("SEC-3: a tagged mapping value (b: !!map) is a standard, unambiguous YAML construct and is read correctly (not a permissions key, so stays clean)", () => {
+    // The previous hand-rolled parser rejected any `!` tag outright
+    // (UNSUPPORTED_YAML_CONSTRUCT) as a blanket default-deny. The real
+    // parser resolves `!!map` -- a standard core-schema tag confirming an
+    // already-unambiguous mapping -- correctly and without error/warning;
+    // since the tagged value is under key "b", not "permissions", there is
+    // nothing unsafe here.
     const text = "permissions:\n  contents: read\non: pull_request\nb: !!map\n  contents: write\njobs:\n  a:\n    steps:\n" + PINNED;
     const r = lintWorkflowText(text);
-    assert.strictEqual(r.ok, false);
-    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+    assert.ok(!r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT" || p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
+    assert.strictEqual(r.ok, true, JSON.stringify(r.problems));
 });
 
 test("SEC-4: a tagged key (!!str permissions: write-all) is rejected", () => {
@@ -364,30 +374,39 @@ test("SEC-4: a tagged key (!!str permissions: write-all) is rejected", () => {
     );
 });
 
-test('SEC-5: an escaped quoted key ("permi\\x73sions": write-all) is rejected as an unsupported construct', () => {
+test('SEC-5: an escaped quoted key ("permi\\x73sions": write-all) is read correctly (the escape decodes to "permissions") and is rejected as WRITE_ALL_PERMISSIONS', () => {
+    // The real parser decodes the `\x73` escape to `s` while composing the
+    // key, so the key is correctly identified as "permissions" -- the
+    // unsafe value is now caught by the permissions-specific check itself
+    // rather than the blanket unsupported-construct fallback.
     const text = '"permi\\x73sions": write-all\non: pull_request\njobs:\n  a:\n    steps:\n' + PINNED;
     const r = lintWorkflowText(text);
     assert.strictEqual(r.ok, false);
-    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
 });
 
-test("SEC-6: an aliased key (*k : write-all, where k anchors the string \"permissions\") is rejected as an unsupported construct", () => {
+test("SEC-6: an aliased key (*k : write-all, where k anchors the string \"permissions\") is read correctly and is rejected as WRITE_ALL_PERMISSIONS", () => {
+    // An alias used as a mapping key is standard YAML; the real parser
+    // resolves `*k` to the string "permissions" when composing the key, so
+    // this is caught by the permissions-specific check.
     const text =
         "k: &k permissions\npermissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    *k : write-all\n    steps:\n" +
         PINNED;
     const r = lintWorkflowText(text);
     assert.strictEqual(r.ok, false);
-    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+    assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
 });
 
-test("SEC-7: an explicit key inside a flow mapping ({? permissions : write-all}) is rejected", () => {
+test("SEC-7: an explicit key inside a flow mapping ({? permissions : write-all}) is read correctly and is rejected as WRITE_ALL_PERMISSIONS", () => {
+    // The explicit-key form (`? key : value`) is standard YAML, valid
+    // inside a flow mapping too; the real parser resolves it to a normal
+    // `permissions: write-all` pair, caught by the usual check.
     const text =
         "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    b: {? permissions : write-all}\n    steps:\n" +
         PINNED;
     const r = lintWorkflowText(text);
     assert.strictEqual(r.ok, false);
     assert.ok(r.problems.some((p) => p.code === "WRITE_ALL_PERMISSIONS"), JSON.stringify(r.problems));
-    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
 });
 
 test("SEC-8: permissions: *w, where *w anchors a mapping holding write scopes (not merged via <<), is rejected", () => {
@@ -572,6 +591,28 @@ test("SEC2: negative control -- real repo workflow files still lint clean after 
         const r = lintWorkflowText(text);
         assert.ok(!r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), `${rel}: ${JSON.stringify(r.problems)}`);
     }
+});
+
+// ---- `yaml`-package migration regressions (replacing the hand-written
+// YAML-subset parser): each fixture below was verified to behave
+// incorrectly on the previous parser before this change (see commit
+// history / PR description) -- a lone `\r` not followed by `\n` was let
+// through as clean (ok:true), and valid compact `- uses:` sequences at the
+// same indent as their `steps:` key were incorrectly rejected as
+// UNSUPPORTED_YAML_CONSTRUCT.
+
+test("YAML-MIGRATION: a lone \\r not followed by \\n is rejected fail-closed", () => {
+    const text = "permissions:\n  contents: read\ron: pull_request\njobs:\n  a:\n    steps:\n" + PINNED;
+    const r = lintWorkflowText(text);
+    assert.strictEqual(r.ok, false, JSON.stringify(r.problems));
+    assert.ok(r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT"), JSON.stringify(r.problems));
+});
+
+test("YAML-MIGRATION: compact `- uses:` sequence at the same indent as `steps:` lints clean", () => {
+    const text = "permissions:\n  contents: read\non: pull_request\njobs:\n  a:\n    steps:\n    - uses: actions/checkout@" + "a".repeat(40) + "\n";
+    const r = lintWorkflowText(text);
+    assert.ok(!r.problems.some((p) => p.code === "UNSUPPORTED_YAML_CONSTRUCT" || p.code === "UNPINNED_ACTION" || p.code === "NO_ACTIONS_FOUND"), JSON.stringify(r.problems));
+    assert.strictEqual(r.ok, true, JSON.stringify(r.problems));
 });
 
 process.stdout.write(`\n${passed} passing\n`);
