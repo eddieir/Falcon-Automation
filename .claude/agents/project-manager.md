@@ -2,7 +2,8 @@
 name: project-manager
 description: Plans and tracks Falcon delivery, dependencies, risks, milestones, and handoffs. Use after scope is accepted and during multi-step execution.
 tools: Read, Grep, Glob
-model: claude-sonnet-4-6
+model: claude-sonnet-5-5
+effort: low
 maxTurns: 8
 ---
 

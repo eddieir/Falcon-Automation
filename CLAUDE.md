@@ -8,39 +8,39 @@ Build Falcon as a trustworthy, production-grade, AI-powered Playwright test auto
 
 Use `/production-cycle` for any non-trivial feature, bug, or release. Read-only inspections, typo fixes, and mechanical edits may use the coordinator-only MICRO path where repository governance permits. Once `/production-cycle` starts, its required gates apply, including Release Manager. Delegate by role and keep implementation and approval independent.
 
-The main session coordinates on Sonnet 5.5 at medium effort. Invoke only specialists whose outputs are needed. See the skill for how task classes determine ownership and cycle tiers set dispatch budgets.
+The main session coordinates on `claude-sonnet-5-5` at medium effort (pinned in `.claude/settings.json`, no generic alias). Invoke only specialists whose outputs are needed. See the skill for how task classes determine ownership and cycle tiers set dispatch budgets.
 
-Each agent has an explicit, version-specific model ID in its front matter and a turn limit. This table is the single source of truth for routing (Phase 17 policy, set by the owner; it supersedes the earlier Haiku/Sonnet-only rule):
+Each agent has an explicit, version-specific model ID in its front matter and a turn limit. This table is the single source of truth for routing (Phase 17 policy, set by the owner; revised by the CTO routing brief of 2026-12-10, which retires Sonnet 4.5 and legacy Haiku 4.5 from every operational route). Effort and max turns are ceilings, not targets:
 
-| Role | Model ID |
-|---|---|
-| Production Director (main session) | `claude-sonnet-5-5` |
-| Product Manager | `claude-haiku-4-5` |
-| Product Owner | `claude-haiku-5-5` |
-| Project Manager | `claude-sonnet-4-6` |
-| Solution Architect | `claude-sonnet-5-5` |
-| Developer | `claude-sonnet-5` |
-| QA Engineer | `claude-sonnet-4-5` |
-| Code Reviewer | `claude-sonnet-4-6` |
-| Security Engineer | `claude-opus-5-5` |
-| DevOps Engineer | `claude-sonnet-4-5` |
-| Technical Writer | `claude-haiku-4-5` |
-| Release Manager | `claude-sonnet-4-6` |
-| Market Competitive Intelligence | `claude-haiku-4-5` |
-| Chief of Staff | `claude-sonnet-4-6` |
-| Product Director | `claude-sonnet-4-6` |
-| Chief Architect | `claude-sonnet-5-5` |
-| Solution Designer | `claude-sonnet-4-6` |
-| UX / Product Designer | `claude-haiku-5-5` |
-| AI / Agentic Systems Engineer | `claude-sonnet-4-6` |
-| Developer Experience Engineer | `claude-sonnet-4-5` |
-| Data & Analytics Engineer | `claude-haiku-5-5` |
-| Benchmark & Evaluation Engineer | `claude-sonnet-4-6` |
-| Privacy & Compliance Specialist | `claude-haiku-5-5` |
-| Performance & Reliability Engineer | `claude-sonnet-4-5` |
-| Site Reliability Engineer | `claude-sonnet-4-5` |
-| Customer Validation Strategist | `claude-haiku-4-5` |
-| Technical Product Marketing | `claude-haiku-4-5` |
+| Role | Model ID | Effort | Max turns |
+|---|---|---|---|
+| Production Director (main session) | `claude-sonnet-5-5` | medium | 12 |
+| Product Manager | `claude-haiku-5-5` | low | 8 |
+| Product Owner | `claude-haiku-5-5` | low | 8 |
+| Project Manager | `claude-sonnet-5-5` | low | 8 |
+| Solution Architect | `claude-sonnet-5-5` | medium | 15 |
+| Developer | `claude-sonnet-5` | medium | 30 |
+| QA Engineer | `claude-sonnet-5-5` | medium | 25 |
+| Code Reviewer | `claude-sonnet-4-6` | medium | 10 |
+| Security Engineer | `claude-opus-5-5` | medium | 15 |
+| DevOps Engineer | `claude-sonnet-5-5` | medium | 20 |
+| Technical Writer | `claude-haiku-5-5` | low | 12 |
+| Release Manager | `claude-sonnet-5-5` | medium | 8 |
+| Market Competitive Intelligence | `claude-haiku-5-5` | low | 8 |
+| Chief of Staff | `claude-sonnet-5-5` | low | 8 |
+| Product Director | `claude-sonnet-5-5` | low | 8 |
+| Chief Architect | `claude-sonnet-5-5` | low | 8 |
+| Solution Designer | `claude-sonnet-5-5` | low | 8 |
+| UX / Product Designer | `claude-haiku-5-5` | low | 8 |
+| AI / Agentic Systems Engineer | `claude-sonnet-5-5` | low | 8 |
+| Developer Experience Engineer | `claude-sonnet-5-5` | low | 8 |
+| Data & Analytics Engineer | `claude-haiku-5-5` | low | 8 |
+| Benchmark & Evaluation Engineer | `claude-sonnet-5-5` | low | 8 |
+| Privacy & Compliance Specialist | `claude-haiku-5-5` | low | 8 |
+| Performance & Reliability Engineer | `claude-sonnet-5-5` | low | 8 |
+| Site Reliability Engineer | `claude-sonnet-5-5` | low | 8 |
+| Customer Validation Strategist | `claude-haiku-5-5` | low | 8 |
+| Technical Product Marketing | `claude-haiku-5-5` | low | 8 |
 
 The human CTO holds final authority; there is no AI CTO. The catalog has 27 on-demand roles (see `docs/organization/`), but the Production Director remains the sole routine delivery coordinator and the default dispatch ceilings below do not grow with the catalog.
 
@@ -85,7 +85,7 @@ Choose the smallest sufficient verification set first, then run the full relevan
 - Use `Logger.info`, `Logger.warning`, and `Logger.error`; do not add raw `console.log` in production code.
 - Prefer `fs.promises.*` over synchronous filesystem calls on hot paths.
 - Use `path.join(__dirname, ...)` carefully and verify the resulting path.
-- Use the OpenAI SDK, lazy initialization, and a missing-key fallback; do not add raw OpenAI HTTP calls.
+- Route model calls through the existing LlmProviderRegistry/ProviderContext: the OpenAI SDK for applicable adapters and the existing guarded fixed-host transport for Anthropic and Gemini, with lazy initialization, a missing-key fallback and the budget/semaphore controls; do not add raw HTTP bypasses or new providers.
 - Preserve meaningful process exit codes and test them directly for CI-sensitive behavior.
 - Avoid uncontrolled third-party sites in CI.
 - Never expose, commit, print, or copy secrets. Treat any leaked key as compromised.

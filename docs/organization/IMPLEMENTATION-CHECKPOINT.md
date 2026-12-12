@@ -6,7 +6,7 @@
 | Branch / PR | `feat/ai-organization-27-roles`, Draft PR #120 (not merged) |
 | Owner's local work | `.claude/settings.json` (modified) and `falcon-operating-policy.md` (untracked) in the main checkout, untouched |
 | Scope | `.claude/`, `docs/organization/`, `CLAUDE.md`, `THIRD_PARTY_NOTICES.md`, `.gitignore`, `package.json` (`test:unit` only), two unit checks. No change to `src/`, `falcon.js`, `scripts/`, `.github/`, `package-lock.json` or M1 work |
-| Runtime model check | 27 of 27 agents match the `CLAUDE.md` table (2026-10-27, `claude -p --agent <name>`, `modelUsage`) |
+| Runtime model check | Historical, superseded by the 2026-12-10 routing change: 27 of 27 matched the then-current table (2026-10-27, `claude -p --agent <name>`, `modelUsage`) |
 
 ## Review trail (agent reviews, not independent human review)
 | Gate | Reviewed revision | Verdict |

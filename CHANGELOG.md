@@ -6,6 +6,22 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## Unreleased: M5/M6 opt-in building blocks
+
+- **New, opt-in:** impact-based journey selection (`--select-impacted`, `--base`, `--full-run`), with full-run fallback on any ambiguity. Partially verified: unit tests exist; end-to-end CLI proof is pending. See [docs/m5-m6-guide.md](docs/m5-m6-guide.md).
+- **New, opt-in:** run budgets (`--max-*`, `--budget-global-cap`). Budgets are per process; `--budget-global-cap` with `--shard` exits 2. Unit-tested only. No savings claim.
+- **New:** deterministic failure clusters. Measured on a 500-failure synthetic fixture only.
+- **New:** `scripts/history-retention.js` (plan, apply, export, verify). Retention is dry-run by default. Audit export authenticity requires an operator-provisioned key. Not a compliance control; no RBAC.
+- **New:** CI templates under `docs/ci/` (inactive until copied) and a CodeQL check classifier. GitLab is unverified. Issue #137 stays open.
+- **Fix:** failure-cluster redaction now blanks any URL query-parameter value regardless of key name (not just secret-sounding keys like `token`/`api_key`) and catches mixed-case/all-caps email addresses; added canary-based positive and negative tests so benign text is not over-redacted.
+- **Fix:** impact-selection glob matching handled mixed zero-directory cases incorrectly when a pattern had more than one `**/` segment (e.g. `a/**/b/**/c` failed to match `a/x/b/c`); matching now checks every zero/non-zero combination of those segments, bounded, with the conservative full-run fallback unchanged for unparseable/unsafe patterns.
+- **Fix:** dirty-tree detection mis-parsed `git status --porcelain=v1 -z` rename/copy entries (`R  old -> new`), corrupting the original path; both the original and new paths are now recorded as changed.
+- **Fix:** workflow lint's `permissions: write-all` check missed YAML-tagged (`!!str write-all`) and aliased (anchor/`*ref`) representations; it now resolves those to the plain scalar before matching, same as the existing case-insensitive and quoted-form coverage.
+- **Doc:** `docs/security/codeql-dependabot-policy.md` (#137) amended so an actual `FAILURE` analysis, an unresolved blocking alert, or an unaccepted dependency-audit failure blocks merge outright; only the documented `NEUTRAL_CONFIG_NOT_FOUND` configuration gap may use the alternative evidence procedure, and that procedure is never described as a successful analysis. Manual evidence, exact-head-SHA verification, and the post-merge SLA are unchanged. No repository security settings were changed.
+- Defaults, exit codes and existing report keys are unchanged. Rollback: omit the new flags or revert the commits.
+
+---
+
 ## Healing evidence and Playwright interoperability (#83-#88)
 
 - **Benchmark:** the healing corpus has case categories and a deterministic metrics file. Baseline and post-change results are in `docs/benchmarks/`. The corpus is Falcon-authored and says nothing about accuracy on other applications.

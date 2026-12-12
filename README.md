@@ -307,6 +307,7 @@ The current review audit records decision channels such as CLI and dashboard, no
 | [Capability truth table](docs/CAPABILITY-TRUTH-TABLE.md) | Every promised capability tagged SHIPPED, PARTIAL, PLANNED or UNVERIFIED, with evidence, limits and open gaps. |
 | [Competitive evidence register](docs/research/competitive-evidence-method.md) | How competitor claims are sourced, dated and graded; unknown is not the same as absent. |
 | [Competitive benchmark protocol](docs/research/competitive-benchmark-protocol.md) | Neutral workloads, scoring rules, the scorer and a local run against Playwright, Selenium and Cypress, with its limits. |
+| [M5/M6 guide](docs/m5-m6-guide.md) | Opt-in impact selection, run budgets, failure clusters, retention and signed audit export. Partially implemented; flags are off by default. |
 | [Five-minute start](docs/onboarding.md) | Local demo, moving existing specs, and a container example. |
 | [Playwright migration](docs/playwright-migration.md) | The supported TypeScript subset, export rules and diagnostics. |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Demo, import and export failures. |

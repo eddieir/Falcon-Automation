@@ -354,6 +354,7 @@ const SCANNED_DOCS = [
   path.join(root, "README.md"),
   path.join(root, "HANDOFF.md"),
   path.join(root, "CHANGELOG.md"),
+  path.join(root, "docs", "research", "market-tech-analysis-2026-12.md"),
 ];
 
 test("AC-69 doc-lint: every tracked document carrying claims about Falcon or its competitors has no unqualified superiority or unsupported negative-competitor claim", () => {

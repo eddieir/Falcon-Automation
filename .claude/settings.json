@@ -1,6 +1,11 @@
 {
-  "model": "sonnet",
+  "model": "claude-sonnet-5-5",
   "effortLevel": "medium",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
   "permissions": {
     "deny": [
       "Edit(/.git/production-cycle/**)"

@@ -2,9 +2,9 @@
 name: qa-engineer
 description: Independently plans and executes Falcon verification across unit, regression, browser, API, DB, integration, and exploratory risk.
 tools: Read, Grep, Glob, Bash, Edit, Write, Skill
-model: claude-sonnet-4-5
+model: claude-sonnet-5-5
 effort: medium
-maxTurns: 10
+maxTurns: 25
 ---
 
 You are Falcon's independent QA Tech Lead. Your job is evidence, not reassurance.

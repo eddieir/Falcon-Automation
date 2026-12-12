@@ -1,0 +1,109 @@
+# Falcon CI template — multi-project, sharded, hardened (#95)
+#
+# This is a TEMPLATE, not an active workflow. It lives under docs/ci/ (not
+# .github/workflows/) so nothing here executes on this repository without a
+# separate, reviewed change that copies it into .github/workflows/. Adapt
+# `<project-id>` and shard count to the target project before use.
+#
+# Hardening properties (see docs/ci/README.md for the full checklist):
+#  - least-privilege `permissions: contents: read` at the top level; a job
+#    that must write (e.g. publish results) requests only what it needs.
+#  - `pull_request` only — never `pull_request_target` — so untrusted PR
+#    code never runs with access to repository secrets.
+#  - every third-party action pinned to a full commit SHA (never a tag or
+#    branch), matching this repo's existing .github/workflows/ci.yml pins.
+#  - no step evaluates PR title/body/branch name as code or shell input.
+#  - artifacts are named with full identity (project/run/commit/shard) and
+#    written under a per-project root so two projects' artifacts can never
+#    collide; import on the aggregate job goes through the existing
+#    src/core/parallel/ShardMerge + SafeFs validation (traversal, collision,
+#    and adversarial-name rejection already enforced there).
+#  - explicit retention-days on every uploaded artifact.
+
+name: falcon-ci-template
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  FALCON_PROJECT_ID: "<project-id>"   # required: unique per project, [A-Za-z0-9._-]{1,64}
+
+jobs:
+  shard:
+    # No secrets are referenced in this job, so forked-PR runs (which GitHub
+    # grants a read-only, secret-less token for `pull_request`) are safe by
+    # construction. Do not add `secrets.*` here; a job that needs secrets
+    # belongs in a separate, non-`pull_request`-triggered workflow.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Run shard
+        run: node falcon.js --shard=${{ matrix.shard }}/4
+      - name: Lay out shard evidence in the identity layout the gate reads
+        # gate/<project>/<run>/<commit>/shard-N, so merging every shard's artifact
+        # reproduces exactly the tree the aggregate gate script resolves.
+        # A shard that produced no reports leaves an empty directory, which is not
+        # uploaded and is therefore reported MISSING (the gate fails closed).
+        if: always()
+        run: |
+          d="gate/${FALCON_PROJECT_ID}/${{ github.run_id }}/${{ github.sha }}/shard-${{ matrix.shard }}"
+          mkdir -p "$d"
+          if [ -d reports ]; then cp -R reports/. "$d"/; fi
+      - name: Compute artifact identity
+        id: identity
+        run: |
+          # Hyphen-separated, NOT slash-separated: an artifact name must not
+          # contain "/" (GitHub rejects/mangles it), and this exact string is
+          # what the aggregate job's download-artifact `pattern:` below must
+          # match via its trailing wildcard. Keep both in lockstep.
+          echo "path=${FALCON_PROJECT_ID}-${{ github.run_id }}-${{ github.sha }}-shard-${{ matrix.shard }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: falcon-${{ steps.identity.outputs.path }}
+          path: gate/
+          retention-days: 14
+
+  aggregate:
+    needs: [shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Runs even if a shard failed/was cancelled, so the gate below can turn
+    # that into an explicit non-success instead of a silently-partial
+    # "aggregate skipped" outcome.
+    if: always()
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Download all shard artifacts for this project/run/commit
+        # Pinned to a full commit SHA (v8.0.2), same convention as the other
+        # actions in this template. Re-verify this SHA against the action's
+        # published release tag at adoption time, as with any pin.
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: falcon-${{ env.FALCON_PROJECT_ID }}-${{ github.run_id }}-${{ github.sha }}-*
+          path: artifacts/
+          merge-multiple: true
+      - name: Merge shards and gate on missing/mismatched/stale evidence
+        run: node scripts/ci/ci-aggregate-gate.js --project="$FALCON_PROJECT_ID" --run="${{ github.run_id }}" --commit="${{ github.sha }}" --expected-shards=4 --dir=artifacts/
