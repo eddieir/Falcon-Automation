@@ -6,7 +6,7 @@ Source of truth for the detail: `phase-18-implementation-readiness.md` (sections
 
 ## Owner decision recorded
 
-The repository owner chose to defer Phase 18 and close issue #80 as not planned. The owner also waived independent human review as a condition for merging pull request #163. That waiver is not an approval: C2 independence remains **UNMET**, and no Phase 18 claim may rely on it.
+The repository owner chose to defer Phase 18 and close issue #80 as not planned. The owner also waived independent human review as a condition for merging pull request #163, as recorded in that pull request's description. That waiver is not an approval: C2 independence remains **UNMET**, and no Phase 18 claim may rely on it.
 
 No customer pilot may start while any item below is open.
 
