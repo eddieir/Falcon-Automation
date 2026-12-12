@@ -549,6 +549,15 @@ const runEntryPageOnly = async (context, url, emit, repeatCount = 1, providerCon
  * `unavailable`/`identity_unknown` rather than silently substituting a
  * credential. Always returns a fresh deep copy so concurrent journeys never
  * share a mutable identity object. Never logged.
+ *
+ * `FALCON_IDENTITIES_PATH` (absolute path), when set, overrides the default
+ * `fixtures/identities.json` lookup — the same pattern as
+ * `FALCON_LOCATOR_SALT`: tests use this to point at a private, per-run file
+ * instead of mutating the shared repo-root fixture (see GH #164: concurrent
+ * regression files racing on that one shared file produced intermittent
+ * `unavailable` accessEquals outcomes). The override still resolves through
+ * `LocalSource.readFileJson`'s own-directory confinement, so an unsafe path
+ * (symlink, outside its own directory) still fails closed.
  */
 const loadIdentitiesFor = async (binding) => {
     const needs = Boolean(
@@ -558,7 +567,12 @@ const loadIdentitiesFor = async (binding) => {
     if (!needs) return {};
     try {
         const LocalSource = require("./src/core/outcome/LocalSource");
-        const read = await LocalSource.readFileJson("fixtures/identities.json", __dirname);
+        const override = typeof process.env.FALCON_IDENTITIES_PATH === "string" ? process.env.FALCON_IDENTITIES_PATH.trim() : "";
+        const path = require("path");
+        const [relFile, baseDir] = override && path.isAbsolute(override)
+            ? [path.basename(override), path.dirname(override)]
+            : ["fixtures/identities.json", __dirname];
+        const read = await LocalSource.readFileJson(relFile, baseDir);
         if (read.ok && read.body && typeof read.body === "object") return structuredClone(read.body);
     } catch {
         return {};

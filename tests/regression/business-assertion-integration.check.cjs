@@ -8,14 +8,14 @@
  * assertions. Oracle values (admin/viewer tokens, expected HTTP statuses)
  * are constants below, never read from Falcon's own output.
  *
- * NOTE on fixtures/identities.json: falcon.js resolves the accessEquals
- * identity map from "fixtures/identities.json" relative to falcon.js's own
- * install directory (__dirname of falcon.js), not the plan's cwd — see
- * falcon.js around the `needsIdentities` block. There is no CLI flag or env
- * override. For a Falcon checkout this is also the project root, so this
- * suite writes that file at the real repo root for the duration of the run
- * (test.before) and removes it in test.after, backing up/restoring any
- * pre-existing file so it never clobbers a real one and is never committed.
+ * NOTE on identities: falcon.js resolves the accessEquals identity map from
+ * "fixtures/identities.json" relative to falcon.js's own install directory
+ * by default, not the plan's cwd — see falcon.js around the
+ * `loadIdentitiesFor` block. `FALCON_IDENTITIES_PATH` (absolute path)
+ * overrides that lookup; this suite points it at a private per-run temp
+ * file instead of mutating the shared repo-root fixture (GH #164: multiple
+ * regression files racing on that one shared file produced intermittent
+ * `unavailable` accessEquals outcomes in the full regression run).
  */
 const test = require("node:test");
 const assert = require("node:assert");
@@ -32,14 +32,12 @@ const Contract = require(path.join(R, "src/core/outcome/Contract"));
 const JOURNEY_ID = "admin-delete";
 const T_ADMIN = "T-ADMIN";
 const T_VIEW = "T-VIEW";
-const IDENTITIES_DIR = path.join(R, "fixtures");
+const IDENTITIES_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "int77i-identities-"));
 const IDENTITIES_PATH = path.join(IDENTITIES_DIR, "identities.json");
 const IDENTITIES = { admin: { role: "admin", token: T_ADMIN }, viewer: { role: "viewer", token: T_VIEW } };
 
 let fixture, llm, llmHits = 0, base;
 let adminApiHits = 0, buggyApiHits = 0;
-let fixturesCreatedDir = false;
-let identitiesBackup = null; // null = didn't exist before; string = prior content
 
 const listen = (server) => new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 
@@ -55,13 +53,6 @@ function pageHtml(role) {
 }
 
 test.before(async () => {
-    if (fs.existsSync(IDENTITIES_PATH)) {
-        identitiesBackup = fs.readFileSync(IDENTITIES_PATH, "utf8");
-    } else {
-        identitiesBackup = null;
-        if (!fs.existsSync(IDENTITIES_DIR)) fixturesCreatedDir = true;
-    }
-    fs.mkdirSync(IDENTITIES_DIR, { recursive: true });
     fs.writeFileSync(IDENTITIES_PATH, JSON.stringify(IDENTITIES));
 
     fixture = await listen(http.createServer((req, res) => {
@@ -105,14 +96,7 @@ test.before(async () => {
 
 test.after(() => {
     fixture.close(); llm.close();
-    if (identitiesBackup !== null) {
-        fs.writeFileSync(IDENTITIES_PATH, identitiesBackup);
-    } else {
-        if (fs.existsSync(IDENTITIES_PATH)) fs.unlinkSync(IDENTITIES_PATH);
-        if (fixturesCreatedDir) {
-            try { fs.rmdirSync(IDENTITIES_DIR); } catch { /* not empty / already gone: leave it */ }
-        }
-    }
+    try { fs.rmSync(IDENTITIES_DIR, { recursive: true, force: true }); } catch { /* best effort */ }
 });
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "int77i-"));
@@ -130,7 +114,7 @@ function run(args, cwd) {
     return new Promise((resolve) => {
         const child = spawn(process.execPath, [FALCON, ...args], {
             cwd,
-            env: { ...process.env, CI: "1", FALCON_RUN_HISTORY: "off", OPENAI_API_KEY: "sk-fixture-unused-0000000000000000", OPENAI_BASE_URL: `http://127.0.0.1:${llm.address().port}` },
+            env: { ...process.env, CI: "1", FALCON_RUN_HISTORY: "off", FALCON_IDENTITIES_PATH: IDENTITIES_PATH, OPENAI_API_KEY: "sk-fixture-unused-0000000000000000", OPENAI_BASE_URL: `http://127.0.0.1:${llm.address().port}` },
         });
         let out = "";
         child.stdout.on("data", (d) => { out += d; });
