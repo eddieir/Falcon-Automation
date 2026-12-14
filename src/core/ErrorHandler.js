@@ -1,4 +1,5 @@
 const Logger = require("../../utils/Logger");
+const { projectRoot } = require("./util/projectRoot");
 const fs = require("fs");
 const path = require("path");
 
@@ -18,7 +19,7 @@ class ErrorHandler {
         Logger.error(`❌ Test '${testName}' failed! Error: ${error.message}`);
 
         // Two ".." segments from src/core/ → project root → reports/
-        const reportsDir = path.join(__dirname, "..", "..", "reports");
+        const reportsDir = path.join(projectRoot(), "reports");
 
         try {
             await fs.promises.mkdir(reportsDir, { recursive: true });

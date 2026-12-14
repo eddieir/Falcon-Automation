@@ -1,4 +1,5 @@
 const fs   = require("fs");
+const { projectRoot } = require("../util/projectRoot");
 const path = require("path");
 const Middleware = require("../Middleware");
 const ParallelMode = require("../parallel/ParallelMode");
@@ -30,7 +31,7 @@ const ParallelMode = require("../parallel/ParallelMode");
  */
 class HealingReport {
     constructor() {
-        this.filePath = path.join(__dirname, "..", "..", "..", "reports", "healing_logs.json");
+        this.filePath = path.join(projectRoot(), "reports", "healing_logs.json");
         this.logs     = [];
         this._queue   = Promise.resolve();
         this._dirOk   = false;

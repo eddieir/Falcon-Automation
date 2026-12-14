@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * falcon.js — Falcon-Automation main entry point.
  *
@@ -70,6 +71,7 @@ const { isKeyShapedValue } = require("./src/core/llm/transport/guardedFetch");
 const ContractCli      = require("./src/core/outcome/ContractCli");
 const ExecutionBinding = require("./src/core/outcome/ExecutionBinding");
 const JourneyCoordinator = require("./src/core/outcome/JourneyCoordinator");
+const PROJECT_ROOT       = require("./src/core/util/projectRoot").projectRoot();
 
 /**
  * Phase 15 — run history. Ledger options for this process.
@@ -321,7 +323,7 @@ async function computeImpactSelection({ impactArgs, allIds, mandatoryIds = [] } 
     // that changes the map file itself still triggers full run because
     // that path change appears in `changedPaths` and is unmapped/global.
     let map = null;
-    const mapRead = await Impact.getMapAtRevision({ base: impactArgs.base, relPath: impactArgs.select, cwd: __dirname });
+    const mapRead = await Impact.getMapAtRevision({ base: impactArgs.base, relPath: impactArgs.select, cwd: PROJECT_ROOT });
     if (mapRead.ok) {
         try {
             map = JSON.parse(mapRead.raw);
@@ -343,12 +345,12 @@ async function computeImpactSelection({ impactArgs, allIds, mandatoryIds = [] } 
     const haveHead = headRevision && /^[0-9a-f]{40}$/.test(headRevision);
     if (map && typeof map === "object" && typeof map.baseRevision === "string" && haveHead) {
         const [ancOfBase, ancOfHead] = await Promise.all([
-            Impact.isAncestorOrEqual({ ancestor: map.baseRevision, descendant: impactArgs.base, cwd: __dirname }),
-            Impact.isAncestorOrEqual({ ancestor: map.baseRevision, descendant: headRevision, cwd: __dirname }),
+            Impact.isAncestorOrEqual({ ancestor: map.baseRevision, descendant: impactArgs.base, cwd: PROJECT_ROOT }),
+            Impact.isAncestorOrEqual({ ancestor: map.baseRevision, descendant: headRevision, cwd: PROJECT_ROOT }),
         ]);
         ancestryVerified = ancOfBase && ancOfHead;
         if (ancestryVerified) {
-            const got = await Impact.getChangedPaths({ base: map.baseRevision, head: headRevision, cwd: __dirname });
+            const got = await Impact.getChangedPaths({ base: map.baseRevision, head: headRevision, cwd: PROJECT_ROOT });
             if (got.ok) changed = got.changed;
             else ancestryVerified = false; // can't safely enumerate changes -> fail closed
         }
@@ -359,7 +361,7 @@ async function computeImpactSelection({ impactArgs, allIds, mandatoryIds = [] } 
     // or untracked files) is folded into the changed-path set so it can
     // never be silently missed by a selection computed purely from
     // committed diffs.
-    const dirty = await Impact.getDirtyTreePaths({ cwd: __dirname });
+    const dirty = await Impact.getDirtyTreePaths({ cwd: PROJECT_ROOT });
     if (!dirty.ok) {
         ancestryVerified = false;
     } else if (dirty.paths.length > 0) {
@@ -373,7 +375,7 @@ async function computeImpactSelection({ impactArgs, allIds, mandatoryIds = [] } 
     // map.baseRevision and `--base` is expected and must not trip this.
     let mapChanged = false;
     if (haveHead && /^[0-9a-f]{40}$/.test(impactArgs.base)) {
-        const baseToHead = await Impact.getChangedPaths({ base: impactArgs.base, head: headRevision, cwd: __dirname });
+        const baseToHead = await Impact.getChangedPaths({ base: impactArgs.base, head: headRevision, cwd: PROJECT_ROOT });
         if (!baseToHead.ok) mapChanged = true; // can't prove the map is unchanged -> fail closed
         else mapChanged = baseToHead.changed.includes(impactArgs.select);
     }
@@ -573,7 +575,7 @@ const loadIdentitiesFor = async (binding) => {
     const path = require("path");
     const override = typeof process.env.FALCON_IDENTITIES_PATH === "string" ? process.env.FALCON_IDENTITIES_PATH.trim() : "";
     let relFile = "fixtures/identities.json";
-    let baseDir = __dirname;
+    let baseDir = PROJECT_ROOT;
     if (override) {
         const fs = require("fs");
         const os = require("os");
@@ -633,7 +635,7 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
     Logger.info(`✅ Loaded: ${plan.url}`);
     emit("explorerPage", { url: plan.url });
     Logger.info(`▶  Running saved plan: ${plan.test_scenarios.length} step(s), repeat=${repeatCount}…`);
-    const results = await TestRunner.runRepeatedTestPlan(page, plan, repeatCount, { providerContext, contractBinding, baseDir: __dirname, identities });
+    const results = await TestRunner.runRepeatedTestPlan(page, plan, repeatCount, { providerContext, contractBinding, baseDir: PROJECT_ROOT, identities });
     const only = {
         url: plan.url,
         status: "tested",
@@ -720,7 +722,7 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
     }
 
     const contractCli = await ContractCli.run(args, {
-        repoRoot: __dirname,
+        repoRoot: PROJECT_ROOT,
         stdin: process.stdin,
         stdout: process.stdout,
         isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY),
@@ -788,7 +790,7 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
                 contractFile: savedPlan.contract.file,
                 journeyId: savedPlan.contract.journeyId,
                 storeRoot: storeRootFlag.value,
-                repoRoot: __dirname,
+                repoRoot: PROJECT_ROOT,
             });
             if (contractBinding.ok) Logger.info(`🔐 Contract bound: journey ${contractBinding.journeyId}, ${contractBinding.digest}`);
             else Logger.warning(`⚠️ Contract not bound (${contractBinding.code}); business assertions will be reported unavailable.`);
@@ -862,7 +864,7 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
             process.exit(2);
         }
         const code = await ParallelRunner.runMerge({
-            merge: { ...parallel.merge, expectRunId: expect.expectRunId, expectCommit: expect.expectCommit }, paths: ParallelRunner.defaultPaths(__dirname),
+            merge: { ...parallel.merge, expectRunId: expect.expectRunId, expectCommit: expect.expectCommit }, paths: ParallelRunner.defaultPaths(PROJECT_ROOT),
         });
         await Logger.flush();
         process.exit(code);
@@ -1010,7 +1012,7 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
                 journeys,
                 workers: parallel.workers,
                 storeRoot: storeRootFlag.value,
-                repoRoot: __dirname,
+                repoRoot: PROJECT_ROOT,
                 // The context lifecycle (open, run, always close) lives in
                 // JourneyCoordinator.runIsolated: a failed close() is flagged
                 // as cleanupFailed and never replaces the journey's own result.
@@ -1088,7 +1090,7 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
             let commit = "unknown";
             try { commit = require("./src/core/history/GitInfo").getGitInfo().sha; } catch { /* unknown */ }
             process.exitCode = await ParallelRunner.run({
-                browser: pBrowser, parsed: parallel, url, emit, repoRoot: __dirname, commit,
+                browser: pBrowser, parsed: parallel, url, emit, repoRoot: PROJECT_ROOT, commit,
                 startedAt: Date.now(),
                 sweepOpts: { maxPages, budgetMs, dedupe, sameOriginOnly, repeat: repeatCount, providerContext },
             });

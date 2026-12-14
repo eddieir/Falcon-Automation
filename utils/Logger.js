@@ -1,4 +1,5 @@
 const fs = require("fs");
+const { projectRoot } = require("../src/core/util/projectRoot");
 const path = require("path");
 const { sanitizeField } = require(path.join(__dirname, "..", "src", "core", "util", "OutputSafe"));
 
@@ -104,7 +105,7 @@ function redact(message) {
 }
 
 class Logger {
-    static logFilePath = path.join(__dirname, "..", "reports", "execution.log");
+    static logFilePath = path.join(projectRoot(), "reports", "execution.log");
     static _writeQueue = Promise.resolve(); // serialise async writes
     static _dirEnsured = false;
 

@@ -1,4 +1,5 @@
 const path = require("path");
+const { projectRoot } = require("../util/projectRoot");
 const LocatorStore = require("./LocatorStore");
 const Middleware   = require("../Middleware");
 const AtomicJsonStore = require("../util/AtomicJsonStore");
@@ -49,8 +50,8 @@ const HEALING_DECISIONS_MAX_ROWS = 500;
 
 class HealingTrust {
     constructor() {
-        this.pendingPath   = path.join(__dirname, "..", "..", "..", "data", "healing_pending.json");
-        this.decisionsPath = path.join(__dirname, "..", "..", "..", "data", "healing_decisions.json");
+        this.pendingPath   = path.join(projectRoot(), "data", "healing_pending.json");
+        this.decisionsPath = path.join(projectRoot(), "data", "healing_decisions.json");
         this._queue = Promise.resolve();
         // AC-08: per-path write-failure visibility. Keyed by path so a
         // failed pendingPath write can never be masked by a later,

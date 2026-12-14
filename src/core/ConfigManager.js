@@ -21,6 +21,8 @@ class ConfigManager {
 
     _load() {
         if (!fs.existsSync(this.configPath)) {
+            // The published package ships no config file; env vars are the way in.
+            if (this.configPath.split(path.sep).includes("node_modules")) return {};
             console.warn(
                 `⚠️  [ConfigManager] Config file not found at ${this.configPath}. ` +
                 "Falling back to environment variables only."

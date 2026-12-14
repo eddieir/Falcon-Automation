@@ -1,4 +1,5 @@
 const path = require("path");
+const { projectRoot } = require("./util/projectRoot");
 const Middleware = require("./Middleware");
 const Logger = require("../../utils/Logger");
 const AtomicJsonStore = require("./util/AtomicJsonStore");
@@ -41,8 +42,8 @@ const QUARANTINE_DECISIONS_MAX_ROWS = 500;
 
 class FlakinessTracker {
     constructor() {
-        this.historyPath   = path.join(__dirname, "..", "..", "data", "scenario_history.json");
-        this.decisionsPath = path.join(__dirname, "..", "..", "data", "quarantine_decisions.json");
+        this.historyPath   = path.join(projectRoot(), "data", "scenario_history.json");
+        this.decisionsPath = path.join(projectRoot(), "data", "quarantine_decisions.json");
         this._queue = Promise.resolve();
         // AC-08: per-path write-failure visibility, shared with HealingTrust.
         // This is the store where a naive single `_lastWriteFailure` slot

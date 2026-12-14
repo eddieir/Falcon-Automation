@@ -1,0 +1,41 @@
+name: Publish to npm
+
+# Runs when a GitHub release is published. Authentication is npm trusted
+# publishing (OIDC), so no npm token is stored in this repository.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Check the release tag matches package.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: timeout 300 npx playwright install --with-deps chromium || npx playwright install chromium
+      - run: npm run test:unit
+      - run: npm test
+      # Publishes the staged folder so npmjs.com shows docs/npm/README.md.
+      - run: node scripts/release/npm-stage.js
+      - run: npm publish ./.npm-dist --provenance --access public
