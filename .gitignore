@@ -56,6 +56,7 @@ Thumbs.db
 # Git & CI/CD Artifacts
 coverage/
 .npm/
+.npm-dist/
 
 # HANDOFF.md is intentionally tracked and ships with the repo.
 

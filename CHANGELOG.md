@@ -6,6 +6,12 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## 1.1.1: shorter npm page
+
+- **Docs:** npmjs.com shows a short README (`docs/npm/README.md`). The GitHub README is unchanged. Publish the folder built by `scripts/release/npm-stage.js`.
+
+---
+
 ## 1.1.0: npm packaging
 
 - **New:** the package can be published as `falcon-automation` and run with `npx falcon-automation`. It ships only the runtime files.

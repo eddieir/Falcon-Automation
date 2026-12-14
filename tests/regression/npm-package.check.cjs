@@ -48,3 +48,17 @@ test("an installed package keeps state in the working directory, a checkout in t
   assert.equal(projectRoot(installed, cwd), cwd);
   assert.equal(projectRoot(checkout, cwd), checkout);
 });
+
+test("the folder that gets published carries the short npm README and the same files", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "falcon-npm-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const out = await require("../../scripts/release/npm-stage").stage(path.join(tmp, "dist"));
+  assert.equal(
+    fs.readFileSync(path.join(out, "README.md"), "utf8"),
+    fs.readFileSync(path.join(root, "docs", "npm", "README.md"), "utf8"),
+  );
+  const staged = fs.readdirSync(out, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(out, path.join(e.parentPath, e.name)).split(path.sep).join("/"));
+  assert.deepEqual(staged.sort(), [...packed].sort());
+});

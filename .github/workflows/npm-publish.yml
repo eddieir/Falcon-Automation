@@ -36,4 +36,6 @@ jobs:
       - run: timeout 300 npx playwright install --with-deps chromium || npx playwright install chromium
       - run: npm run test:unit
       - run: npm test
-      - run: npm publish --provenance --access public
+      # Publishes the staged folder so npmjs.com shows docs/npm/README.md.
+      - run: node scripts/release/npm-stage.js
+      - run: npm publish ./.npm-dist --provenance --access public
