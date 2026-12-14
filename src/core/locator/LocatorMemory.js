@@ -1,6 +1,7 @@
 "use strict";
 
 const path = require("path");
+const { projectRoot } = require("../util/projectRoot");
 const V = require("./LocatorMemoryValidation");
 const Writer = require("./LocatorMemoryWriter");
 const crypto = require("crypto");
@@ -71,7 +72,7 @@ class LocatorMemory {
    *   `process.env`).
    */
   constructor({ memoryPath, env } = {}) {
-    this.memoryPath = memoryPath || path.join(__dirname, "..", "..", "..", "data", "locator_memory.json");
+    this.memoryPath = memoryPath || path.join(projectRoot(), "data", "locator_memory.json");
     this._env = env === undefined ? process.env : env;
     this._queue = Promise.resolve();
     // AC-08 / S-Q7: per-path write-failure visibility, same primitive every

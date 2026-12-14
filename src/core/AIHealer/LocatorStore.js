@@ -1,4 +1,5 @@
 const path = require("path");
+const { projectRoot } = require("../util/projectRoot");
 const AtomicJsonStore = require("../util/AtomicJsonStore");
 const ParallelMode = require("../parallel/ParallelMode");
 
@@ -64,7 +65,7 @@ const MAX_TRACKED_SELECTORS         = 500;
 
 class LocatorStore {
     constructor() {
-        this.storePath = path.join(__dirname, "..", "..", "..", "data", "locator_store.json");
+        this.storePath = path.join(projectRoot(), "data", "locator_store.json");
         this._writeFailures = new AtomicJsonStore.WriteFailureTracker();
         this.data      = this._loadSync(); // synchronous once at startup is fine
         this._queue    = Promise.resolve();

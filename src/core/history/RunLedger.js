@@ -37,6 +37,7 @@
  */
 
 const fs = require("node:fs");
+const { projectRoot } = require("../util/projectRoot");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const Logger = require("../../../utils/Logger");
@@ -52,7 +53,7 @@ const MAX_BYTES = 1024 * 1024;
 const MAX_PRESERVED_BYTES = 2048;
 const MAX_ATTEMPTS = 5;
 const DEFAULT_BACKOFF_MS = 40;
-const DEFAULT_FILE = path.join(__dirname, "..", "..", "..", "data", "run_history.json");
+const DEFAULT_FILE = path.join(projectRoot(), "data", "run_history.json");
 const OFF_VALUES = Object.freeze(["off", "0", "false"]);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

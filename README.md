@@ -129,6 +129,18 @@ For a one-command local check with no API key, run `npm run demo` after installi
 
 > **Use a local fixture, staging, or disposable test environment.** By default Falcon skips controls that look destructive (see [safe interaction](#safe-interaction-by-default)), but that is a heuristic on visible names, not a guarantee. A misleading label, `--interaction=unrestricted`, `--allow-action`, and inputs filled during exploration can still change application data, even before a recovery proposal is approved. Do not point autonomous exploration at production.
 
+### Install from npm
+
+Once the package is published, you can run Falcon inside your own project without cloning this repository:
+
+```bash
+npm install --save-dev falcon-automation
+npx playwright install chromium
+npx falcon-automation --url=http://127.0.0.1:4173 --max-pages=5
+```
+
+The installed package reads `.env` from the directory you run it in and writes `reports/` and `data/` there, so add both to your `.gitignore`. The fixture server, demo and review scripts below are only in the source checkout.
+
 ### 1. Install
 
 ```bash

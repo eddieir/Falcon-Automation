@@ -1,4 +1,5 @@
 const fs = require("fs");
+const { projectRoot } = require("./util/projectRoot");
 const path = require("path");
 const Logger = require("../../utils/Logger");
 const AIHealer = require("./AIHealer/AIHealer");
@@ -565,7 +566,7 @@ class TestRunner {
         Logger.info(`❗ UI Issues Found:  ${uiIssues.length}`);
         Logger.info(`🌍 Pages Explored:  ${exploredPages.length}`);
 
-        const reportsDir = path.join(__dirname, "..", "..", "reports");
+        const reportsDir = path.join(projectRoot(), "reports");
         if (!fs.existsSync(reportsDir)) {
             fs.mkdirSync(reportsDir, { recursive: true });
         }

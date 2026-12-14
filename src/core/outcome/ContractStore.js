@@ -142,6 +142,7 @@
  */
 
 const fs = require("fs");
+const { projectRoot } = require("../util/projectRoot");
 const path = require("path");
 const crypto = require("crypto");
 const SafeFs = require("../parallel/SafeFs");
@@ -209,7 +210,7 @@ const DEFAULT_STORE_SUBPATH = path.join("data", "outcome-approvals");
 function defaultStoreRoot(repoRoot) {
     const base = (typeof repoRoot === "string" && repoRoot.length > 0)
         ? repoRoot
-        : path.join(__dirname, "..", "..", "..");
+        : projectRoot();
     return path.join(base, DEFAULT_STORE_SUBPATH);
 }
 
@@ -270,7 +271,7 @@ function resolveStoreRoot(overrideRoot, repoRoot) {
         const root = defaultStoreRoot(repoRoot);
         const allowedBase = path.resolve((typeof repoRoot === "string" && repoRoot.length > 0)
             ? repoRoot
-            : path.join(__dirname, "..", "..", ".."));
+            : projectRoot());
         if (hasSymlinkEscape(root, allowedBase)) {
             return bad("INVALID_STORE_ROOT", "default store root escapes the repository via a symlink");
         }

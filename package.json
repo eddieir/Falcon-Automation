@@ -1,10 +1,33 @@
 {
   "name": "falcon-automation",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Playwright-based test automation with reviewable, refusal-first locator recovery; no AI provider required",
   "main": "falcon.js",
-  "directories": {
-    "test": "tests"
+  "bin": {
+    "falcon-automation": "falcon.js",
+    "falcon": "falcon.js"
+  },
+  "files": [
+    "falcon.js",
+    "src/core/",
+    "src/dashboard/",
+    "src/production-cycle/EventSchema.js",
+    "src/production-cycle/Redact.js",
+    "utils/",
+    ".env.example",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eddieir/Falcon-Automation.git"
+  },
+  "homepage": "https://github.com/eddieir/Falcon-Automation#readme",
+  "bugs": {
+    "url": "https://github.com/eddieir/Falcon-Automation/issues"
   },
   "engines": {
     "node": ">=22.0.0"

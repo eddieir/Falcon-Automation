@@ -10,11 +10,12 @@
  */
 
 const childProcess = require("node:child_process");
+const { projectRoot } = require("../util/projectRoot");
 const path = require("node:path");
 const { sanitiseSha, sanitiseBranch } = require("./RunRecord.js");
 
 const UNKNOWN = "unknown";
-const REPO_ROOT = path.resolve(__dirname, "../../..");
+const REPO_ROOT = projectRoot();
 
 function runGit(execFile, cwd, argv) {
   try {
