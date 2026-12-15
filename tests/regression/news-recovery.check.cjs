@@ -95,7 +95,7 @@ test("renamed test hook with stable identity: recovered, pending, approved throu
   assert.equal(probe["#news-category-agents"], 1, "the preserved id matches exactly one control");
 
   const port = await freePort();
-  const run = E.startFalcon(ctx.falcon, [`--plan=${planFile}`], { log: new E.OutputLog(), env: { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: "15000" } });
+  const run = E.startFalcon(ctx.falcon, [`--plan=${planFile}`], { log: new E.OutputLog(), env: { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: "15000", DASHBOARD_RBAC_MODE: "off" } });
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1400, height: 2400 } });

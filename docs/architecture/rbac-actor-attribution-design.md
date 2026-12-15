@@ -1,6 +1,6 @@
 # RBAC and actor-attributed review workflow (design)
 
-Status: **Implemented (Stage 2 of the migration), opt-in.** Tracks issue #92 (`[M6] Design enterprise RBAC and actor-attributed review workflow`, P2). The role/action matrix, actor-identity resolution, and separation-of-duties checks below are wired into `src/core/Dashboard.js` behind `DASHBOARD_RBAC_MODE` (`off` by default). Identities are config-supplied (`DASHBOARD_IDENTITIES`), not backed by a real identity provider or SSO — see section 9 and section 11.
+Status: **Implemented (Stage 2 of the migration), on by default.** Tracks issue #92 (`[M6] Design enterprise RBAC and actor-attributed review workflow`, P2). The role/action matrix, actor-identity resolution, and separation-of-duties checks below are wired into `src/core/Dashboard.js` behind `DASHBOARD_RBAC_MODE` (`enforce` by default; `off` only when set explicitly). Identities are config-supplied (`DASHBOARD_IDENTITIES`), not backed by a real identity provider or SSO — see section 9 and section 11.
 
 Audience: maintainers implementing the change; reviewers (QA, Code Review, Security); operators deciding whether the current dashboard model is acceptable for their environment.
 
@@ -96,7 +96,7 @@ When RBAC is off, the actor is recorded as the literal string `"dashboard"` (unc
 | RBAC-SOD-01 | Proposer approves own proposal | Denied by the pure policy function | RbacPolicy.check.js (not wired into an HTTP route — see section 5) |
 | RBAC-SOD-02 | Approver rolls back entry they approved | 403 unless admin with note | RbacPolicy.check.js + rbac-actor-attribution.check.cjs |
 | RBAC-NEG-01 | Valid identity, action not in matrix for that role | 403 | rbac-actor-attribution.check.cjs |
-| RBAC-REG-01 | `DASHBOARD_RBAC_MODE` off (legacy deployment) | Behaviour unchanged; actor recorded as `"dashboard"` | rbac-actor-attribution.check.cjs |
+| RBAC-REG-01 | `DASHBOARD_RBAC_MODE=off` set explicitly (legacy deployment) | Behaviour unchanged; actor recorded as `"dashboard"` | rbac-actor-attribution.check.cjs |
 | RBAC-REG safety | `enforce` mode configured with no/invalid `DASHBOARD_IDENTITIES` | Deny-by-default (401 for everyone), not fail-open | rbac-actor-attribution.check.cjs |
 | audit mode | Would-be denial in `audit` mode | Not blocked (200, state changes), but logged and attributed to the real actor | rbac-actor-attribution.check.cjs |
 | tamper | Client sends a forged `decisionHistory`/`actor` alongside a real request | Recorded `decisionHistory` entry reflects the real authenticated actor, not the forged one | rbac-actor-attribution.check.cjs |
@@ -107,15 +107,15 @@ Not implemented: RBAC-IMP-03/04 (token-to-identity-B impersonation, token expiry
 
 1. **Stage 0 (superseded):** shared token; actor `"dashboard"`.
 2. **Stage 1 (superseded):** this stage's "unattributed" relabeling was folded into Stage 2 below rather than shipped separately.
-3. **Stage 2 (IMPLEMENTED, current default):** `DASHBOARD_RBAC_MODE=off` (default) — identical to Stage 0 behaviour. Setting it to `audit` or `enforce` with `DASHBOARD_IDENTITIES` configured turns on per-identity resolution and the matrix in section 3; `audit` logs would-be denials without blocking, `enforce` blocks with 403 and no state change.
+3. **Stage 2 (IMPLEMENTED):** RBAC is on by default: with the mode unset the mode is `enforce`. With no `DASHBOARD_IDENTITIES` configured, every review action (approve, reject, roll back, delete, quarantine) is refused with 401 and the dashboard logs why at start. `DASHBOARD_RBAC_MODE=off` must be set explicitly (logged as a warning) and gives Stage 0 behaviour (shared token only). An unrecognised mode value fails closed to `enforce`. `audit` or `enforce` with `DASHBOARD_IDENTITIES` configured turns on per-identity resolution and the matrix in section 3; `audit` logs would-be denials without blocking, `enforce` blocks with 403 and no state change.
 4. **Stage 3 (IMPLEMENTED via `enforce`):** deny-by-default is enforced once `DASHBOARD_RBAC_MODE=enforce` and identities are configured; separation of duties is on for `locator.rollback` (section 5).
 5. **Stage 4 (NOT IMPLEMENTED):** making role configuration mandatory for non-loopback binds is still an open decision for the CTO; today a non-loopback bind only requires `DASHBOARD_TOKEN` (pre-existing), RBAC is independently optional.
 
-Rollback path: set `DASHBOARD_RBAC_MODE=off` (or unset it) to return to token-only behaviour immediately; no recorded decision history is ever deleted or rewritten by a mode change.
+Rollback path: set `DASHBOARD_RBAC_MODE=off` to return to token-only behaviour immediately; no recorded decision history is ever deleted or rewritten by a mode change.
 
 ## 8. Known gap (current implemented state)
 
-There is still no real identity provider: `DASHBOARD_IDENTITIES` is a static, config-supplied JSON array of `{ token, id, role }` rows, not SSO/OIDC, and carries the same secret-management properties as `DASHBOARD_TOKEN` (a leaked identity token grants that identity's permissions for the process lifetime; there is no rotation or revocation). When `DASHBOARD_RBAC_MODE` is `off` (the default), the dashboard behaves exactly as before issue #92: a single shared token, no per-user identity, every review action attributed to `"dashboard"`. Do not describe the dashboard as having enterprise-grade or audit-grade reviewer identity — it has a deny-by-default role matrix and real per-configured-identity attribution, gated behind an explicit opt-in, with identities the operator defines themselves.
+There is still no real identity provider: `DASHBOARD_IDENTITIES` is a static, config-supplied JSON array of `{ token, id, role }` rows, not SSO/OIDC, and carries the same secret-management properties as `DASHBOARD_TOKEN` (a leaked identity token grants that identity's permissions for the process lifetime; there is no rotation or revocation). When `DASHBOARD_RBAC_MODE` is explicitly `off`, the dashboard behaves exactly as before issue #92: a single shared token, no per-user identity, every review action attributed to `"dashboard"`. Do not describe the dashboard as having enterprise-grade or audit-grade reviewer identity — it has a deny-by-default role matrix and real per-configured-identity attribution, on by default, and it needs identities the operator defines.
 
 ## 9. Open decisions (owner: CTO)
 

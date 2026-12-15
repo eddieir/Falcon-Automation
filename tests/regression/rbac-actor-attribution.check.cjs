@@ -7,7 +7,7 @@
  *
  * This proves, over real HTTP against a real Dashboard + LocatorMemory +
  * HealingTrust:
- *   - off (default): legacy behaviour is byte-for-byte unchanged — actor is
+ *   - off (explicit only; default is enforce when identities are set): legacy behaviour is byte-for-byte unchanged — actor is
  *     "dashboard", any token holder can act, a client-supplied actor/role
  *     is ignored (it always was, nothing changed there).
  *   - audit: a would-be denial does NOT block the request — state changes —
@@ -145,11 +145,31 @@ function candidateFor(selector, label, extra = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// RBAC-DEFAULT — RBAC is ON by default, not opt-in.
+// ---------------------------------------------------------------------------
+
+test("RBAC-DEFAULT-01: mode unset + identities configured => enforce (viewer denied, 403)", async (t) => {
+    const d = setupBase(t, { identities: IDENTITIES });
+    assert.equal(d._rbacMode, "enforce");
+});
+test("RBAC-DEFAULT-02: a mistyped mode value fails closed to enforce, never off", async (t) => {
+    const d = setupBase(t, { rbacMode: "enfroce", identities: IDENTITIES });
+    assert.equal(d._rbacMode, "enforce");
+});
+test("RBAC-DEFAULT-03: only an explicit 'off' disables RBAC; no mode and no identities refuses review actions", async (t) => {
+    assert.equal(setupBase(t, { rbacMode: "off", identities: IDENTITIES })._rbacMode, "off");
+    const d = setupBase(t, {});
+    assert.equal(d._rbacMode, "enforce");
+    await d.start();
+    const res = await httpJSON(d.port, "POST", "/healing/approve", { "X-Dashboard-Token": TOKEN }, { original: "#x", suggested: "#y" });
+    assert.equal(res.statusCode, 401, "shared token alone must not approve when no identities are configured");
+});
+
 // RBAC-REG-01 — mode "off": legacy behaviour unchanged.
 // ---------------------------------------------------------------------------
 
 test("RBAC-REG-01: mode off — legacy single-token behaviour unchanged, actor is literal 'dashboard'", async (t) => {
-    const d = setupBase(t, {});
+    const d = setupBase(t, { rbacMode: "off" });
     await d.start();
     const auth = { "X-Dashboard-Token": TOKEN };
 
@@ -167,7 +187,7 @@ test("RBAC-REG-01: mode off — legacy single-token behaviour unchanged, actor i
 });
 
 test("RBAC-REG-01: mode off — any authenticated holder of the single token may act (no RBAC check)", async (t) => {
-    const d = setupBase(t, {});
+    const d = setupBase(t, { rbacMode: "off" });
     await d.start();
     const auth = { "X-Dashboard-Token": TOKEN };
 

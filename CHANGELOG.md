@@ -6,6 +6,13 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## Unreleased
+
+- **Breaking, dashboard:** role checks are on by default. With `DASHBOARD_RBAC_MODE` unset the dashboard enforces them, and with no `DASHBOARD_IDENTITIES` the approve, reject, roll back, delete and quarantine routes answer 401. Set `DASHBOARD_IDENTITIES`, or set `DASHBOARD_RBAC_MODE=off` to keep the old shared-token behaviour (logged as a warning). A mistyped mode value now enforces instead of turning RBAC off.
+- **CI:** the Dependabot CodeQL gate blocks on any finding that is not an accepted suppression.
+
+---
+
 ## 1.1.1: shorter npm page
 
 - **Docs:** npmjs.com shows a short README (`docs/npm/README.md`). The GitHub README is unchanged. Publish the folder built by `scripts/release/npm-stage.js`.

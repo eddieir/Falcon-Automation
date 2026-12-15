@@ -1,4 +1,6 @@
 "use strict";
+// These cases cover the legacy single-token routes; RBAC is enforced by default, so opt out explicitly.
+process.env.DASHBOARD_RBAC_MODE = "off";
 
 // Locator review surfaces: stale decisions, decision history, escaping and keyboard use.
 

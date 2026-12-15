@@ -1,3 +1,5 @@
+// These cases cover the legacy single-token routes; RBAC is enforced by default, so opt out explicitly.
+process.env.DASHBOARD_RBAC_MODE = "off";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");

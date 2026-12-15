@@ -18,13 +18,12 @@ Default setup is unchanged. No mirror PRs and no repository setting changes.
 
 ## Severity policy
 
-Evaluated by `scripts/ci/sarif-severity.js`; threshold via `SARIF_MIN_SECURITY_SEVERITY` (default `7.0`).
+Evaluated by `scripts/ci/sarif-severity.js`. Strict policy, no threshold setting:
 
-- Blocks: unsuppressed result with `security-severity` >= 7.0 (GitHub "high"/"critical"); with no score, level `error`; with neither score nor level (conservative: unknown blocks).
-- Reported, not blocking: warning/note and scores below 7.0. They appear in the job log and SARIF artifact.
-- Suppressed (SARIF `suppressions` with no status or `accepted`) results are counted and do not block. Note the threshold (high, 7.0 or above) is weaker than the earlier "any finding blocks" rule and needs the CTO's written acceptance.
-- Missing SARIF, malformed JSON, or no runs fail.
-- Rationale: Dependabot bumps rarely introduce new code flow, so blocking on every note/warning would stall routine updates on pre-existing low findings, while high severity must never merge unreviewed. Raise or lower the threshold per the CTO's risk appetite; change is one env value.
+- Blocks: every result that is not suppressed, whatever its level or `security-severity` (note, warning, error, or neither).
+- Suppressed results (SARIF `suppressions` with no status or `accepted`, such as dismissed alerts) are counted and do not block. A malformed or null suppression entry does not count as suppressed.
+- A null result entry blocks. Missing SARIF, malformed JSON, or no runs fail.
+- Trade-off: a Dependabot PR can be held by a pre-existing low finding. Dismiss that alert in code scanning (it then appears as an accepted suppression) rather than loosening the gate.
 
 ## Making the gate required
 
@@ -33,6 +32,6 @@ In the ruleset or branch protection, require the check named `codeql-dependabot-
 ## Not verified / needs a human
 
 1. Verify on a real Dependabot PR that both matrix jobs run, finish `success`, and that `init` works alongside default setup. This was not run here; hosted behaviour is unverified.
-2. Add `codeql-dependabot-gate` as a required status check (a repository setting; today the ruleset has no required checks). Not done here. Confirm the 7.0 threshold with the CTO.
+2. Add `codeql-dependabot-gate` as a required status check (a repository setting; today the ruleset has no required checks). Not done here.
 3. Confirm the `v4.39.7` pinned SHA (`faf3e3d1...`) is acceptable and keep it current via Dependabot.
 4. Dependabot PRs get a read-only token; if `init` needs more, the job fails loudly rather than passing.

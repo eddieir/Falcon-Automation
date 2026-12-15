@@ -195,25 +195,42 @@ class Dashboard {
         // temp path, instead of relying on this constructor default).
         this._locatorMemory = locatorMemory !== undefined ? locatorMemory : SharedLocatorMemory.shared();
 
-        // Issue #92 — RBAC and actor-attributed review workflow. Opt-in and
-        // off by default: unless DASHBOARD_RBAC_MODE is set to "audit" or
-        // "enforce", every review route behaves exactly as before this
-        // feature existed (single shared token, actor recorded as the
-        // literal "dashboard"). See
+        // Issue #92 — RBAC and actor-attributed review workflow. On by
+        // default: enforced whenever DASHBOARD_IDENTITIES is configured.
+        // Only an explicit DASHBOARD_RBAC_MODE=off, or having no identities
+        // at all, leaves the legacy single shared token (actor recorded as
+        // the literal "dashboard"). See
         // docs/architecture/rbac-actor-attribution-design.md section 7 for
         // the staged migration this implements.
         this._rbacMode = Dashboard._resolveRbacMode();
         // Resolved once at construction, not per-request: a config reload
         // mid-process is out of scope (matches how `_token` itself behaves).
-        this._identities = Dashboard._resolveIdentities(this._rbacMode);
+        this._rbacDefaulted = !String(ConfigManager.get("DASHBOARD_RBAC_MODE") || "").trim();
+        // Silent when the mode was defaulted: the dashboard may be constructed
+        // without ever starting (for example --workers runs), so the refusal
+        // reason is logged from start() instead.
+        this._identities = Dashboard._resolveIdentities(this._rbacMode, this._rbacDefaulted);
     }
 
-    /** DASHBOARD_RBAC_MODE: "off" (default), "audit", or "enforce". Any other value is treated as "off". */
+    /**
+     * DASHBOARD_RBAC_MODE: "enforce", "audit" or "off".
+     * Unset or blank means "enforce". With no identities configured every
+     * review action (approve, reject, roll back, delete, quarantine) is
+     * refused with 401 until identities are set; the reason is logged when
+     * the dashboard starts. Turning RBAC off needs an explicit "off", which
+     * is logged as a warning. An unrecognised value fails closed to
+     * "enforce" rather than silently disabling RBAC.
+     */
     static _resolveRbacMode() {
         const raw = ConfigManager.get("DASHBOARD_RBAC_MODE");
-        const mode = typeof raw === "string" ? raw.trim().toLowerCase() : "off";
-        if (typeof raw === "string" && raw.trim() !== "" && !["off", "audit", "enforce"].includes(mode)) Logger.warning(`DASHBOARD_RBAC_MODE "${raw}" is not off|audit|enforce; RBAC stays OFF`);
-        return mode === "audit" || mode === "enforce" ? mode : "off";
+        const mode = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+        if (mode === "off") {
+            Logger.warning("Dashboard: DASHBOARD_RBAC_MODE=off — RBAC is explicitly disabled; any holder of the shared token may approve, reject, roll back and delete.");
+            return "off";
+        }
+        if (mode === "audit" || mode === "enforce") return mode;
+        if (mode !== "") Logger.warning(`DASHBOARD_RBAC_MODE "${raw}" is not off|audit|enforce; using enforce`);
+        return "enforce";
     }
 
     /**
@@ -225,11 +242,11 @@ class Dashboard {
      * identities are missing or malformed, which is logged loudly rather
      * than silently allowing the legacy token to resolve to an admin.
      */
-    static _resolveIdentities(mode) {
+    static _resolveIdentities(mode, quiet = false) {
         if (mode === "off") return null;
         const raw = ConfigManager.get("DASHBOARD_IDENTITIES");
         if (typeof raw !== "string" || !raw.trim()) {
-            Logger.error(
+            (quiet ? () => {} : Logger.error.bind(Logger))(
                 `Dashboard: DASHBOARD_RBAC_MODE=${mode} but DASHBOARD_IDENTITIES is missing or empty — ` +
                 "every RBAC-gated action will be denied until at least one identity is configured."
             );
@@ -239,11 +256,11 @@ class Dashboard {
         try {
             parsed = JSON.parse(raw);
         } catch (error) {
-            Logger.error(`Dashboard: DASHBOARD_IDENTITIES is invalid JSON (details withheld) — every RBAC-gated action will be denied.`);
+            (quiet ? () => {} : Logger.error.bind(Logger))(`Dashboard: DASHBOARD_IDENTITIES is invalid JSON (details withheld) — every RBAC-gated action will be denied.`);
             return [];
         }
         if (!Array.isArray(parsed)) {
-            Logger.error("Dashboard: DASHBOARD_IDENTITIES must be a JSON array — every RBAC-gated action will be denied.");
+            (quiet ? () => {} : Logger.error.bind(Logger))("Dashboard: DASHBOARD_IDENTITIES must be a JSON array — every RBAC-gated action will be denied.");
             return [];
         }
         const clean = [];
@@ -256,7 +273,7 @@ class Dashboard {
             clean.push({ token, id, role });
         }
         if (clean.length === 0) {
-            Logger.error("Dashboard: DASHBOARD_IDENTITIES contained no valid { token, id, role } rows — every RBAC-gated action will be denied.");
+            (quiet ? () => {} : Logger.error.bind(Logger))("Dashboard: DASHBOARD_IDENTITIES contained no valid { token, id, role } rows — every RBAC-gated action will be denied.");
         }
         return clean;
     }
@@ -1115,6 +1132,12 @@ class Dashboard {
         });
 
         Logger.info(`🖥  Dashboard → ${this.safeUrl}`);
+        if (this._rbacMode === "enforce" && this._rbacDefaulted && Array.isArray(this._identities) && this._identities.length === 0) {
+            Logger.error(
+                "Dashboard: RBAC is enforced by default but no valid DASHBOARD_IDENTITIES are configured — " +
+                "approve, reject, roll back, delete and quarantine are refused. Set DASHBOARD_IDENTITIES, or set DASHBOARD_RBAC_MODE=off to opt out."
+            );
+        }
         if (!this._token) {
             Logger.warning(
                 "⚠️  Dashboard running WITHOUT auth (DASHBOARD_TOKEN not set) — " +
