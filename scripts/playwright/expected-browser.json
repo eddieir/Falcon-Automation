@@ -1,7 +1,7 @@
 {
-  "playwright": "1.65.1",
+  "playwright": "1.66.0",
   "chromium": {
-    "revision": "1255",
-    "browserVersion": "159.0.8154.6"
+    "revision": "1259",
+    "browserVersion": "160.0.8195.19"
   }
 }
