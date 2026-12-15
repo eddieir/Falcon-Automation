@@ -1,0 +1,58 @@
+{
+  "SYNTHETIC_EXAMPLE": true,
+  "_notice": "SYNTHETIC EXAMPLE ONLY. This is not a result from any external application. It reuses the internal Falcon healing corpus fixtures under tests/fixtures/benchmark/ (not a real open-source app with real change history) purely to show the external-healing-benchmark.js harness's manifest shape and runnable path end to end, per docs/research/external-healing-accuracy-protocol.md. No subject selection, labelling, or reviewer sign-off described here satisfies that protocol's requirements.",
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "synthetic-example-app-a-case-1",
+      "app": {
+        "name": "SYNTHETIC EXAMPLE App A (not a real external app)",
+        "version": "0.0.0-synthetic",
+        "fixturePath": "../benchmark/id-only-change/f1"
+      },
+      "mutation": "id-only-change",
+      "action": "click",
+      "groundTruthId": "id-only-change-f1",
+      "category": "external-synthetic",
+      "expectedOutcome": "correct_heal",
+      "holdout": false,
+      "reviewers": ["reviewer-a", "reviewer-b"],
+      "labelAuthor": "synthetic-example-author",
+      "description": "SYNTHETIC EXAMPLE. Same fixture Falcon's own corpus uses for an id-only-change; present only to demonstrate the manifest schema and the tuning-set path."
+    },
+    {
+      "id": "synthetic-example-app-a-case-2",
+      "app": {
+        "name": "SYNTHETIC EXAMPLE App A (not a real external app)",
+        "version": "0.0.0-synthetic",
+        "fixturePath": "../benchmark/two-equally-plausible-targets/f1"
+      },
+      "mutation": "two-equally-plausible-targets",
+      "action": "click",
+      "groundTruthId": "two-equally-plausible-targets-f1",
+      "category": "external-synthetic",
+      "expectedOutcome": "refuse",
+      "holdout": true,
+      "reviewers": ["reviewer-a", "reviewer-b"],
+      "labelAuthor": "synthetic-example-author",
+      "description": "SYNTHETIC EXAMPLE. Holdout case; must not be pooled with the tuning-set case above."
+    },
+    {
+      "id": "synthetic-example-app-b-case-1",
+      "app": {
+        "name": "SYNTHETIC EXAMPLE App B (not a real external app)",
+        "version": "0.0.0-synthetic",
+        "fixturePath": "../benchmark/element-removed/f1"
+      },
+      "mutation": "element-removed",
+      "action": "click",
+      "groundTruthId": "element-removed-f1",
+      "category": "external-synthetic",
+      "expectedOutcome": "no_candidate",
+      "holdout": false,
+      "reviewers": ["reviewer-c"],
+      "labelAuthor": "synthetic-example-author",
+      "description": "SYNTHETIC EXAMPLE with only one reviewer recorded, deliberately, to show the reviewer-coverage flag in the report."
+    }
+  ]
+}

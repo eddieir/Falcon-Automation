@@ -1,0 +1,37 @@
+# CodeQL on Dependabot PRs (#137)
+
+Complements `codeql-dependabot-policy.md` (classifier, manual checklist, post-merge SLA).
+
+## What changed
+
+`.github/workflows/codeql-dependabot.yml` runs on `pull_request` to `main`, only when the PR author is `dependabot[bot]`. It analyses both configured languages (`javascript-typescript`, `actions`) as a matrix, with `contents: read` only, SHA-pinned actions, no secrets and no `pull_request_target`.
+
+It runs `analyze` with `upload: never`. Default-setup CodeQL owns the repository's Code Scanning configurations, and an advanced-style SARIF upload would be rejected while default setup is enabled. So this workflow does not touch the Code Scanning API. Each matrix leg evaluates its SARIF with `scripts/ci/sarif-severity.js` (see Severity policy) and keeps SARIF as an artifact for 14 days. An always-running aggregate job, `codeql-dependabot-gate`, is the check to require.
+
+Default setup is unchanged. No mirror PRs and no repository setting changes.
+
+## Policy
+
+- `codeql-dependabot-gate` always runs (`needs: analyze`, `if: always()`, decision in `scripts/ci/codeql-dependabot-gate.js`). On non-Dependabot PRs it passes as "not applicable": it makes no claim that CodeQL ran. On Dependabot PRs it passes only if the matrix result is `success`; skipped, cancelled, failure or a missing result fail it.
+- A neutral or skipped CodeQL result (including default setup's "2 configurations not found") is not a gate pass. A skipped matrix job is never evidence of analysis.
+- If the gate job is absent on a Dependabot PR, fall back to the manual checklist in `codeql-dependabot-policy.md`.
+
+## Severity policy
+
+Evaluated by `scripts/ci/sarif-severity.js`. Strict policy, no threshold setting:
+
+- Blocks: every result that is not suppressed, whatever its level or `security-severity` (note, warning, error, or neither).
+- Suppressed results (SARIF `suppressions` with no status or `accepted`, such as dismissed alerts) are counted and do not block. A malformed or null suppression entry does not count as suppressed.
+- A null result entry blocks. Missing SARIF, malformed JSON, or no runs fail.
+- Trade-off: a Dependabot PR can be held by a pre-existing low finding. Dismiss that alert in code scanning (it then appears as an accepted suppression) rather than loosening the gate.
+
+## Making the gate required
+
+In the ruleset or branch protection, require the check named `codeql-dependabot-gate` only. Do not require the `CodeQL Dependabot (...)` matrix jobs: they are skipped on human PRs, and a skipped required check counts as passing. The gate job always runs and reports the correct state for both PR types.
+
+## Not verified / needs a human
+
+1. Verify on a real Dependabot PR that both matrix jobs run, finish `success`, and that `init` works alongside default setup. This was not run here; hosted behaviour is unverified.
+2. Add `codeql-dependabot-gate` as a required status check (a repository setting; today the ruleset has no required checks). Not done here.
+3. Confirm the `v4.39.7` pinned SHA (`faf3e3d1...`) is acceptable and keep it current via Dependabot.
+4. Dependabot PRs get a read-only token; if `init` needs more, the job fails loudly rather than passing.

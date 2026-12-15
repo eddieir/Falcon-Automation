@@ -40,7 +40,7 @@ const FIXED = {
 const KEYS = [
   "schemaVersion", "runId", "timestamp", "sha", "branch", "source", "repeat", "result",
   "counts", "coverage", "heals", "healFailures", "pendingDepth", "quarantineCount",
-  "durationMs", "incomplete",
+  "durationMs", "incomplete", "refusals", "healReview",
 ];
 
 function baseInput(over = {}) {
@@ -131,6 +131,8 @@ test("record has exactly the section 6 keys and values", () => {
     coverage: { pagesTested: 4, pagesSkipped: 1, pagesUnreachable: 0 },
     heals: { t2: 0, t25: 0, t3: 0 },
     healFailures: { t25: 0, t3: 0, exhausted: 0 },
+    refusals: { refused: 0, noCandidate: 0, escalated: 0, failed: 0, unresolved: 0 },
+    healReview: { healed: 0, unapproved: 0 },
     pendingDepth: 2,
     quarantineCount: 1,
     durationMs: 1234,

@@ -72,7 +72,11 @@ docker run -d --name "$NAME" \
 
 echo "Waiting for TLS Postgres ($NAME) to accept connections..."
 for _ in $(seq 1 60); do
-    if docker exec "$NAME" pg_isready -U falcon_tls_user -d falcon_tls >/dev/null 2>&1; then
+    # Probe over TCP, not the unix socket: the image's entrypoint first runs
+    # a temporary init server that listens on the socket only, then restarts
+    # with TCP and TLS. A socket probe passes during that phase and the first
+    # client connection is reset when the server restarts.
+    if docker exec "$NAME" pg_isready -h 127.0.0.1 -p 5432 -U falcon_tls_user -d falcon_tls >/dev/null 2>&1; then
         echo "TLS Postgres ($NAME) is ready on port $PORT."
         exit 0
     fi

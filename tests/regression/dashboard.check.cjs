@@ -1,3 +1,5 @@
+// These cases cover the legacy single-token routes; RBAC is enforced by default, so opt out explicitly.
+process.env.DASHBOARD_RBAC_MODE = "off";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -952,5 +954,11 @@ test("locatorDecision is emitted in-process after a real /locator/approve", asyn
   assert.equal(status, 200);
   const ev = d._events.filter((e) => e.name === "locatorDecision").pop();
   assert.ok(ev, "locatorDecision must be emitted");
-  assert.deepEqual(ev.payload, { kind: "approve", original: "#submit", resolved: "[data-testid=submit-btn]", action: "click", pathname: "/checkout", status: "trusted" });
+  assert.deepEqual(ev.payload, {
+    kind: "approve", original: "#submit", resolved: "[data-testid=submit-btn]", action: "click", pathname: "/checkout", status: "trusted",
+    // Issue #92 — every locator decision now carries the resolved actor.
+    // DASHBOARD_TOKEN is unset here (RBAC mode is "off" by default), so the
+    // actor is the legacy literal "dashboard" with no role attached.
+    actor: "dashboard", actorRole: null,
+  });
 });

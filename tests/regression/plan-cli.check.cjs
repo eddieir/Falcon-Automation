@@ -138,7 +138,7 @@ test("unchanged plan: baseline passes, locator-only change recovers, approval pe
   ctx.app.setVersion(2);
   const port = await freePort();
   const log = new E.OutputLog();
-  const run = E.startFalcon(ctx.falcon, [`--plan=${file}`], { log, env: { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: "15000" } });
+  const run = E.startFalcon(ctx.falcon, [`--plan=${file}`], { log, env: { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: "15000", DASHBOARD_RBAC_MODE: "off" } });
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1400, height: 2400 } });

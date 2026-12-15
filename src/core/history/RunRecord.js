@@ -21,6 +21,7 @@
  * version 1 record, so the ledger can drop it and carry on.
  */
 
+const { summarizeHealing } = require("../AIHealer/HealingSummary");
 const crypto = require("node:crypto");
 const { stripControlChars } = require("../util/OutputSafe.js");
 
@@ -42,6 +43,11 @@ const RECORD_KEYS = Object.freeze([
   "counts", "coverage", "heals", "healFailures", "pendingDepth", "quarantineCount",
   "durationMs", "incomplete",
 ]);
+// Optional trend keys, added after schema v1 shipped. A record is valid with
+// all of them or none, so history written by an older Falcon still loads.
+const REFUSAL_KEYS = Object.freeze(["refused", "noCandidate", "escalated", "failed", "unresolved"]);
+const REVIEW_KEYS = Object.freeze(["healed", "unapproved"]);
+const OPTIONAL_KEYS = Object.freeze(["refusals", "healReview"]);
 const FORBIDDEN_KEYS = Object.freeze(["__proto__", "constructor", "prototype"]);
 
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/;
@@ -116,7 +122,7 @@ function num(value) {
  *
  * `heals` is a total, or the { t2, t25, t3 } object.
  */
-function computeMetrics(counts, heals) {
+function computeMetrics(counts, heals, healReview) {
   const c = counts && typeof counts === "object" ? counts : {};
   const healTotal = typeof heals === "number"
     ? num(heals)
@@ -128,6 +134,12 @@ function computeMetrics(counts, heals) {
     verified,
     pass_rate: passDenominator > 0 ? passed / passDenominator : null,
     heal_rate: verified > 0 ? healTotal / verified : null,
+    // Only when the record carries healReview: passes that did not rest on an
+    // unapproved heal, as a share of the same denominator. A lower bound, since
+    // one scenario can log several heal events.
+    ...(healReview && typeof healReview === "object"
+      ? { reviewed_pass_rate: passDenominator > 0 ? Math.max(passed - Math.min(num(healReview.unapproved), passed), 0) / passDenominator : null }
+      : {}),
   };
 }
 
@@ -214,6 +226,14 @@ function buildRunRecord(input = {}) {
   const report = i.report && typeof i.report === "object" ? i.report : {};
   const git = i.git && typeof i.git === "object" ? i.git : {};
   const { heals, healFailures } = countHealEvents(i.healLog);
+  const healing = summarizeHealing(i.healLog);
+  const refusals = {
+    refused: healing.refusals.refused,
+    noCandidate: healing.refusals.noCandidate,
+    escalated: healing.refusals.outcomes.escalated_unapproved,
+    failed: healing.refusals.outcomes.test_failed,
+    unresolved: healing.refusals.outcomes.unresolved,
+  };
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -229,6 +249,8 @@ function buildRunRecord(input = {}) {
     coverage: i.coverage && typeof i.coverage === "object" ? pick(i.coverage, COVERAGE_KEYS) : null,
     heals,
     healFailures,
+    refusals: pick(refusals, REFUSAL_KEYS),
+    healReview: pick({ healed: healing.healedCount, unapproved: healing.unapprovedCount }, REVIEW_KEYS),
     pendingDepth: boundedCount(i.pendingDepth),
     quarantineCount: boundedCount(i.quarantineCount),
     durationMs: boundedDuration(i.durationMs),
@@ -288,10 +310,18 @@ function validateRecord(input) {
       return { ok: false, reason: "unsupported_version" };
     }
     if (version !== SCHEMA_VERSION) return { ok: false, reason: "invalid_schema_version" };
-    if (!hasExactKeys(input, RECORD_KEYS)) return { ok: false, reason: "unexpected_keys" };
+    // Old records have neither trend key. A record with one of the two is
+    // reported by the missing key's own check below, not as "unexpected_keys".
+    const present = OPTIONAL_KEYS.filter((k) => Object.hasOwn(input, k));
+    if (!hasExactKeys(input, [...RECORD_KEYS, ...present])) return { ok: false, reason: "unexpected_keys" };
+    const withTrend = present.length > 0;
 
     const raw = {};
     for (const key of RECORD_KEYS) raw[key] = input[key];
+    if (withTrend) {
+      raw.refusals = Object.hasOwn(input, "refusals") ? snapshotCounts(input.refusals, REFUSAL_KEYS) : undefined;
+      raw.healReview = Object.hasOwn(input, "healReview") ? snapshotCounts(input.healReview, REVIEW_KEYS) : undefined;
+    }
     raw.schemaVersion = version;
     raw.counts = snapshotCounts(raw.counts, COUNT_KEYS);
     raw.coverage = raw.coverage === null ? null : snapshotCounts(raw.coverage, COVERAGE_KEYS);
@@ -311,6 +341,8 @@ function validateRecord(input) {
       ["coverage", raw.coverage === null || countsObject(raw.coverage, COVERAGE_KEYS)],
       ["heals", countsObject(raw.heals, HEAL_KEYS)],
       ["healFailures", countsObject(raw.healFailures, FAILURE_KEYS)],
+      ["refusals", !withTrend || countsObject(raw.refusals, REFUSAL_KEYS)],
+      ["healReview", !withTrend || countsObject(raw.healReview, REVIEW_KEYS)],
       ["pendingDepth", isCount(raw.pendingDepth)],
       ["quarantineCount", isCount(raw.quarantineCount)],
       ["durationMs", typeof raw.durationMs === "number" && Number.isFinite(raw.durationMs)
@@ -336,6 +368,7 @@ function validateRecord(input) {
         coverage: raw.coverage === null ? null : pick(raw.coverage, COVERAGE_KEYS),
         heals: pick(raw.heals, HEAL_KEYS),
         healFailures: pick(raw.healFailures, FAILURE_KEYS),
+        ...(withTrend ? { refusals: pick(raw.refusals, REFUSAL_KEYS), healReview: pick(raw.healReview, REVIEW_KEYS) } : {}),
         pendingDepth: raw.pendingDepth,
         quarantineCount: raw.quarantineCount,
         durationMs: raw.durationMs,

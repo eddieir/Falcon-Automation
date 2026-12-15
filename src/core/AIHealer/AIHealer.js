@@ -586,7 +586,7 @@ class AIHealer {
                 const unchanged = JSON.stringify(withoutTimestamp(alternative.signature)) === JSON.stringify(withoutTimestamp(candidate.signature));
                 if (checked.status !== "accepted" && !(checked.reason === "below_threshold" && unchanged)) continue;
                 await this._performAction(action, alternative.selector, value);
-                HealingReport.log({ original: selector, resolved: alternative.selector, tier: "LocatorMemory", description, action, status: "approved_reuse" });
+                HealingReport.log({ original: selector, resolved: alternative.selector, tier: "LocatorMemory", description, action, status: "approved_reuse", approvedBy: alternative.actor || null });
                 await this._emitStage({ stage: "action_completed", original: selector, resolved: alternative.selector, tier: "LocatorMemory", action, description, via: "approved" });
                 return true;
             } catch (_) { /* A reviewed selector must still pass current live guards. */ }
@@ -661,7 +661,7 @@ class AIHealer {
             return false;
         }
 
-        HealingReport.log({ original: selector, resolved: resolvedSelector, tier: "LocatorMemory", description, action, status: "accepted" });
+        HealingReport.log({ original: selector, resolved: resolvedSelector, tier: "LocatorMemory", description, action, status: "accepted", score: matchResult.winner.total });
 
         // Only a successful authored Tier 1 action creates ground-truth evidence.
         await this._emitStage({ stage: "action_completed", original: selector, resolved: resolvedSelector, tier: "LocatorMemory", action, description });

@@ -103,6 +103,8 @@
   .tile.skip  .tile-value { color: var(--skip); }
   .tile.heal  .tile-value { color: var(--heal); }
   .tile.quarantine .tile-value { color: var(--quarantine); }
+  .tile.unreviewed .tile-value { color: var(--heal); }
+  .tile.declined .tile-value { color: var(--text); }
   .tile.total .tile-value { color: var(--text); }
 
   /* ── Progress bar ── */
@@ -659,6 +661,8 @@
   <div class="tile fail"><div class="tile-value" id="t-fail">0</div><div class="tile-label">Failed</div></div>
   <div class="tile skip"><div class="tile-value" id="t-skip">0</div><div class="tile-label">Skipped</div></div>
   <div class="tile heal"><div class="tile-value" id="t-heal">0</div><div class="tile-label">Healed</div></div>
+  <div class="tile unreviewed" title="Healed fixes with no named approver. Not the same as a verified pass."><div class="tile-value" id="t-heal-unreviewed">0</div><div class="tile-label">Healed, unreviewed</div></div>
+  <div class="tile declined" title="Times the healer declined to guess (refused or no candidate)."><div class="tile-value" id="t-declined">0</div><div class="tile-label">Declined to guess</div></div>
   <div class="tile quarantine"><div class="tile-value" id="t-quarantine">0</div><div class="tile-label">Quarantined</div></div>
 </div>
 
@@ -763,7 +767,7 @@
 </div>
 
 <script>
-  const state = { pass: 0, fail: 0, skip: 0, heal: 0, quarantine: 0, startTs: null, pending: new Map(), flaky: new Map(), pages: new Map(), sweep: emptySweep(), locatorEntries: new Map(), locatorLegacy: new Map(), run: null, workers: null };
+  const state = { pass: 0, fail: 0, skip: 0, heal: 0, healUnreviewed: 0, declined: 0, quarantine: 0, startTs: null, pending: new Map(), flaky: new Map(), pages: new Map(), sweep: emptySweep(), locatorEntries: new Map(), locatorLegacy: new Map(), run: null, workers: null };
 
   function emptySweep() {
     return { entryUrl: null, currentUrl: null, discovered: 0, budgetExhausted: false };
@@ -778,6 +782,8 @@
     $("t-fail").textContent  = state.fail;
     $("t-skip").textContent  = state.skip;
     $("t-heal").textContent  = state.heal;
+    $("t-heal-unreviewed").textContent = state.healUnreviewed;
+    $("t-declined").textContent = state.declined;
     $("t-quarantine").textContent = state.quarantine;
 
     if (total > 0) {
@@ -903,10 +909,14 @@
       case "healingEvent":
         if (payload.resolved) {
           state.heal++;
+          // Only an approved reuse with a named approver counts as reviewed;
+          // the shared-token label "dashboard" names nobody.
+          if (!(payload.status === "approved_reuse" && payload.approvedBy && payload.approvedBy !== "dashboard")) state.healUnreviewed++;
           updateTiles();
           addRow("heal", "🤖", `Healed: ${payload.original}`, `→ ${payload.resolved} [${payload.tier}]`, timestamp);
           if (payload.tier === "LocatorMemory") scheduleLocatorRefresh();
         } else {
+          if (payload.status === "refused" || payload.status === "no_candidate") { state.declined++; updateTiles(); }
           addRow("info", "ℹ", "Recovery not applied", payload.reason || payload.status || null, timestamp);
         }
         break;
@@ -1896,7 +1906,7 @@
 
   // Replay full history for late-joining tabs
   socket.on("replay", (events) => {
-    Object.assign(state, { pass: 0, fail: 0, skip: 0, heal: 0, quarantine: 0, startTs: null, pending: new Map(), flaky: new Map(), pages: new Map(), sweep: emptySweep(), locatorEntries: new Map(), locatorLegacy: new Map(), run: null, workers: null });
+    Object.assign(state, { pass: 0, fail: 0, skip: 0, heal: 0, healUnreviewed: 0, declined: 0, quarantine: 0, startTs: null, pending: new Map(), flaky: new Map(), pages: new Map(), sweep: emptySweep(), locatorEntries: new Map(), locatorLegacy: new Map(), run: null, workers: null });
     $("feed").replaceChildren();
     for (const id of ["bar-pass", "bar-fail", "bar-skip", "bar-quarantine"]) $(id).style.width = "0%";
     $("run-time").textContent = "–";

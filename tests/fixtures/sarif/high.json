@@ -1,0 +1,1 @@
+{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL","rules":[{"id":"js/x","properties":{"security-severity":"8.1"}}]}},"results":[{"ruleId":"js/x","level":"error","message":{"text":"m"}}]}]}

@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { summarizeHealing } = require("./AIHealer/HealingSummary");
 const Verification = require("./outcome/Verification");
 const FailureClusters = require("./FailureClusters");
 const Logger = require("../../utils/Logger");
@@ -47,6 +48,7 @@ const Logger = require("../../utils/Logger");
  *   "tests":   [ { name, status, duration, error? }, … ],
  *   "uiIssues":        [ … ],
  *   "healingEvents":   [ … ],
+ *   "healing":         { healedCount, unapprovedCount, healed[], refusals{}, review } (only when events exist),
  *   "coverage":        { … } | null,
  *   "pages":           [ { url, status, reason?, … }, … ]
  * }
@@ -175,7 +177,7 @@ class ReportManager {
      * `required` claim into this path. Callers that need contract-derived
      * `required` for untrusted/merged rows MUST use `journeyEntries`.
      */
-    static buildReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], runId, duration, timings = null, verificationProvenance, journeyEntries, requireRevalidation, runSummary = null } = {}) {
+    static buildReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], runId, duration, timings = null, verificationProvenance, journeyEntries, requireRevalidation, runSummary = null, requireApprovedHeals = false, healingLookup = null } = {}) {
         if (!Array.isArray(tests) || !Array.isArray(uiIssues) || !Array.isArray(healingEvents) || !Array.isArray(pages)) {
             throw new TypeError("Report results, issues, healing events and pages must be arrays");
         }
@@ -282,11 +284,21 @@ class ReportManager {
             overallResult = "PARTIAL"; // some passed, some failed/unavailable
         }
 
+        // Healed passes are their own category: a scenario that only passed
+        // because a selector was repaired is not the same as a verified pass.
+        // Additive: the block is absent when nothing healed and nothing was refused.
+        const rawHealing = healingEvents.length > 0 ? summarizeHealing(healingEvents, { lookup: healingLookup }) : null;
+        const healing = rawHealing && (rawHealing.healedCount > 0 || rawHealing.refusals.refused + rawHealing.refusals.noCandidate > 0) ? rawHealing : null;
+        // Opt-in gate (FALCON_REQUIRE_APPROVED_HEALS=1): a run that relies on
+        // a heal nobody named as approved cannot report PASSED.
+        if (requireApprovedHeals && healing && healing.unapprovedCount > 0 && overallResult === "PASSED") overallResult = "PARTIAL";
+
         const report = {
             runId,
             duration,
             summary: {
                 total, passed, failed, skipped, quarantined, deduped, unavailable,
+                ...(healing && healing.healedCount > 0 ? { healed: healing.healedCount, healedUnapproved: healing.unapprovedCount } : {}),
                 ...(optionalNotPassed > 0 ? { optionalNotPassed } : {}),
                 ...(gatingQuarantine > 0 ? { quarantineGating: gatingQuarantine } : {}),
                 ...(integrityBreaches > 0 ? { integrityBreaches } : {}),
@@ -300,6 +312,7 @@ class ReportManager {
             tests: tallyRows,
             uiIssues,
             healingEvents,
+            ...(healing ? { healing } : {}),
             coverage,
             pages,
             // WP-79a: additive verification classification block, a pure
@@ -332,6 +345,43 @@ class ReportManager {
         return report;
     }
 
+    /**
+     * Reads the review stores so a heal a person approved or rejected after it
+     * was made (even while the run was still going) is reported with who and
+     * when. Never throws: a store that cannot be read means "not reviewed".
+     */
+    static reviewLookup() {
+        return (event, tier) => {
+            try {
+                if (tier === "t3") {
+                    const HealingTrust = require("./AIHealer/HealingTrust");
+                    const rows = Array.isArray(HealingTrust.decisions) ? HealingTrust.decisions : [];
+                    for (let i = rows.length - 1; i >= 0; i--) {
+                        const r = rows[i];
+                        if (r && r.original === event.original && r.suggested === event.resolved) {
+                            return { state: r.decision === "approved" ? "approved" : "rejected", by: r.decidedBy, at: r.decidedAt };
+                        }
+                    }
+                    return { state: "pending" };
+                }
+                const mem = require("./locator/sharedLocatorMemory").shared();
+                for (const entry of Object.values(mem.list())) {
+                    if (!entry || typeof entry !== "object") continue;
+                    const hist = Array.isArray(entry.decisionHistory) ? entry.decisionHistory : [];
+                    for (let i = hist.length - 1; i >= 0; i--) {
+                        const h = hist[i];
+                        if (h && h.proposal && h.proposal.selector === event.resolved) {
+                            const state = h.kind === "approve" ? "approved" : h.kind === "reject" ? "rejected" : "rolled_back";
+                            return { state, by: h.actor, at: h.at };
+                        }
+                    }
+                    if (entry.pendingCandidate && entry.pendingCandidate.selector === event.resolved) return { state: "pending" };
+                }
+            } catch { /* store unreadable: leave unreviewed */ }
+            return null;
+        };
+    }
+
     generateReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], journeyEntries, requireRevalidation, runSummary = null } = {}) {
         const endTime = Date.now();
         const durationSeconds = this._startTime
@@ -339,6 +389,8 @@ class ReportManager {
             : "unknown";
         const report = ReportManager.buildReport({
             tests, uiIssues, healingEvents, coverage, pages, journeyEntries, requireRevalidation, runSummary,
+            requireApprovedHeals: process.env.FALCON_REQUIRE_APPROVED_HEALS === "1",
+            healingLookup: ReportManager.reviewLookup(),
             runId: new Date().toISOString(),
             duration: `${durationSeconds}s`,
         });
@@ -389,6 +441,16 @@ class ReportManager {
                 `   Self-healing: ${resolved} selector(s) repaired` +
                 (unresolved > 0 ? `, ${unresolved} attempt(s) that resolved nothing` : "")
             );
+        }
+        if (report.healing) {
+            const h = report.healing, rf = h.refusals;
+            if (h.healedCount > 0) {
+                console.log(`   Healed (not verified as authored): ${h.healedCount}, of which ${h.unapprovedCount} without a named approver. Review before go/no-go.`);
+            }
+            if (rf.refused + rf.noCandidate > 0) {
+                const rate = rf.refusalRate === null ? "n/a" : `${Math.round(rf.refusalRate * 100)}%`;
+                console.log(`   Healer declined to guess: ${rf.refused} refused (${rate} of matcher decisions), ${rf.noCandidate} no candidate; then ${rf.outcomes.escalated_unapproved} escalated to an unapproved AI fix, ${rf.outcomes.test_failed} failed the test, ${rf.outcomes.unresolved} unresolved.`);
+            }
         }
         console.log(`   Report written to: ${reportPath}\n`);
 

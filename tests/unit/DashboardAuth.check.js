@@ -1,3 +1,5 @@
+// These cases cover the legacy single-token routes; RBAC is enforced by default, so opt out explicitly.
+process.env.DASHBOARD_RBAC_MODE = "off";
 const http = require("http");
 const { io } = require("socket.io-client");
 

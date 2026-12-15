@@ -1,4 +1,6 @@
 "use strict";
+// These cases cover the legacy single-token routes; RBAC is enforced by default, so opt out explicitly.
+process.env.DASHBOARD_RBAC_MODE = "off";
 
 /**
  * P14-22 regression: the human review surfaces for Tier 2.5 scoped locator

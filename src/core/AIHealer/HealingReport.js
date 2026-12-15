@@ -64,7 +64,7 @@ class HealingReport {
         HealingReport._instance._log(opts);
     }
 
-    _log({ original, resolved, tier, description = "", error = null, trust = null, action = null, status = null, reason = null }) {
+    _log({ original, resolved, tier, description = "", error = null, trust = null, action = null, status = null, reason = null, approvedBy = null, score = null }) {
         const divert = ParallelMode.divertTarget();
         if (divert) {
             divert.record("healing.log", {
@@ -77,6 +77,8 @@ class HealingReport {
                 ...(action ? { action } : {}),
                 ...(status ? { status } : {}),
                 ...(reason ? { reason: String(reason).slice(0, 100) } : {}),
+                ...(approvedBy ? { approvedBy: String(approvedBy).slice(0, 128) } : {}),
+                ...(typeof score === "number" && Number.isFinite(score) ? { score } : {}),
             });
             return;
         }
@@ -91,6 +93,8 @@ class HealingReport {
             ...(action ? { action } : {}),
             ...(status ? { status } : {}),
             ...(reason ? { reason } : {}),
+            ...(approvedBy ? { approvedBy: String(approvedBy).slice(0, 128) } : {}),
+            ...(typeof score === "number" && Number.isFinite(score) ? { score } : {}),
         };
 
         this.logs.push(entry);
