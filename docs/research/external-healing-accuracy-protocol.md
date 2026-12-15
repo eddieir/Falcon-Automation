@@ -59,11 +59,30 @@ Also report: subjects, pinned SHAs, case count per subject, tuning vs holdout co
 
 ## Reuse of HealingBenchmark.js
 
-- Use `loadCorpus` and `runFixture` / `runBenchmark` with an external corpus directory (`corpusDir`). Do not edit the Falcon-authored corpus.
-- Keep the `ground-truth` attribute out of the page that Falcon sees, as the existing corpus does, and check this for every external case.
-- The existing `config` thresholds are used as shipped. Any change is a separate, reviewed change.
+- `tools/external-healing-benchmark.js` is implemented. It reuses `HealingBenchmark.runFixture` directly (the same per-case function `runBenchmark` calls against the internal corpus) against cases described in an external case manifest. It does not use `loadCorpus`, because that function's category/schema checks are specific to the internal corpus in `tests/fixtures/benchmark/`; the external harness has its own manifest schema and validation (`src/core/locator/ExternalHealingScorer.js`).
+- Keep the `data-benchmark-ground-truth-id` attribute out of the page that Falcon sees, as the existing corpus does. The harness checks this for every case before running it.
+- The existing `CandidateMatcher` thresholds are used as shipped. Any change is a separate, reviewed change.
 
-Commands: the existing script is `npm run healing:benchmark` (runs against the default corpus). An external-corpus command is not implemented; the exact invocation is NOT TESTED.
+### Case manifest and scoring
+
+A manifest is `{ "schemaVersion": 1, "cases": [ ... ] }`. Each case requires: `id`, `app` (`name`, `version`, and either `fixturePath` — a local directory with `pre.html`/`post.html` — or `url`), `mutation`, `action`, `groundTruthId`, `expectedOutcome` (`correct_heal` | `refuse` | `no_candidate`, frozen before scoring), `holdout` (boolean), and `reviewers` (array of reviewer ids). A case missing `expectedOutcome`, `holdout`, or an app descriptor is a hard manifest error. A case with fewer than 2 distinct reviewer ids is run and scored, but flagged in the report rather than rejected. A case naming only `app.url` (no local fixture) is a live external target; it is refused unless `--allow-network` is passed, and even with that flag this harness does not fetch over the network (no fetcher is implemented) — it fails loudly rather than inventing a result. Every case therefore needs `app.fixturePath` to actually run.
+
+Scoring partitions every run case into exactly one of `correct` / `incorrect` / `refused` / `no_candidate`: a `false_heal` is always `incorrect`; a case whose actual outcome does not match its frozen `expectedOutcome` (a mislabelled expectation, a refusal where a heal was expected, a heal where a refusal was expected) is also always `incorrect`, never folded into the bucket that matches the actual outcome. Denominators are explicit per app and total; a zero-case scope reports `null` with a `"no observations"` note, never `0`. Holdout cases are scored and reported in a separate aggregate from tuning-set cases and are never pooled with them.
+
+### Commands
+
+```bash
+# Unit tests for the manifest validation, classification and aggregation rules (no browser, wired into npm run test:unit)
+node tests/unit/ExternalHealingBenchmark.check.js
+
+# Run the harness against the bundled SYNTHETIC EXAMPLE manifest (local fixtures only; fixture HTML is not network-isolated, so use trusted fixtures)
+node tools/external-healing-benchmark.js tests/fixtures/external-benchmark/manifest.json
+
+# Run against a real external-case manifest once one exists, writing the report to a file
+node tools/external-healing-benchmark.js path/to/manifest.json --out reports/external-healing-report.json
+```
+
+Run on this revision: the commands above were executed against the bundled synthetic example manifest only (`tests/fixtures/external-benchmark/manifest.json`, clearly marked as a synthetic example, not an external result). **No external application has been run.** Subject selection, label freezing with an independent reviewer, and a holdout run against a real pinned external subject remain NOT STARTED, as the status table below still states.
 
 ## Reviewer independence
 

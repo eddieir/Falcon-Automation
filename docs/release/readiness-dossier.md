@@ -28,7 +28,7 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 | Security | CodeQL and Dependabot configured | `.github/workflows/codeql-dependabot.yml`, `docs/security/codeql-dependabot.md`; run results for this revision: NOT RECORDED | PARTIAL |
 | Quality | Regression, unit and browser suites pass | Result on this revision: NOT TESTED in this drafting pass. Use the CI run for the release SHA | NOT TESTED |
 | Quality | Coverage level | `npm run test:coverage` not recorded for this revision | NOT TESTED |
-| Interoperability | Works with Node 22 and CI on Node 24 | `package.json` engines and `.github/workflows/ci.yml` (Node 24 per CLAUDE.md); runs not recorded here | PARTIAL |
+| Interoperability | Works with Node 22 and CI on Node 24 | `package.json` engines and `.github/workflows/ci.yml`; runs not recorded here | PARTIAL |
 | Interoperability | Playwright version compatibility | `docs/benchmarks/playwright-compat-results.json` (not re-run here) | PARTIAL |
 | Adoption | Users or pilots exist | No external issues, pilots or usage data in the repository (#154 F-09) | UNPROVEN |
 | Adoption | npm package installs | `bin` and `files` are in `package.json`; registry install not verified here | UNPROVEN |

@@ -13,7 +13,23 @@ Method and rules: [competitive-benchmark-protocol.md](competitive-benchmark-prot
 | Local comparison runner | `benchmarks/competitive/run.js` (Falcon, Playwright, Selenium, Cypress) | Implemented |
 | Scorer | `scripts/benchmark/competitive-score.js` | Implemented; exit 0 scored, 2 invalid input |
 | Scorer regression test | `tests/regression/m0-75-benchmark-protocol.check.cjs` | Exists; uses synthetic records |
+| Cross-product scorecard renderer | `tools/cross-product-scorecard.js` | Implemented; ingests disclosed per-tool result JSON, renders JSON + markdown |
+| Scorecard unit tests | `tests/unit/CrossProductScorecard.check.js` | Exists; wired into `npm run test:unit`; uses synthetic records only |
 | Historical local run | `docs/research/competitive-benchmark-runs/d11c9e2-results.md` | Historical, see below |
+
+## Scorecard tool (#102)
+
+`tools/cross-product-scorecard.js` takes a JSON input of the shape `{ "tools": [ { "tool", "toolVersion", "date", "environment", "fixtureRevision", "costUsd", "records": [...] } ] }` (each `records` entry is a `scripts/benchmark/competitive-score.js` record) and renders a scorecard. It rejects any tool entry missing version, date, environment, fixture revision, or cost — a result is never scored without that disclosure. A tool absent from the input is reported `NOT TESTED`, never `0`; Katalon, Testim, mabl and Healenium are listed `NOT TESTED` by default. Tools run on different fixture revisions are each shown with their own disclosed revision and flagged as not directly comparable, rather than merged into one row.
+
+```bash
+# Unit tests (no run data, synthetic records only; wired into npm run test:unit)
+node tests/unit/CrossProductScorecard.check.js
+
+# Render a scorecard from a disclosed per-tool results file
+node tools/cross-product-scorecard.js results.json --out scorecard.md
+```
+
+This tool has not been run against any real per-tool result file on this revision — only the unit tests above, against synthetic records. **No external tool, competitor product, or paid-trial vendor has been run for #102.** The only real data in this repository remains the historical local run of Falcon, Playwright, Selenium and Cypress at revision `d11c9e2` described below; that run predates this scorecard renderer and was not re-rendered through it.
 
 ## Reproduction commands
 

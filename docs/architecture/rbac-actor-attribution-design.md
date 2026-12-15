@@ -1,6 +1,6 @@
 # RBAC and actor-attributed review workflow (design)
 
-Status: **DESIGN ONLY. Not implemented.** Tracks issue #92 (`[M6] Design enterprise RBAC and actor-attributed review workflow`, P2, proposed). The issue stays open until implementation, tests, and the production-cycle gates are complete.
+Status: **Implemented (Stage 2 of the migration), opt-in.** Tracks issue #92 (`[M6] Design enterprise RBAC and actor-attributed review workflow`, P2). The role/action matrix, actor-identity resolution, and separation-of-duties checks below are wired into `src/core/Dashboard.js` behind `DASHBOARD_RBAC_MODE` (`off` by default). Identities are config-supplied (`DASHBOARD_IDENTITIES`), not backed by a real identity provider or SSO — see section 9 and section 11.
 
 Audience: maintainers implementing the change; reviewers (QA, Code Review, Security); operators deciding whether the current dashboard model is acceptable for their environment.
 
@@ -47,15 +47,15 @@ Assets: trust state of healing and locator entries (what Tier 2 reuses); quarant
 | T6 | Audit tampering or misattribution | Decision history is append-only in code paths reviewed | Actor is not a real identity; not signed |
 | T7 | Caller-supplied `actor` or `approvedBy` in request body | Dashboard routes do not read actor from body (hardcoded) | Must be preserved as a regression test |
 
-## 3. Proposed role and action matrix (deny by default)
+## 3. Role and action matrix (deny by default) — IMPLEMENTED
 
-Proposed roles (not implemented): `viewer`, `reviewer`, `approver`, `admin`.
+Roles: `viewer`, `reviewer`, `approver`, `admin` — see `src/core/auth/RbacPolicy.js` (`RbacPolicy.ROLES`). This module is pure (no HTTP/storage dependency) and is unit-tested directly in `tests/unit/RbacPolicy.check.js`.
 
-Rule: any (role, action) pair not listed is **denied**. Unknown roles are denied. Missing identity is denied.
+Rule: any (role, action) pair not listed is **denied**. Unknown roles are denied. Missing identity is denied. `RbacPolicy.can(role, action)` implements exactly this lookup; `RbacPolicy.evaluate(...)` adds the separation-of-duties checks in section 5.
 
 | Action | viewer | reviewer | approver | admin |
 |---|---|---|---|---|
-| Read pending, trend, history, locator entries | allow | allow | allow | allow |
+| Read pending, trend, history, locator entries | allow (unaffected by RBAC — see section 11) | allow | allow | allow |
 | `healing.approve` | deny | deny | allow* | allow* |
 | `healing.reject` | deny | allow | allow | allow |
 | `locator.approve` | deny | deny | allow* | allow* |
@@ -63,77 +63,77 @@ Rule: any (role, action) pair not listed is **denied**. Unknown roles are denied
 | `locator.rollback` | deny | deny | allow* | allow* |
 | `locator.legacy.delete` | deny | deny | deny | allow |
 | `flakiness.quarantine` / `unquarantine` | deny | allow | allow | allow |
-| `emit` | deny | deny | deny | deny (internal only) |
+| `emit` | not RBAC-gated (see section 11) | | | |
 
-\* Subject to separation of duties (section 4).
+\* Subject to separation of duties (section 5).
 
-These are proposals for review. They are not enforced today.
+This matrix is enforced in `src/core/Dashboard.js` (`_authorizeAction`) only when `DASHBOARD_RBAC_MODE` is `audit` or `enforce`. With the default `off`, the matrix is not consulted at all — every route behaves exactly as it did before this feature.
 
-## 4. Actor identity in audit events (proposed)
+## 4. Actor identity in audit events — IMPLEMENTED (with a scope note)
 
-Every state-changing decision must record:
+Every state-changing decision wired into Dashboard (healing approve/reject, locator approve/reject/rollback, locator legacy delete, flakiness quarantine/unquarantine) now records the authenticated actor's `id` in place of the hardcoded `"dashboard"` string, resolved server-side (`Dashboard._resolveActor`) — never from the request body or a client-controlled header. Locator decisions additionally emit `actor` and `actorRole` on the `locatorDecision` dashboard event.
 
-- `actor`: authenticated individual identifier (not `"dashboard"`);
-- `actorRole`: role at decision time;
-- `action`, `target` (key or selector), `proposalId`, `expectedRevision`;
-- `at` (server time);
-- `authMethod` (for example `token`, `oidc`; values to be decided);
-- `priorTrust` and resulting trust, as today.
+Not implemented as originally scoped: a separate `actorRole`/`authMethod` field persisted inside `HealingTrust`'s and `LocatorMemory`'s own decision records. Those modules' schemas only ever supported a single actor-identifier string (e.g. `approvedBy`, `decisionHistory[].actor`); widening them was treated as out of scope to avoid touching validated, append-only storage formats outside this issue's file scope. The role is attached at the Dashboard layer (logs, `locatorDecision` event) rather than inside the persisted entry. `at` (server time) and `priorTrust` were already recorded; those are unchanged.
 
-Unauthenticated or token-only decisions must be marked `actor: "unattributed"` during migration so they cannot be mistaken for individual approvals.
+When RBAC is off, the actor is recorded as the literal string `"dashboard"` (unchanged legacy value — kept rather than renamed to `"unattributed"`, to avoid a breaking change for any existing consumer of `decidedBy`/`actor` fields; `Dashboard._resolveActor` internally flags this case as `unattributed: true`).
 
-## 5. Separation of duties (proposed)
+## 5. Separation of duties — IMPLEMENTED (locator.rollback); policy-only (proposer/approval)
 
-- The identity that produced a proposal (or ran the healing) cannot approve it.
-- A rollback requires a different identity from the one that approved the entry being rolled back, unless `admin` with a recorded note.
-- Two-person approval for `locator.legacy.delete` is an open decision (see section 9).
+- `RbacPolicy.evaluate` denies when `context.proposedBy === actorId` (the identity that produced a proposal cannot approve it). **Not wired into the Dashboard locator-approve route**: Tier 2.5 proposals (`pendingCandidate`) are produced by the automated healing engine, not by a recorded human identity, so there is no real `proposedBy` actor to pass in today. This rule is proven directly against the pure policy function (`tests/unit/RbacPolicy.check.js`, cases RBAC-SOD-01) rather than over HTTP, and is ready to wire in the moment a human-attributable proposal flow exists.
+- `locator.rollback` IS wired end to end: `Dashboard` peeks the entry's `approvedAlternative.actor` (the identity that approved what is being rolled back) before authorizing, and `RbacPolicy.evaluate` denies when that equals the requesting actor, unless `role === "admin"` and a non-empty `note` was supplied. Proven over real HTTP in `tests/regression/rbac-actor-attribution.check.cjs` (RBAC-SOD-02 cases).
+- Two-person approval for `locator.legacy.delete` remains an open decision (section 9) — not implemented.
 
-## 6. Impersonation and privilege-escalation test plan
+## 6. Impersonation and privilege-escalation test plan — IMPLEMENTED
 
-All cases below are **NOT YET IMPLEMENTED**. Names are proposed test identifiers.
+| Test ID | Case | Result | Evidence |
+|---|---|---|---|
+| RBAC-IMP-01 | Request body contains `actor: "alice"` on `/locator/approve` | Recorded actor is the authenticated identity, not `"alice"` | rbac-actor-attribution.check.cjs |
+| RBAC-IMP-02 | Request body contains `approvedBy` on `/healing/approve` | Ignored; server identity recorded | rbac-actor-attribution.check.cjs |
+| RBAC-ESC-01 | `viewer` calls every POST review route | 403 on each; no state change | rbac-actor-attribution.check.cjs |
+| RBAC-ESC-02 | `reviewer` calls `locator.legacy.delete` | 403 | rbac-actor-attribution.check.cjs |
+| RBAC-ESC-03 | Unknown role string in `DASHBOARD_IDENTITIES` | Dropped at config parse time; its token never resolves to an actor (401) | rbac-actor-attribution.check.cjs |
+| RBAC-ESC-04 | Body-supplied role claim (role self-promotion / body role injection) | Ignored — identity resolves from the server-side token map only | rbac-actor-attribution.check.cjs |
+| RBAC-SOD-01 | Proposer approves own proposal | Denied by the pure policy function | RbacPolicy.check.js (not wired into an HTTP route — see section 5) |
+| RBAC-SOD-02 | Approver rolls back entry they approved | 403 unless admin with note | RbacPolicy.check.js + rbac-actor-attribution.check.cjs |
+| RBAC-NEG-01 | Valid identity, action not in matrix for that role | 403 | rbac-actor-attribution.check.cjs |
+| RBAC-REG-01 | `DASHBOARD_RBAC_MODE` off (legacy deployment) | Behaviour unchanged; actor recorded as `"dashboard"` | rbac-actor-attribution.check.cjs |
+| RBAC-REG safety | `enforce` mode configured with no/invalid `DASHBOARD_IDENTITIES` | Deny-by-default (401 for everyone), not fail-open | rbac-actor-attribution.check.cjs |
+| audit mode | Would-be denial in `audit` mode | Not blocked (200, state changes), but logged and attributed to the real actor | rbac-actor-attribution.check.cjs |
+| tamper | Client sends a forged `decisionHistory`/`actor` alongside a real request | Recorded `decisionHistory` entry reflects the real authenticated actor, not the forged one | rbac-actor-attribution.check.cjs |
 
-| Test ID | Case | Expected result |
-|---|---|---|
-| RBAC-IMP-01 | Request body contains `actor: "alice"` on `/locator/approve` | Recorded actor is the authenticated identity, not `"alice"` |
-| RBAC-IMP-02 | Request body contains `approvedBy` on `/healing/approve` | Ignored; server identity recorded |
-| RBAC-IMP-03 | Token of identity A used with header claiming identity B | 401 or actor A recorded; never B |
-| RBAC-IMP-04 | Expired or revoked token | 401; no state change |
-| RBAC-ESC-01 | `viewer` calls every POST route | 403 on each; no state change |
-| RBAC-ESC-02 | `reviewer` calls `locator.legacy.delete` | 403 |
-| RBAC-ESC-03 | Unknown role string in identity claim | Denied |
-| RBAC-ESC-04 | Missing role claim | Denied (deny by default) |
-| RBAC-SOD-01 | Proposer approves own proposal | 403 with reason |
-| RBAC-SOD-02 | Approver rolls back entry they approved | 403 unless admin with note |
-| RBAC-NEG-01 | Valid token, action not in matrix | 403 |
-| RBAC-REG-01 | Existing token-only deployment (no roles configured) | Behaviour unchanged, actor recorded as `unattributed`, exit codes and refusals unchanged |
-| RBAC-BND-01 | `expectedRevision` stale | Conflict; no state change |
-| RBAC-BND-02 | Empty or over-length actor string | Rejected |
-
-Each case needs a deterministic unit or integration test with a recorded command and result before this design can move to implemented.
+Not implemented: RBAC-IMP-03/04 (token-to-identity-B impersonation, token expiry/revocation) — there is no token expiry or revocation mechanism in this stage; every `DASHBOARD_IDENTITIES` token is a static, config-supplied bearer credential for the process lifetime, same as the legacy `DASHBOARD_TOKEN`. RBAC-BND-01/02 (stale `expectedRevision`, empty/over-length actor string) were already covered by pre-existing `LocatorMemory` validation (`V.string(actor,128)`, revision conflict → 409) before this issue and are unchanged.
 
 ## 7. Staged migration
 
-1. **Stage 0 (current):** shared token; actor `"dashboard"`. Document as known gap.
-2. **Stage 1:** record `actor: "unattributed"` explicitly for token-only decisions; add tests RBAC-REG-01 and RBAC-IMP-02. No behaviour change for callers.
-3. **Stage 2:** optional identity provider or per-user token mapping; roles defined in config; matrix enforced only when roles are configured. Default remains current behaviour.
-4. **Stage 3:** deny-by-default enforced when roles are configured; separation of duties on.
-5. **Stage 4:** make role configuration required for non-loopback binds. Decision on timing belongs to the CTO.
+1. **Stage 0 (superseded):** shared token; actor `"dashboard"`.
+2. **Stage 1 (superseded):** this stage's "unattributed" relabeling was folded into Stage 2 below rather than shipped separately.
+3. **Stage 2 (IMPLEMENTED, current default):** `DASHBOARD_RBAC_MODE=off` (default) — identical to Stage 0 behaviour. Setting it to `audit` or `enforce` with `DASHBOARD_IDENTITIES` configured turns on per-identity resolution and the matrix in section 3; `audit` logs would-be denials without blocking, `enforce` blocks with 403 and no state change.
+4. **Stage 3 (IMPLEMENTED via `enforce`):** deny-by-default is enforced once `DASHBOARD_RBAC_MODE=enforce` and identities are configured; separation of duties is on for `locator.rollback` (section 5).
+5. **Stage 4 (NOT IMPLEMENTED):** making role configuration mandatory for non-loopback binds is still an open decision for the CTO; today a non-loopback bind only requires `DASHBOARD_TOKEN` (pre-existing), RBAC is independently optional.
 
-Each stage needs a rollback path: disable role enforcement by config and return to token-only behaviour, without deleting recorded decisions.
+Rollback path: set `DASHBOARD_RBAC_MODE=off` (or unset it) to return to token-only behaviour immediately; no recorded decision history is ever deleted or rewritten by a mode change.
 
-## 8. Known gap (implemented state)
+## 8. Known gap (current implemented state)
 
-**There is no authenticated individual attribution.** Every dashboard review decision is attributed to the string `"dashboard"`, and any holder of `DASHBOARD_TOKEN` can perform every review action. Do not describe the dashboard as having role-based access control or audit-grade reviewer identity.
+There is still no real identity provider: `DASHBOARD_IDENTITIES` is a static, config-supplied JSON array of `{ token, id, role }` rows, not SSO/OIDC, and carries the same secret-management properties as `DASHBOARD_TOKEN` (a leaked identity token grants that identity's permissions for the process lifetime; there is no rotation or revocation). When `DASHBOARD_RBAC_MODE` is `off` (the default), the dashboard behaves exactly as before issue #92: a single shared token, no per-user identity, every review action attributed to `"dashboard"`. Do not describe the dashboard as having enterprise-grade or audit-grade reviewer identity — it has a deny-by-default role matrix and real per-configured-identity attribution, gated behind an explicit opt-in, with identities the operator defines themselves.
 
 ## 9. Open decisions (owner: CTO)
 
-- Identity source (none, token-to-user mapping, or external IdP).
-- Whether two-person approval is required for deletions.
-- Whether `/emit` should be reachable by dashboard clients at all.
+- Identity source beyond static config (token-to-user mapping via an external IdP/SSO) — not implemented.
+- Whether two-person approval is required for deletions (`locator.legacy.delete`) — not implemented.
+- Whether `/emit` should be RBAC-gated at all — left out of scope; it remains governed by the legacy token check only (see section 11).
 - Retention and export of decision history (see `docs/security/retention-and-audit-export.md`, owned separately).
+- Wiring proposer/approver separation of duties (section 5) once proposals carry a real human-attributable identity.
 
 ## 10. Validation status
 
 - Route and actor facts in sections 1 and 8: verified by reading `src/core/Dashboard.js` and `src/core/locator/LocatorMemory.js` at this revision.
-- Tests in section 6: **none exist yet**.
-- No behaviour in this document is shipped as RBAC.
+- Policy unit tests: `tests/unit/RbacPolicy.check.js` — `node tests/unit/RbacPolicy.check.js` (25 cases, all passing).
+- Wiring/integration tests: `tests/regression/rbac-actor-attribution.check.cjs` — `node --test tests/regression/rbac-actor-attribution.check.cjs` (12 cases, all passing).
+- `npm run test:unit` passes with `RbacPolicy.check.js` included in the chain.
+
+## 11. Implementation scope notes (read before relying on this as "RBAC everywhere")
+
+- Only the state-changing review routes listed in section 1 are RBAC-gated: `/healing/approve`, `/healing/reject`, `/locator/approve`, `/locator/reject`, `/locator/rollback`, `/locator/legacy/delete`, `/flakiness/quarantine`, `/flakiness/unquarantine`.
+- Every `GET` route (`/locator/entries`, `/healing/pending`, `/events`, `/coverage`, `/history`, etc.) and `POST /emit` are **unchanged** — they still use the single legacy `DASHBOARD_TOKEN` check regardless of `DASHBOARD_RBAC_MODE`. This means that with RBAC on, a configured identity's token authorizes writes per the matrix, but reads are still gated by whatever `DASHBOARD_TOKEN` is set to (which may be a different, unrelated credential, or unset on loopback). This is a known asymmetry, acceptable for Stage 2 because no read route exposes an action the matrix would deny (every role in section 3 can read), but it means read access itself is not role-scoped.
+- `DASHBOARD_IDENTITIES` identities are validated at construction time only (process start); there is no hot-reload.

@@ -7,6 +7,7 @@ const HealingTrust  = require("./AIHealer/HealingTrust");
 const HealingReport = require("./AIHealer/HealingReport");
 const FlakinessTracker = require("./FlakinessTracker");
 const SharedLocatorMemory = require("./locator/sharedLocatorMemory");
+const RbacPolicy = require("./auth/RbacPolicy");
 const ConfigManager = require("./ConfigManager");
 const { validateIntSetting } = require("./util/ConfigValidation");
 const { RunLedger, MAX_BYTES: RUN_LEDGER_MAX_BYTES, DEFAULT_FILE: RUN_LEDGER_DEFAULT_FILE } = require("./history/RunLedger");
@@ -193,6 +194,130 @@ class Dashboard {
         // still injectable (every test does this, for isolation against a
         // temp path, instead of relying on this constructor default).
         this._locatorMemory = locatorMemory !== undefined ? locatorMemory : SharedLocatorMemory.shared();
+
+        // Issue #92 — RBAC and actor-attributed review workflow. Opt-in and
+        // off by default: unless DASHBOARD_RBAC_MODE is set to "audit" or
+        // "enforce", every review route behaves exactly as before this
+        // feature existed (single shared token, actor recorded as the
+        // literal "dashboard"). See
+        // docs/architecture/rbac-actor-attribution-design.md section 7 for
+        // the staged migration this implements.
+        this._rbacMode = Dashboard._resolveRbacMode();
+        // Resolved once at construction, not per-request: a config reload
+        // mid-process is out of scope (matches how `_token` itself behaves).
+        this._identities = Dashboard._resolveIdentities(this._rbacMode);
+    }
+
+    /** DASHBOARD_RBAC_MODE: "off" (default), "audit", or "enforce". Any other value is treated as "off". */
+    static _resolveRbacMode() {
+        const raw = ConfigManager.get("DASHBOARD_RBAC_MODE");
+        const mode = typeof raw === "string" ? raw.trim().toLowerCase() : "off";
+        if (typeof raw === "string" && raw.trim() !== "" && !["off", "audit", "enforce"].includes(mode)) Logger.warning(`DASHBOARD_RBAC_MODE "${raw}" is not off|audit|enforce; RBAC stays OFF`);
+        return mode === "audit" || mode === "enforce" ? mode : "off";
+    }
+
+    /**
+     * DASHBOARD_IDENTITIES: a JSON array of `{ token, id, role }` rows,
+     * config-supplied (not a real identity provider — see design doc
+     * section 9). Returns `null` when RBAC is off (identity resolution
+     * falls back to the legacy single-token check entirely). Returns `[]`
+     * (deny-by-default: no actor ever resolves) when RBAC is on but the
+     * identities are missing or malformed, which is logged loudly rather
+     * than silently allowing the legacy token to resolve to an admin.
+     */
+    static _resolveIdentities(mode) {
+        if (mode === "off") return null;
+        const raw = ConfigManager.get("DASHBOARD_IDENTITIES");
+        if (typeof raw !== "string" || !raw.trim()) {
+            Logger.error(
+                `Dashboard: DASHBOARD_RBAC_MODE=${mode} but DASHBOARD_IDENTITIES is missing or empty — ` +
+                "every RBAC-gated action will be denied until at least one identity is configured."
+            );
+            return [];
+        }
+        let parsed;
+        try {
+            parsed = JSON.parse(raw);
+        } catch (error) {
+            Logger.error(`Dashboard: DASHBOARD_IDENTITIES is invalid JSON (details withheld) — every RBAC-gated action will be denied.`);
+            return [];
+        }
+        if (!Array.isArray(parsed)) {
+            Logger.error("Dashboard: DASHBOARD_IDENTITIES must be a JSON array — every RBAC-gated action will be denied.");
+            return [];
+        }
+        const clean = [];
+        for (const row of parsed) {
+            if (!row || typeof row !== "object") continue;
+            const { token, id, role } = row;
+            if (typeof token !== "string" || !token) continue;
+            if (typeof id !== "string" || !id || id.length > 128) continue;
+            if (typeof role !== "string" || !RbacPolicy.isKnownRole(role)) continue;
+            clean.push({ token, id, role });
+        }
+        if (clean.length === 0) {
+            Logger.error("Dashboard: DASHBOARD_IDENTITIES contained no valid { token, id, role } rows — every RBAC-gated action will be denied.");
+        }
+        return clean;
+    }
+
+    /**
+     * Resolve the authenticated actor for a request. The actor's identity
+     * ALWAYS comes from the server-side token lookup below — never from the
+     * request body or an `X-Actor`/`X-Role`-style header a client could
+     * forge — closing the impersonation gap called out as T4/T7 in the
+     * design doc. Returns `null` when the request is not authenticated at
+     * all (callers answer 401 — same as the pre-existing behaviour).
+     */
+    _resolveActor(req) {
+        const candidate = this._tokenFromRequest(req);
+        if (this._rbacMode === "off") {
+            if (!this._isAuthorized(candidate)) return null;
+            // Legacy behaviour, preserved exactly: the single shared token
+            // has no per-user identity, so the actor is labeled
+            // "unattributed" rather than impersonating a real reviewer.
+            return { id: "dashboard", role: null, unattributed: true };
+        }
+        if (!Array.isArray(this._identities) || this._identities.length === 0) return null;
+        if (typeof candidate !== "string" || !candidate) return null;
+        const candidateHash = crypto.createHash("sha256").update(candidate).digest();
+        for (const identity of this._identities) {
+            const hash = crypto.createHash("sha256").update(identity.token).digest();
+            if (crypto.timingSafeEqual(hash, candidateHash)) {
+                return { id: identity.id, role: identity.role, unattributed: false };
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Central gate for every state-changing review route. Resolves the
+     * actor, then — only when RBAC is on — checks `RbacPolicy.evaluate`.
+     *   - mode "off": legacy behaviour; any authenticated caller may act.
+     *   - mode "audit": a would-be denial is logged but NOT blocked (Stage 2
+     *     of the migration — see design doc section 7); the response
+     *     proceeds exactly as if RBAC were off.
+     *   - mode "enforce": a denial answers 403 with no state change; the
+     *     caller returns before touching any storage.
+     * Returns the resolved actor object on success, or `null` after writing
+     * the appropriate 401/403 response itself (callers must `return` on null).
+     */
+    _authorizeAction(req, res, action, context = {}) {
+        const actor = this._resolveActor(req);
+        if (!actor) {
+            res.status(401).json({ error: "Unauthorized — missing or invalid DASHBOARD_TOKEN." });
+            return null;
+        }
+        if (this._rbacMode === "off") return actor;
+        const decision = RbacPolicy.evaluate({ role: actor.role, action, actorId: actor.id, context });
+        if (decision.allow) return actor;
+        if (this._rbacMode === "audit") {
+            Logger.warning(`Dashboard RBAC (audit mode — not blocked): actor=${actor.id} role=${actor.role} action=${action} would be denied (${decision.reason}).`);
+            return actor;
+        }
+        Logger.warning(`Dashboard RBAC: denied actor=${actor.id} role=${actor.role} action=${action} (${decision.reason}).`);
+        res.status(403).json({ error: `Forbidden — ${decision.reason}.` });
+        return null;
     }
 
     /**
@@ -695,23 +820,21 @@ class Dashboard {
         });
 
         app.post("/healing/approve", authLimiter, (req, res) => {
-            if (!this._isAuthorized(this._tokenFromRequest(req))) {
-                return res.status(401).json({ error: "Unauthorized — missing or invalid DASHBOARD_TOKEN." });
-            }
+            const actor = this._authorizeAction(req, res, "healing.approve");
+            if (!actor) return;
             const { original, suggested } = req.body || {};
             const decision = typeof original === "string" && typeof suggested === "string"
-                ? HealingTrust.approve(original, { approvedBy: "dashboard", suggested })
+                ? HealingTrust.approve(original, { approvedBy: actor.id, suggested })
                 : null;
             if (!decision) return res.status(404).json({ error: "No pending healing entry for that selector." });
             res.json(decision);
         });
 
         app.post("/healing/reject", authLimiter, (req, res) => {
-            if (!this._isAuthorized(this._tokenFromRequest(req))) {
-                return res.status(401).json({ error: "Unauthorized — missing or invalid DASHBOARD_TOKEN." });
-            }
+            const actor = this._authorizeAction(req, res, "healing.reject");
+            if (!actor) return;
             const { original } = req.body || {};
-            const decision = typeof original === "string" ? HealingTrust.reject(original, { rejectedBy: "dashboard" }) : null;
+            const decision = typeof original === "string" ? HealingTrust.reject(original, { rejectedBy: actor.id }) : null;
             if (!decision) return res.status(404).json({ error: "No pending healing entry for that selector." });
             res.json(decision);
         });
@@ -738,13 +861,12 @@ class Dashboard {
         });
 
         app.post("/flakiness/quarantine", authLimiter, (req, res) => {
-            if (!this._isAuthorized(this._tokenFromRequest(req))) {
-                return res.status(401).json({ error: "Unauthorized — missing or invalid DASHBOARD_TOKEN." });
-            }
+            const actor = this._authorizeAction(req, res, "flakiness.quarantine");
+            if (!actor) return;
             const { key } = req.body || {};
             let entry = null;
             try {
-                entry = typeof key === "string" ? FlakinessTracker.quarantine(key, { by: "dashboard" }) : null;
+                entry = typeof key === "string" ? FlakinessTracker.quarantine(key, { by: actor.id }) : null;
             } catch (error) {
                 // A scenario that has never passed is a regression, not a
                 // flake. Refusing it here is the point of the route, so it
@@ -762,11 +884,10 @@ class Dashboard {
         });
 
         app.post("/flakiness/unquarantine", authLimiter, (req, res) => {
-            if (!this._isAuthorized(this._tokenFromRequest(req))) {
-                return res.status(401).json({ error: "Unauthorized — missing or invalid DASHBOARD_TOKEN." });
-            }
+            const actor = this._authorizeAction(req, res, "flakiness.unquarantine");
+            if (!actor) return;
             const { key } = req.body || {};
-            const entry = typeof key === "string" ? FlakinessTracker.unquarantine(key, { by: "dashboard" }) : null;
+            const entry = typeof key === "string" ? FlakinessTracker.unquarantine(key, { by: actor.id }) : null;
             if (!entry) return res.status(404).json({ error: "That scenario isn't currently quarantined." });
             res.json(entry);
         });
@@ -888,14 +1009,27 @@ class Dashboard {
 
         for (const kind of ["approve", "reject", "rollback"]) {
             app.post(`/locator/${kind}`, authLimiter, async (req, res) => {
-                if (!this._isAuthorized(this._tokenFromRequest(req))) {
-                    return res.status(401).json({ error: "Unauthorized — missing or invalid DASHBOARD_TOKEN." });
-                }
                 const { key, proposalId, expectedRevision, note } = req.body || {};
                 if (typeof key !== "string") return res.status(400).json({ error: "An identity key is required." });
+                const cleanNote = typeof note === "string" ? note : undefined;
+                // Separation of duties (locator.rollback): an approver may
+                // not roll back their own approval. The `approvedBy`
+                // context comes from the entry's own recorded history —
+                // never from the request — so it cannot be forged.
+                const context = {};
+                if (kind === "rollback") {
+                    const current = this._locatorMemory.list()?.[key];
+                    const approvedBy = current?.approvedAlternative?.actor;
+                    if (typeof approvedBy === "string" && approvedBy) {
+                        context.approvedBy = approvedBy;
+                        context.note = cleanNote;
+                    }
+                }
+                const actor = this._authorizeAction(req, res, `locator.${kind}`, context);
+                if (!actor) return;
                 try {
                     const decision = await this._locatorMemory.decide(kind, key, {
-                        proposalId, expectedRevision, actor: "dashboard", note: typeof note === "string" ? note : undefined,
+                        proposalId, expectedRevision, actor: actor.id, note: cleanNote,
                     });
                     if (!decision.ok) {
                         // 409/stale responses carry `currentRevision` so an
@@ -918,6 +1052,8 @@ class Dashboard {
                             action: decisionText(id.action),
                             pathname: decisionText(id.pathname),
                             status: decisionText(e.trust),
+                            actor: decisionText(actor.id),
+                            actorRole: actor.unattributed ? null : decisionText(actor.role),
                         });
                     } catch (error) {
                         Logger.error(`Dashboard: could not emit locatorDecision — ${error.message}`);
@@ -930,11 +1066,10 @@ class Dashboard {
         }
 
         app.post("/locator/legacy/delete", authLimiter, (req, res) => {
-            if (!this._isAuthorized(this._tokenFromRequest(req))) {
-                return res.status(401).json({ error: "Unauthorized — missing or invalid DASHBOARD_TOKEN." });
-            }
+            const actor = this._authorizeAction(req, res, "locator.legacy.delete");
+            if (!actor) return;
             const { id } = req.body || {};
-            const deleted = typeof id === "string" ? this._locatorMemory.deleteLegacy(id, { actor: "dashboard" }) : false;
+            const deleted = typeof id === "string" ? this._locatorMemory.deleteLegacy(id, { actor: actor.id }) : false;
             if (!deleted) return res.status(404).json({ error: "No legacy row for that id." });
             res.json({ deleted: true });
         });

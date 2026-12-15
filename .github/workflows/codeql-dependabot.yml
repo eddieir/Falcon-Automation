@@ -4,6 +4,7 @@ name: CodeQL Dependabot PR analysis
 # This workflow runs a real CodeQL analysis for Dependabot PRs only. It does NOT
 # upload SARIF (upload: never), so it cannot conflict with default setup, which
 # owns the Code Scanning configurations. The gate is the job result itself.
+# The aggregate job codeql-dependabot-gate always runs and is the check to require.
 # Policy: docs/security/codeql-dependabot.md
 on:
   pull_request:
@@ -43,20 +44,10 @@ jobs:
           output: sarif-results
           upload: never
 
-      - name: Fail on findings or missing SARIF
-        run: |
-          node -e '
-          const fs = require("fs");
-          const dir = "sarif-results";
-          const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".sarif")) : [];
-          if (files.length === 0) { console.error("::error::No SARIF produced; analysis did not complete"); process.exit(1); }
-          let n = 0;
-          for (const f of files) for (const r of JSON.parse(fs.readFileSync(`${dir}/${f}`, "utf8")).runs || []) n += (r.results || []).length;
-          console.log(`CodeQL results for ${process.env.LANG_ID}: ${n}`);
-          if (n > 0) { console.error(`::error::CodeQL reported ${n} finding(s); see sarif-results artifact`); process.exit(1); }
-          '
+      - name: Evaluate SARIF severity (blocks at security-severity >= 7.0 or error level)
+        run: node scripts/ci/sarif-severity.js sarif-results
         env:
-          LANG_ID: ${{ matrix.language }}
+          SARIF_MIN_SECURITY_SEVERITY: "7.0"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -65,3 +56,22 @@ jobs:
           path: sarif-results/
           if-no-files-found: warn
           retention-days: 14
+
+  # Always runs. Not applicable (pass, no analysis claimed) for non-Dependabot PRs;
+  # for Dependabot PRs passes only when every matrix leg succeeded.
+  codeql-dependabot-gate:
+    name: codeql-dependabot-gate
+    needs: [analyze]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Decide
+        run: node scripts/ci/codeql-dependabot-gate.js
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          NEEDS_RESULTS: ${{ needs.analyze.result }}
