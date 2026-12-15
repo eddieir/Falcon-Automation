@@ -64,6 +64,16 @@ jobs:
           fi
           npm run test:live-providers
 
+      # Registry-level smoke check (tools/live-provider-check.js). Opt-in via
+      # FALCON_LIVE_PROVIDER_CHECK=1; a missing key reports SKIPPED, never PASSED.
+      - name: Registry live provider check
+        env:
+          FALCON_LIVE_PROVIDER_CHECK: "1"
+          FALCON_LIVE_OPENAI_KEY: ${{ secrets.LIVE_OPENAI_API_KEY }}
+          FALCON_LIVE_ANTHROPIC_KEY: ${{ secrets.LIVE_ANTHROPIC_API_KEY }}
+          FALCON_LIVE_GEMINI_KEY: ${{ secrets.LIVE_GEMINI_API_KEY }}
+        run: node tools/live-provider-check.js
+
       # AC5: Upload evidence artifact from live-evidence/ with if: always(),
       # if-no-files-found: warn, short retention (30 days).
       # AC3: SHA-pinned with version comment, copied from ci.yml.
