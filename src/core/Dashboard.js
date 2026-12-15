@@ -581,11 +581,12 @@ class Dashboard {
         const { flags, suppressed } = latestResult || { flags: [], suppressed: [] };
         const recent = indices.filter((i) => i >= first).map((i, n) => {
             const record = runs[i];
-            const metrics = computeMetrics(record.counts, record.heals);
+            const metrics = computeMetrics(record.counts, record.heals, record.healReview);
             return {
                 ...record,
                 pass_rate: metrics.pass_rate,
                 heal_rate: metrics.heal_rate,
+                ...(record.healReview ? { reviewed_pass_rate: metrics.reviewed_pass_rate } : {}),
                 flagged: record.incomplete ? [] : results[n].flags.map((f) => f.signal),
             };
         });

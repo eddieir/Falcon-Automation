@@ -10,7 +10,7 @@
  *   node scripts/history.js export --format=json|csv   # json: the valid runs, oldest first
  *   node scripts/history.js check [--strict]           # trend flags for the latest complete run
  *
- * CSV columns are fixed (see CSV_COLUMNS). The last column, `flags`, is computed
+ * CSV columns are fixed (see CSV_COLUMNS). The `flags` column is computed
  * per record against that record's own baseline (the earlier runs on its branch
  * with the same repeat count) and holds the flagged signal names joined by "|";
  * it is empty when nothing is flagged or the flags are suppressed.
@@ -59,6 +59,7 @@ const CSV_COLUMNS = [
   "pagesTested", "pagesSkipped", "pagesUnreachable",
   "heals_t2", "heals_t25", "heals_t3", "healFailures_t25", "healFailures_t3", "healFailures_exhausted",
   "pass_rate", "heal_rate", "pendingDepth", "quarantineCount", "durationMs", "incomplete", "flags",
+  "refused", "noCandidate", "refusalEscalated", "refusalFailed", "refusalUnresolved", "healed", "healedUnapproved", "reviewed_pass_rate",
 ];
 
 class CliError extends Error {
@@ -177,7 +178,8 @@ const rateCell = (rate) => (rate === null ? "" : Math.round(rate * 10000) / 1000
 function exportCsv(runs, settings) {
   let out = csvRow(CSV_COLUMNS);
   for (const r of runs) {
-    const m = computeMetrics(r.counts, r.heals);
+    const m = computeMetrics(r.counts, r.heals, r.healReview);
+    const rf = r.refusals, hr = r.healReview; // absent on records written before these were tracked
     const flags = evaluate(runs, r, settings).flags.map((f) => f.signal).join("|");
     const cov = r.coverage || {};
     out += csvRow([
@@ -186,6 +188,9 @@ function exportCsv(runs, settings) {
       r.coverage ? cov.pagesTested : "", r.coverage ? cov.pagesSkipped : "", r.coverage ? cov.pagesUnreachable : "",
       r.heals.t2, r.heals.t25, r.heals.t3, r.healFailures.t25, r.healFailures.t3, r.healFailures.exhausted,
       rateCell(m.pass_rate), rateCell(m.heal_rate), r.pendingDepth, r.quarantineCount, r.durationMs, r.incomplete, flags,
+      // Appended after the original columns so positional readers keep working. Blank on older records.
+      rf ? rf.refused : "", rf ? rf.noCandidate : "", rf ? rf.escalated : "", rf ? rf.failed : "", rf ? rf.unresolved : "",
+      hr ? hr.healed : "", hr ? hr.unapproved : "", hr ? rateCell(m.reviewed_pass_rate) : "",
     ]);
   }
   return out;

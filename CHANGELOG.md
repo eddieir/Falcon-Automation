@@ -9,6 +9,8 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 ## Unreleased
 
 - **Breaking, dashboard:** role checks are on by default. With `DASHBOARD_RBAC_MODE` unset the dashboard enforces them, and with no `DASHBOARD_IDENTITIES` the approve, reject, roll back, delete and quarantine routes answer 401. Set `DASHBOARD_IDENTITIES`, or set `DASHBOARD_RBAC_MODE=off` to keep the old shared-token behaviour (logged as a warning). A mistyped mode value now enforces instead of turning RBAC off.
+- **Reports:** healed results are their own category. `test-report.json` has a `healing` block and `summary.healed` / `summary.healedUnapproved`, listing each heal with its evidence and approval state (a named person, shared-token, rejected, or none, read from the review stores with who and when), and the refusal rate, reasons, per-scenario outcomes and later decisions. Run history records `refusals` and `healReview` and `reviewed_pass_rate`; the history CSV has matching columns. `FALCON_REQUIRE_APPROVED_HEALS=1` makes an unapproved heal report PARTIAL. See `docs/healed-results-review.md`.
+- **Dashboard:** two new tiles, "Healed, unreviewed" and "Declined to guess", next to Healed, so a healed pass is not read as a verified one.
 - **CI:** the Dependabot CodeQL gate blocks on any finding that is not an accepted suppression.
 
 ---
