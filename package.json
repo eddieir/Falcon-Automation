@@ -106,7 +106,7 @@
     "playwright": "1.65.1",
     "pngjs": "^7.0.0",
     "socket.io": "^4.8.4",
-    "typescript": "7.0.2"
+    "typescript": "5.9.3"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
