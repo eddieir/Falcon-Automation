@@ -125,3 +125,54 @@ test("HealingTrust.approve is rate limited the same way, and reject is not", asy
   });
   await trust._queue;
 });
+
+const ReviewLedger = require(path.join(root, "src/core/locator/ReviewLedger.js"));
+const rowAt = (at, actor = "zed") => JSON.stringify({ v: 1, src: "t2", kind: "approve", actor, at, proposedAt: null, proposalId: null }) + "\n";
+
+test("past the read cap the newest rows are read and the clip is reported", () => {
+  const dir = temp();
+  const file = path.join(dir, "ledger.jsonl");
+  const now = Date.now();
+  const filler = rowAt(new Date(now - 3600000).toISOString(), "old");
+  const count = Math.ceil((17 * 1024 * 1024) / filler.length);
+  fs.writeFileSync(file, filler.repeat(count) + rowAt(new Date(now - 1000).toISOString(), "newest"));
+  const read = ReviewLedger.readRows(file);
+  assert.equal(read.droppedByRetention, true);
+  assert.ok(read.rows.some((r) => r.actor === "newest"), "the newest row survives the cap");
+});
+
+test("a forged future-dated row never counts toward the approval limit", async () => {
+  const dir = temp();
+  const file = path.join(dir, "ledger.jsonl");
+  fs.writeFileSync(file, rowAt(new Date(Date.now() + 86400000).toISOString(), "victim"));
+  await withEnv("FALCON_TEST_REVIEW_LEDGER_PATH", file, () => withEnv("FALCON_REVIEW_BULK_LIMIT", "1/60", () => {
+    assert.equal(ReviewLedger.bulkLimitExceeded("victim"), false);
+  }));
+});
+
+test("append refuses a symlinked ledger and writes nothing through it", () => {
+  const dir = temp();
+  const target = path.join(dir, "target.txt");
+  fs.writeFileSync(target, "keep");
+  const link = path.join(dir, "ledger.jsonl");
+  try { fs.symlinkSync(target, link); } catch (error) { if (error.code === "EPERM") return; throw error; }
+  const ok = withEnvSync("FALCON_TEST_REVIEW_LEDGER_PATH", link, () => ReviewLedger.append({ src: "t2", kind: "approve", actor: "a", at: new Date().toISOString(), proposedAt: null, proposalId: null }));
+  assert.equal(ok, false);
+  assert.equal(fs.readFileSync(target, "utf8"), "keep");
+});
+
+test("compaction with nothing to drop does not rewrite the file", () => {
+  const dir = temp();
+  const file = path.join(dir, "ledger.jsonl");
+  const line = rowAt(new Date().toISOString());
+  fs.writeFileSync(file, line.repeat(Math.ceil((9 * 1024 * 1024) / line.length)));
+  const before = fs.statSync(file);
+  assert.equal(ReviewLedger.applyRetention(file), false);
+  assert.equal(fs.statSync(file).ino, before.ino, "same file, not replaced");
+});
+
+function withEnvSync(name, value, fn) {
+  const old = process.env[name];
+  process.env[name] = value;
+  try { return fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; }
+}

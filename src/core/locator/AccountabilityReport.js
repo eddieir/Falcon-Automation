@@ -459,7 +459,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
   const ledgerPresent = !!(ledger && ledger.present);
   const ledgerFirstAtMs = ledgerPresent ? parseTimeMs(ledger.firstAt) : NaN;
   const ledgerCoversPeriod = ledgerPresent && windowValid && Number.isFinite(ledgerFirstAtMs)
-    && sinceMs >= ledgerFirstAtMs && !ledger.droppedByRetention;
+    && sinceMs >= ledgerFirstAtMs; // kept rows are the newest contiguous run, so older drops cannot hide rows after firstAt
   if (ledgerCoversPeriod) complete = true;
 
   return {

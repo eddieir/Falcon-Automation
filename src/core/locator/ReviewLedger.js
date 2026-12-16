@@ -67,14 +67,6 @@ function _sanitize(row) {
     };
 }
 
-function _isSymlink(filePath) {
-    try {
-        return fs.lstatSync(filePath).isSymbolicLink();
-    } catch {
-        return false;
-    }
-}
-
 /**
  * Append one sanitised decision row as a single JSON line. Never throws and
  * never fails the caller's decision: any problem (bad shape, symlinked
@@ -83,19 +75,28 @@ function _isSymlink(filePath) {
  *
  * @returns {boolean} true if the row was durably appended.
  */
+// A row dated further ahead than this is forged or badly skewed and never counts toward the limit.
+const FUTURE_SKEW_MS = 5 * 60000;
+let _noopSize = 0;
+
 function append(row, storeDir) {
     try {
         const sanitized = _sanitize(row);
         const filePath = ledgerPath(storeDir);
-        if (_isSymlink(filePath)) {
-            Logger.warning("ReviewLedger: refusing to append — ledger path is a symlink");
-            return false;
-        }
         fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
-        fs.appendFileSync(filePath, `${JSON.stringify(sanitized)}\n`, { mode: 0o600 });
+        // O_NOFOLLOW closes the check-then-open race: a symlink swapped in refuses with ELOOP.
+        const fd = fs.openSync(filePath, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
+        try {
+            fs.writeSync(fd, `${JSON.stringify(sanitized)}\n`);
+        } finally {
+            fs.closeSync(fd);
+        }
         try {
             const size = fs.statSync(filePath).size;
-            if (size > COMPACT_THRESHOLD_BYTES) applyRetention(filePath);
+            // After a compaction that freed little, wait for 25% more data before trying again.
+            if (size > COMPACT_THRESHOLD_BYTES && size > _noopSize * 1.25) {
+                if (!applyRetention(filePath)) _noopSize = size;
+            }
         } catch { /* best-effort compaction trigger only */ }
         return true;
     } catch (error) {
@@ -118,21 +119,24 @@ function _validRow(parsed) {
 
 /** Parse a ledger file (bytes capped) into `{valid, malformedSkipped}` rows, in file order. */
 function _parse(filePath, maxBytes) {
+    let clippedHead = false;
     const fd = fs.openSync(filePath, "r");
     let text;
     try {
         const size = fs.fstatSync(fd).size;
         const toRead = Math.min(size, maxBytes);
         const buf = Buffer.alloc(toRead);
-        fs.readSync(fd, buf, 0, toRead, 0);
+        // Past the cap keep the NEWEST rows: they decide the rate limit and the period end.
+        fs.readSync(fd, buf, 0, toRead, size - toRead);
         text = buf.toString("utf8");
+        clippedHead = size > maxBytes;
     } finally {
         fs.closeSync(fd);
     }
     const lines = text.split("\n");
     // A byte-capped read can end mid-line; never trust a line that wasn't
     // terminated by the newline we expect to follow every written row.
-    if (text.length >= maxBytes) lines.pop();
+    if (clippedHead) lines.shift(); // the first line of a tail read is cut mid-row
     const valid = [];
     for (const line of lines) {
         if (!line.trim()) continue;
@@ -141,7 +145,7 @@ function _parse(filePath, maxBytes) {
             if (_validRow(parsed)) valid.push(parsed);
         } catch { /* malformed line — skipped */ }
     }
-    return valid;
+    return { valid, clippedHead };
 }
 
 /**
@@ -161,13 +165,14 @@ function readRows(filePath = ledgerPath()) {
             return empty;
         }
         if (st.isSymbolicLink() || !st.isFile()) return empty;
-        const all = _parse(filePath, MAX_READ_BYTES);
+        const parsed = _parse(filePath, MAX_READ_BYTES);
+        const all = parsed.valid;
         const cutoffMs = Date.now() - retentionDays() * 86400000;
         const kept = all.filter((row) => Date.parse(row.at) >= cutoffMs);
         return {
             rows: kept,
             firstAt: kept.length ? kept[0].at : null,
-            droppedByRetention: kept.length < all.length,
+            droppedByRetention: kept.length < all.length || parsed.clippedHead,
         };
     } catch {
         return empty;
@@ -185,26 +190,21 @@ function applyRetention(filePath = ledgerPath()) {
     try {
         const st = fs.lstatSync(filePath);
         if (st.isSymbolicLink() || !st.isFile() || st.size <= COMPACT_THRESHOLD_BYTES) return false;
-        const fd = fs.openSync(filePath, "r");
-        let text;
-        try {
-            text = fs.readFileSync(fd, "utf8");
-        } finally {
-            fs.closeSync(fd);
-        }
+        // Re-parse through the capped reader (newest rows win past the cap).
+        const rows = _parse(filePath, MAX_READ_BYTES).valid;
         const cutoffMs = Date.now() - retentionDays() * 86400000;
-        const kept = [];
-        for (const line of text.split("\n")) {
-            if (!line.trim()) continue;
-            try {
-                const parsed = JSON.parse(line);
-                if (_validRow(parsed) && Date.parse(parsed.at) >= cutoffMs) kept.push(parsed);
-            } catch { /* malformed line — dropped on compaction */ }
-        }
+        const kept = rows.filter((row) => Date.parse(row.at) >= cutoffMs);
+        if (kept.length === rows.length && st.size <= MAX_READ_BYTES) return false; // nothing to drop: do not rewrite
         const dir = path.dirname(filePath);
         const tmp = path.join(dir, `${path.basename(filePath)}.tmp-${process.pid}-${Date.now()}`);
         const body = kept.map((row) => JSON.stringify(row)).join("\n") + (kept.length ? "\n" : "");
         fs.writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
+        // Another process appended while we compacted: keep the file as is and try later,
+        // rather than rename over rows we never read.
+        if (fs.lstatSync(filePath).size !== st.size) {
+            fs.rmSync(tmp, { force: true });
+            return false;
+        }
         fs.renameSync(tmp, filePath);
         return true;
     } catch (error) {
@@ -229,7 +229,7 @@ function bulkLimitExceeded(actor, storeDir) {
         return false;
     }
     const cutoff = Date.now() - minutes * 60000;
-    const count = readRows(ledgerPath(storeDir)).rows.filter((r) => r.kind === "approve" && r.actor === actor && Date.parse(r.at) >= cutoff).length;
+    const count = readRows(ledgerPath(storeDir)).rows.filter((r) => r.kind === "approve" && r.actor === actor && Date.parse(r.at) >= cutoff && Date.parse(r.at) <= Date.now() + FUTURE_SKEW_MS).length;
     return count >= limitN;
 }
 

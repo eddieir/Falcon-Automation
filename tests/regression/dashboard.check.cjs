@@ -962,3 +962,22 @@ test("locatorDecision is emitted in-process after a real /locator/approve", asyn
     actor: "dashboard", actorRole: null,
   });
 });
+
+test("healing trust: with FALCON_REVIEW_BULK_LIMIT=1/60 the second POST /healing/approve is 429 and the entry stays pending", async (t) => {
+  isolateHealingSingletons(t);
+  const prev = process.env.FALCON_REVIEW_BULK_LIMIT;
+  process.env.FALCON_REVIEW_BULK_LIMIT = "1/60";
+  t.after(() => { if (prev === undefined) delete process.env.FALCON_REVIEW_BULK_LIMIT; else process.env.FALCON_REVIEW_BULK_LIMIT = prev; });
+  const d = setup(t, "fixture-token");
+  await d.start();
+  const auth = { "X-Dashboard-Token": "fixture-token" };
+  HealingTrust.recordPending({ original: "#a", suggested: "#a2", description: "A" });
+  HealingTrust.recordPending({ original: "#b", suggested: "#b2", description: "B" });
+
+  const first = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "#a", suggested: "#a2" });
+  assert.equal(first.statusCode, 200);
+  const second = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "#b", suggested: "#b2" });
+  assert.equal(second.statusCode, 429);
+  const pending = await httpJSON(d.port, "GET", "/healing/pending", auth);
+  assert.deepEqual(pending.body.map((p) => p.original), ["#b"]);
+});

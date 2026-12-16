@@ -265,7 +265,7 @@ test("ledger: rows merge with history-derived rows without double-counting the s
   assert.equal(carol.medianMs, 43200000); // 12h
 });
 
-test("ledger: completeness is true when since >= ledger firstAt and nothing was dropped by retention", () => {
+test("ledger: completeness is true when since >= ledger firstAt, whether or not older rows were dropped", () => {
   const ledgerOk = { present: true, firstAt: "2025-12-01T00:00:00.000Z", droppedByRetention: false, rows: [] };
   const reportOk = buildAccountability({ entries: [], since: SINCE, now: NOW, ledger: ledgerOk });
   assert.equal(reportOk.complete, true);
@@ -277,10 +277,12 @@ test("ledger: completeness is true when since >= ledger firstAt and nothing was 
   const reportLate = buildAccountability({ entries: [], since: SINCE, now: NOW, ledger: ledgerLate });
   assert.equal(reportLate.ledger.coversPeriod, false);
 
-  // Retention dropped rows -> never claim the period is covered.
+  // Retention only drops the OLDEST rows, so a window that starts at or after the first kept row is still covered.
   const ledgerDropped = { present: true, firstAt: "2025-12-01T00:00:00.000Z", droppedByRetention: true, rows: [] };
-  const reportDropped = buildAccountability({ entries: [], since: SINCE, now: NOW, ledger: ledgerDropped });
-  assert.equal(reportDropped.ledger.coversPeriod, false);
+  assert.equal(buildAccountability({ entries: [], since: SINCE, now: NOW, ledger: ledgerDropped }).ledger.coversPeriod, true);
+  // ...but a window reaching back before the first kept row is not.
+  const ledgerDroppedLate = { present: true, firstAt: "2026-01-15T00:00:00.000Z", droppedByRetention: true, rows: [] };
+  assert.equal(buildAccountability({ entries: [], since: SINCE, now: NOW, ledger: ledgerDroppedLate }).ledger.coversPeriod, false);
 });
 
 test("ledger: absent ledger reports present:false and never claims coverage", () => {

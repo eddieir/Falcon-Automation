@@ -534,7 +534,10 @@ async function runLocatorReport(args) {
             // already exists in ANY form, including a symlink (dangling or
             // not), so this refuses both an existing file and a symlink
             // without a separate lstat race.
-            const handle = await fs.promises.open(outPath, "wx");
+            // Write through the resolved directory, not the swappable lexical path, and
+            // clean up through the same resolved path.
+            const realOutPath = path.join(expectedRealDir, path.basename(outPath));
+            const handle = await fs.promises.open(realOutPath, "wx", 0o600);
             try {
                 await handle.writeFile(rendered);
             } finally {
@@ -543,7 +546,8 @@ async function runLocatorReport(args) {
             // Test-only seam (mirrors FALCON_TEST_LOCATOR_MEMORY_PATH elsewhere):
             // widen the window between the write above and the realpath check
             // below so a test can swap REPORTS_DIR for a symlink in between.
-            if (process.env.FALCON_TEST_RACE_DELAY_MS) {
+            // Honoured only when the test store override is set, never in a normal run.
+            if (process.env.FALCON_TEST_RACE_DELAY_MS && process.env.FALCON_TEST_LOCATOR_MEMORY_PATH) {
                 await new Promise((resolve) => setTimeout(resolve, Number(process.env.FALCON_TEST_RACE_DELAY_MS)));
             }
             // Close the lstat-then-write race: REPORTS_DIR could have been
@@ -553,7 +557,7 @@ async function runLocatorReport(args) {
             // place through a swapped-in symlink.
             const actualRealDir = await fs.promises.realpath(path.dirname(outPath));
             if (actualRealDir !== expectedRealDir) {
-                await fs.promises.unlink(outPath).catch(() => {});
+                await fs.promises.unlink(realOutPath).catch(() => {});
                 console.error("Refusing to keep report: the reports directory changed while writing.");
                 process.exitCode = 1;
                 return;
