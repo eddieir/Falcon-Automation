@@ -42,6 +42,12 @@ function parseSubset(text) {
       continue;
     } else if ((m = /^ {4}open-pull-requests-limit: (\d+)$/.exec(raw))) {
       current.limit = Number(m[1]);
+    } else if (/^ {4}ignore:$/.test(raw)) {
+      current.ignore = [];
+    } else if (current.ignore && (m = /^ {6}- dependency-name: "([^"]*)"$/.exec(raw))) {
+      current.ignore.push({ name: m[1], versions: [] });
+    } else if (current.ignore && current.ignore.length && (m = /^ {8}versions: \["([^"]*)"\]$/.exec(raw))) {
+      current.ignore[current.ignore.length - 1].versions = [m[1]];
     } else if (/^ {4}groups:$/.test(raw)) {
       groupsSeen = true;
     } else if (groupsSeen && (m = /^ {6}([\w-]+):$/.exec(raw))) {
@@ -128,4 +134,9 @@ test("Playwright is an exact pin, so an update changes the pin and the reference
   const declared = { ...pkg.dependencies, ...pkg.devDependencies };
   assert.match(declared.playwright, /^\d+\.\d+\.\d+$/);
   assert.equal(declared["@playwright/test"], declared.playwright);
+});
+
+test("TypeScript 7 and later is ignored, because the import checker needs the JS compiler API", () => {
+  assert.deepEqual(npm.ignore, [{ name: "typescript", versions: [">=7.0.0"] }]);
+  assert.equal(actions.ignore, undefined);
 });
