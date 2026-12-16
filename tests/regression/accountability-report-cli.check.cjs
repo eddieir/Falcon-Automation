@@ -65,6 +65,10 @@ function runCLI(args, memoryPath, extraEnv = {}) {
       ...process.env,
       FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath,
       FALCON_LOCATOR_SALT: TEST_SALT,
+      // Isolate from the real (shared, gitignored) data/review_ledger.jsonl
+      // by default — a test that wants to exercise the ledger passes its
+      // own FALCON_TEST_REVIEW_LEDGER_PATH via extraEnv.
+      FALCON_TEST_REVIEW_LEDGER_PATH: path.join(path.dirname(memoryPath), "review_ledger.jsonl"),
       ...extraEnv,
     },
     encoding: "utf8",
@@ -301,6 +305,157 @@ test("a corrupt store exits 1 instead of reporting an empty period", (t) => {
   const run = runCLI(["locator-report", "--format=json"], memoryPath);
   assert.equal(run.status, 1);
   assert.doesNotMatch(run.stdout, /"complete"/);
+});
+
+test("--anonymize-actors replaces names everywhere (json and md) in stable approver-N order; default shows names", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  await seedApprovedEntry(memoryPath, "cli-anon-1", "zeta");
+  await seedApprovedEntry(memoryPath, "cli-anon-2", "alice");
+
+  const namesRun = runCLI(["locator-report", "--format=json"], memoryPath);
+  assert.equal(namesRun.status, 0, namesRun.stderr);
+  const namesReport = JSON.parse(namesRun.stdout);
+  assert.deepEqual(namesReport.actors.map((a) => a.actor), ["alice", "zeta"]);
+
+  const jsonRun = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath);
+  assert.equal(jsonRun.status, 0, jsonRun.stderr);
+  const report = JSON.parse(jsonRun.stdout);
+  // alphabetical: alice -> approver-1, zeta -> approver-2
+  assert.deepEqual(report.actors.map((a) => a.actor), ["approver-1", "approver-2"]);
+  assert.equal(JSON.stringify(report).includes("alice"), false);
+  assert.equal(JSON.stringify(report).includes("zeta"), false);
+
+  const mdRun = runCLI(["locator-report", "--format=md", "--anonymize-actors"], memoryPath);
+  assert.equal(mdRun.status, 0, mdRun.stderr);
+  assert.match(mdRun.stdout, /\| approver-1 \|/);
+  assert.match(mdRun.stdout, /\| approver-2 \|/);
+  assert.equal(mdRun.stdout.includes("alice"), false);
+  assert.equal(mdRun.stdout.includes("zeta"), false);
+});
+
+test("schemaVersion mismatch exits 1 with a sanitized message and never reports entries", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  await seedApprovedEntry(memoryPath, "cli-schema", "alice");
+  const raw = JSON.parse(fs.readFileSync(memoryPath, "utf8"));
+  raw.schemaVersion = 999;
+  fs.writeFileSync(memoryPath, JSON.stringify(raw));
+
+  const run = runCLI(["locator-report", "--format=json"], memoryPath);
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stderr, /schemaVersion/);
+  assert.doesNotMatch(run.stdout, /"complete"/);
+});
+
+test("an oversized store (>8 MiB) exits 1 instead of loading it", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  const padding = "a".repeat(9 * 1024 * 1024);
+  fs.writeFileSync(memoryPath, JSON.stringify({ schemaVersion: 1, entries: {}, _padding: padding }));
+
+  const run = runCLI(["locator-report", "--format=json"], memoryPath);
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stderr, /size bound|exceeds/i);
+});
+
+test("ledger: a hand-written ledger file merges without double-counting history rows", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  const ledgerPath = path.join(dir, "review_ledger.jsonl");
+  const key = await seedApprovedEntry(memoryPath, "cli-ledger-merge", "alice");
+  const mem = new LocatorMemory({ memoryPath, env: { FALCON_LOCATOR_SALT: TEST_SALT } });
+  const entry = mem.getEntry(key);
+  const approveRow = entry.decisionHistory[entry.decisionHistory.length - 1];
+
+  const lines = [
+    // Same decision already in LocatorMemory history — must not double-count.
+    JSON.stringify({ v: 1, src: "t2", kind: "approve", actor: "alice", at: approveRow.at, proposedAt: null, proposalId: approveRow.proposal.proposalId }),
+    // A genuinely new decision, only in the ledger.
+    JSON.stringify({ v: 1, src: "t3", kind: "reject", actor: "carol", at: new Date(Date.now() - 3600000).toISOString(), proposedAt: new Date(Date.now() - 7200000).toISOString(), proposalId: null }),
+  ];
+  fs.writeFileSync(ledgerPath, `${lines.join("\n")}\n`);
+
+  const run = runCLI(["locator-report", "--format=json"], memoryPath, { FALCON_TEST_REVIEW_LEDGER_PATH: ledgerPath });
+  assert.equal(run.status, 0, run.stderr);
+  const report = JSON.parse(run.stdout);
+  assert.equal(report.counts.approved, 1, "the ledger row for the same decision must not double-count");
+  assert.equal(report.counts.rejected, 1);
+  assert.equal(report.ledger.present, true);
+  const carol = report.actors.find((a) => a.actor === "carol");
+  assert.ok(carol, "the ledger-only actor is listed");
+  assert.equal(carol.medianMs, 3600000);
+});
+
+test("ledger: complete is true when --since is on/after the ledger's firstAt, false otherwise", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  const ledgerPath = path.join(dir, "review_ledger.jsonl");
+  const oldAt = new Date(Date.now() - 60 * 86400000).toISOString();
+  fs.writeFileSync(ledgerPath, `${JSON.stringify({ v: 1, src: "t3", kind: "approve", actor: "dana", at: oldAt, proposedAt: null, proposalId: null })}\n`);
+
+  // Ledger's firstAt is 60d ago: a window starting only 30d ago (i.e. after
+  // the ledger already existed) is fully covered by it.
+  const covered = runCLI(["locator-report", "--since=30d", "--format=json"], memoryPath, { FALCON_TEST_REVIEW_LEDGER_PATH: ledgerPath });
+  assert.equal(covered.status, 0, covered.stderr);
+  const coveredReport = JSON.parse(covered.stdout);
+  assert.equal(coveredReport.ledger.coversPeriod, true);
+  assert.equal(coveredReport.complete, true);
+
+  // A window starting 90d ago reaches further back than the ledger's firstAt.
+  const notCovered = runCLI(["locator-report", "--since=90d", "--format=json"], memoryPath, { FALCON_TEST_REVIEW_LEDGER_PATH: ledgerPath });
+  assert.equal(notCovered.status, 0, notCovered.stderr);
+  const notCoveredReport = JSON.parse(notCovered.stdout);
+  assert.equal(notCoveredReport.ledger.coversPeriod, false);
+});
+
+test("ledger: a t3 row with proposedAt gives a real time-to-decision, not n/a", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  const ledgerPath = path.join(dir, "review_ledger.jsonl");
+  const at = new Date(Date.now() - 1000).toISOString();
+  const proposedAt = new Date(Date.now() - 6000).toISOString();
+  fs.writeFileSync(ledgerPath, `${JSON.stringify({ v: 1, src: "t3", kind: "approve", actor: "erin", at, proposedAt, proposalId: null })}\n`);
+
+  const run = runCLI(["locator-report", "--format=json"], memoryPath, { FALCON_TEST_REVIEW_LEDGER_PATH: ledgerPath });
+  assert.equal(run.status, 0, run.stderr);
+  const report = JSON.parse(run.stdout);
+  const erin = report.actors.find((a) => a.actor === "erin");
+  assert.equal(erin.medianMs, 5000);
+});
+
+test("AC-8 race: --out detects the reports directory being swapped for a symlink mid-write and deletes the file", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  await seedApprovedEntry(memoryPath, "cli-race", "alice");
+
+  const reportsDir = path.join(root, "reports", "accountability");
+  fs.mkdirSync(reportsDir, { recursive: true });
+  const parked = `${reportsDir}.race-parked-${process.pid}`;
+  const outsideTarget = path.join(dir, "race-target");
+  fs.mkdirSync(outsideTarget);
+  const filename = `accountability-race-${process.pid}.md`;
+
+  const { spawn } = require("node:child_process");
+  const child = spawn(process.execPath, [SCRIPT, "locator-report", `--out=${filename}`], {
+    env: { ...process.env, FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath, FALCON_LOCATOR_SALT: TEST_SALT, FALCON_TEST_REVIEW_LEDGER_PATH: path.join(dir, "review_ledger.jsonl"), FALCON_TEST_RACE_DELAY_MS: "300" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stderr = "";
+  child.stderr.on("data", (d) => { stderr += d; });
+
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  fs.renameSync(reportsDir, parked);
+  fs.symlinkSync(outsideTarget, reportsDir);
+
+  const exitCode = await new Promise((resolve) => child.on("exit", resolve));
+  t.after(() => {
+    fs.rmSync(reportsDir, { force: true });
+    fs.renameSync(parked, reportsDir);
+  });
+
+  assert.equal(exitCode, 1, stderr);
+  assert.deepEqual(fs.readdirSync(outsideTarget), [], "the file must not survive through the swapped-in symlink");
 });
 
 test("AC-8: --out refuses a symlinked reports directory", (t) => {

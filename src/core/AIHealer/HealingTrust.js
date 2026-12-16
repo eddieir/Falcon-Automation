@@ -5,6 +5,7 @@ const Middleware   = require("../Middleware");
 const AtomicJsonStore = require("../util/AtomicJsonStore");
 const Logger = require("../../../utils/Logger");
 const ParallelMode = require("../parallel/ParallelMode");
+const ReviewLedger = require("../locator/ReviewLedger");
 
 /**
  * HealingTrust — Phase 8 approval gate for Tier 3 (LLM-inferred) selector
@@ -442,6 +443,10 @@ class HealingTrust {
      * verbatim via the `{...entry}` spread below.
      */
     approve(original, { approvedBy = "dashboard", suggested } = {}) {
+        if (ReviewLedger.bulkLimitExceeded(approvedBy, path.dirname(this.decisionsPath))) {
+            // Throw, never return a truthy object: callers treat any truthy result as an approval.
+            throw Object.assign(new Error("approval rate limit exceeded"), { status: 429 });
+        }
         const raw = this._getPending(original);
         if (!raw) return null;
         // When the caller names the proposal it reviewed, refuse if the
@@ -455,8 +460,18 @@ class HealingTrust {
             .then(() => AtomicJsonStore.writeJsonAtomic(this.pendingPath, this.pending))
             .then((result) => this._writeFailures.record(this.pendingPath, result));
 
-        const decision = { ...entry, decision: "approved", decidedAt: new Date().toISOString(), decidedBy: approvedBy };
+        const decision = {
+            ...entry,
+            decision: "approved",
+            decidedAt: new Date().toISOString(),
+            decidedBy: approvedBy,
+            proposedAt: entry.firstSeen ?? null,
+        };
         this._pushDecision(decision);
+        ReviewLedger.append({
+            src: "t3", kind: "approve", actor: approvedBy, at: decision.decidedAt,
+            proposedAt: decision.proposedAt, proposalId: null,
+        }, path.dirname(this.decisionsPath));
         Middleware.emit("healingApproved", decision);
         return decision;
     }
@@ -481,8 +496,18 @@ class HealingTrust {
             .then(() => AtomicJsonStore.writeJsonAtomic(this.pendingPath, this.pending))
             .then((result) => this._writeFailures.record(this.pendingPath, result));
 
-        const decision = { ...entry, decision: "rejected", decidedAt: new Date().toISOString(), decidedBy: rejectedBy };
+        const decision = {
+            ...entry,
+            decision: "rejected",
+            decidedAt: new Date().toISOString(),
+            decidedBy: rejectedBy,
+            proposedAt: entry.firstSeen ?? null,
+        };
         this._pushDecision(decision);
+        ReviewLedger.append({
+            src: "t3", kind: "reject", actor: rejectedBy, at: decision.decidedAt,
+            proposedAt: decision.proposedAt, proposalId: null,
+        }, path.dirname(this.decisionsPath));
         Middleware.emit("healingRejected", decision);
         return decision;
     }

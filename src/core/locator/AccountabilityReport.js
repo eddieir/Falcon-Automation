@@ -129,13 +129,32 @@ function actorEntry(byActor, actor) {
  * @param {number} [input.thresholds.bulkFastSec=15]
  * @returns {Object} report
  */
-function buildAccountability({ entries = [], trustDecisions = [], since, now, thresholds = {} } = {}) {
+/** Library callers (unlike the CLI, which already rejects these before
+ * calling in) can pass a non-positive/non-finite threshold directly — throw
+ * clearly instead of silently falling back to the default. */
+function requirePositiveFinite(value, name) {
+  if (value === undefined) return undefined;
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`thresholds.${name} must be a positive finite number`);
+  return value;
+}
+
+/** Stable dedup key for a decision row, used to merge ledger rows with the
+ * history-derived rows without double-counting the same decision. */
+function rowKey(src, kind, actor, proposalId) {
+  return `${src}|${kind}|${actor}|${proposalId || ""}`;
+}
+
+// The store and the ledger stamp the same decision with separate clock reads,
+// so they match on everything else and a time within this tolerance.
+const DEDUP_TOLERANCE_MS = 5000;
+
+function buildAccountability({ entries = [], trustDecisions = [], since, now, thresholds = {}, ledger = null } = {}) {
   const sinceMs = toMs(since);
   const nowMs = toMs(now);
   const windowValid = Number.isFinite(sinceMs) && Number.isFinite(nowMs);
-  const bulkN = Number.isFinite(thresholds.bulkN) ? thresholds.bulkN : 10;
-  const bulkWindowMin = Number.isFinite(thresholds.bulkWindowMin) ? thresholds.bulkWindowMin : 60;
-  const bulkFastSec = Number.isFinite(thresholds.bulkFastSec) ? thresholds.bulkFastSec : 15;
+  const bulkN = requirePositiveFinite(thresholds.bulkN, "bulkN") ?? 10;
+  const bulkWindowMin = requirePositiveFinite(thresholds.bulkWindowMin, "bulkWindowMin") ?? 60;
+  const bulkFastSec = requirePositiveFinite(thresholds.bulkFastSec, "bulkFastSec") ?? 15;
   const windowMs = bulkWindowMin * 60000;
   const fastThresholdMs = bulkFastSec * 1000;
 
@@ -151,6 +170,16 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
 
   const inWindow = (atMs) => windowValid && atMs >= sinceMs && atMs < nowMs;
   let rowBudget = ROW_CAP;
+
+  // Rows already counted from the history-derived sources (t2/t3), keyed so
+  // a ledger row describing the SAME decision is never counted twice.
+  const seenKeys = new Map(); // rowKey -> decision times (ms) already counted
+  const markSeen = (key, at) => {
+    const ms = parseTimeMs(at);
+    if (!seenKeys.has(key)) seenKeys.set(key, []);
+    seenKeys.get(key).push(Number.isFinite(ms) ? ms : NaN);
+  };
+  const allApprovedIds = new Set();
 
   for (const entry of Array.isArray(entries) ? entries : []) {
     const history = Array.isArray(entry && entry.decisionHistory) ? entry.decisionHistory : [];
@@ -174,6 +203,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
     for (const row of history) {
       if (row && row.kind === "approve" && row.proposal && typeof row.proposal.proposalId === "string") {
         approvedIds.add(row.proposal.proposalId);
+        allApprovedIds.add(row.proposal.proposalId);
       }
     }
 
@@ -197,6 +227,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       if (!inWindow(atMs)) continue;
 
       const actor = typeof row.actor === "string" ? row.actor : "(unknown)";
+      const pid = row.proposal && typeof row.proposal.proposalId === "string" ? row.proposal.proposalId : null;
       if (row.kind === "approve") {
         approved++;
         const ttd = timeToDecisionMs(row, atMs);
@@ -205,6 +236,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
         stats.decided++;
         stats.approved++;
         if (typeof ttd === "number") stats.ttd.push(ttd);
+        markSeen(rowKey("t2", "approve", actor, pid), row.at);
       } else if (row.kind === "reject") {
         rejected++;
         const ttd = timeToDecisionMs(row, atMs);
@@ -213,14 +245,15 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
         stats.decided++;
         stats.rejected++;
         if (typeof ttd === "number") stats.ttd.push(ttd);
+        markSeen(rowKey("t2", "reject", actor, pid), row.at);
       } else if (row.kind === "rollback") {
-        const pid = row.proposal && typeof row.proposal.proposalId === "string" ? row.proposal.proposalId : null;
         if (pid && approvedIds.has(pid)) {
           reverted++;
           actorEntry(byActor, actor).reverted++;
         } else {
           rollbackUnmatched++;
         }
+        markSeen(rowKey("t2", "rollback", actor, pid), row.at);
       } else {
         skipped++;
       }
@@ -253,12 +286,83 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       const stats = actorEntry(byActor, actor);
       stats.decided++;
       stats.approved++;
+      markSeen(rowKey("t3", "approve", actor, null), row.decidedAt);
     } else if (row.decision === "rejected") {
       rejected++;
       decidedRows.push({ actor, atMs, ttdMs: null });
       const stats = actorEntry(byActor, actor);
       stats.decided++;
       stats.rejected++;
+      markSeen(rowKey("t3", "reject", actor, null), row.decidedAt);
+    } else {
+      skipped++;
+    }
+  }
+
+  // Merge ledger rows (plan section — "merge, never double-count"): a
+  // ledger row describing the SAME decision as one already counted above
+  // (same src/kind/actor/at/proposalId) is skipped; everything else in the
+  // window is added on top, using the ledger's own `proposedAt` for
+  // time-to-decision (never invented; "n/a" when absent).
+  const ledgerRows = ledger && Array.isArray(ledger.rows) ? ledger.rows : [];
+  // Full-ledger approve-id set first (not window-scoped), same reasoning as
+  // the per-entry approvedIds above: a rollback inside the window can match
+  // an approve that happened before the window started.
+  for (const row of ledgerRows) {
+    if (row && row.kind === "approve" && typeof row.proposalId === "string") allApprovedIds.add(row.proposalId);
+  }
+  for (const row of ledgerRows) {
+    if (rowBudget <= 0) {
+      skipped++;
+      continue;
+    }
+    rowBudget--;
+    if (!row || typeof row !== "object") {
+      skipped++;
+      continue;
+    }
+    const atMs = parseTimeMs(row.at);
+    if (!Number.isFinite(atMs)) {
+      skipped++;
+      continue;
+    }
+    if (!inWindow(atMs)) continue;
+
+    const actor = typeof row.actor === "string" ? row.actor : "(unknown)";
+    const pid = typeof row.proposalId === "string" ? row.proposalId : null;
+    // Each history row cancels at most one ledger row, so two genuine decisions
+    // that happen to be close together are both still counted.
+    const times = seenKeys.get(rowKey(row.src, row.kind, actor, pid));
+    const match = times ? times.findIndex((ms) => Number.isFinite(ms) && Math.abs(ms - atMs) <= DEDUP_TOLERANCE_MS) : -1;
+    if (match !== -1) {
+      times.splice(match, 1);
+      continue;
+    }
+
+    const proposedAtMs = parseTimeMs(row.proposedAt);
+    const ttd = Number.isFinite(proposedAtMs) && proposedAtMs <= atMs ? atMs - proposedAtMs : null;
+
+    if (row.kind === "approve") {
+      approved++;
+      decidedRows.push({ actor, atMs, ttdMs: ttd });
+      const stats = actorEntry(byActor, actor);
+      stats.decided++;
+      stats.approved++;
+      if (typeof ttd === "number") stats.ttd.push(ttd);
+    } else if (row.kind === "reject") {
+      rejected++;
+      decidedRows.push({ actor, atMs, ttdMs: ttd });
+      const stats = actorEntry(byActor, actor);
+      stats.decided++;
+      stats.rejected++;
+      if (typeof ttd === "number") stats.ttd.push(ttd);
+    } else if (row.kind === "rollback") {
+      if (pid && allApprovedIds.has(pid)) {
+        reverted++;
+        actorEntry(byActor, actor).reverted++;
+      } else {
+        rollbackUnmatched++;
+      }
     } else {
       skipped++;
     }
@@ -348,12 +452,27 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
     }
   }
 
+  // A present ledger makes the period provably complete when it was already
+  // recording before `since` (and retention never dropped a row that would
+  // have fallen inside the window) — the 50-row-truncation fallback above
+  // only matters for the stretch of time that predates the ledger.
+  const ledgerPresent = !!(ledger && ledger.present);
+  const ledgerFirstAtMs = ledgerPresent ? parseTimeMs(ledger.firstAt) : NaN;
+  const ledgerCoversPeriod = ledgerPresent && windowValid && Number.isFinite(ledgerFirstAtMs)
+    && sinceMs >= ledgerFirstAtMs && !ledger.droppedByRetention;
+  if (ledgerCoversPeriod) complete = true;
+
   return {
     window: {
       since: windowValid ? new Date(sinceMs).toISOString() : null,
       now: windowValid ? new Date(nowMs).toISOString() : null,
     },
     complete,
+    ledger: {
+      present: ledgerPresent,
+      firstAt: ledgerPresent ? ledger.firstAt : null,
+      coversPeriod: ledgerCoversPeriod,
+    },
     counts: {
       decided: approved + rejected,
       approved,

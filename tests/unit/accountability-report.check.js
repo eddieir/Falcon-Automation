@@ -188,6 +188,7 @@ test("security table row: data exposure stays limited to counts/aggregates — n
     "bulkWarnings",
     "complete",
     "counts",
+    "ledger",
     "limits",
     "timeToDecision",
     "truncatedEntries",
@@ -239,9 +240,109 @@ test("security: the bulk-fast scan stays within a time budget on 10k adversarial
   assert.equal(report.bulkWarnings.length, 0);
 });
 
+test("ledger: rows merge with history-derived rows without double-counting the same decision", () => {
+  const entries = [
+    entry("e1", [
+      { kind: "approve", actor: "alice", at: "2026-01-05T00:00:00.000Z", proposal: { proposalId: "p1", firstSeen: "2026-01-04T00:00:00.000Z" } },
+    ]),
+  ];
+  const ledger = {
+    present: true,
+    firstAt: "2025-12-01T00:00:00.000Z",
+    droppedByRetention: false,
+    rows: [
+      // Same decision already counted from `entries` above — must not be double-counted.
+      { v: 1, src: "t2", kind: "approve", actor: "alice", at: "2026-01-05T00:00:00.000Z", proposedAt: "2026-01-04T00:00:00.000Z", proposalId: "p1" },
+      // A genuinely new decision recorded only in the ledger.
+      { v: 1, src: "t3", kind: "reject", actor: "carol", at: "2026-01-06T00:00:00.000Z", proposedAt: "2026-01-05T12:00:00.000Z", proposalId: null },
+    ],
+  };
+  const report = buildAccountability({ entries, since: SINCE, now: NOW, ledger });
+  assert.equal(report.counts.approved, 1);
+  assert.equal(report.counts.rejected, 1);
+  assert.equal(report.counts.decided, 2);
+  const carol = report.actors.find((a) => a.actor === "carol");
+  assert.equal(carol.medianMs, 43200000); // 12h
+});
+
+test("ledger: completeness is true when since >= ledger firstAt and nothing was dropped by retention", () => {
+  const ledgerOk = { present: true, firstAt: "2025-12-01T00:00:00.000Z", droppedByRetention: false, rows: [] };
+  const reportOk = buildAccountability({ entries: [], since: SINCE, now: NOW, ledger: ledgerOk });
+  assert.equal(reportOk.complete, true);
+  assert.deepEqual(reportOk.ledger, { present: true, firstAt: "2025-12-01T00:00:00.000Z", coversPeriod: true });
+
+  // Ledger started AFTER `since` -> does not cover the full window; falls
+  // back to the existing truncation-based `complete` computation.
+  const ledgerLate = { present: true, firstAt: "2026-01-15T00:00:00.000Z", droppedByRetention: false, rows: [] };
+  const reportLate = buildAccountability({ entries: [], since: SINCE, now: NOW, ledger: ledgerLate });
+  assert.equal(reportLate.ledger.coversPeriod, false);
+
+  // Retention dropped rows -> never claim the period is covered.
+  const ledgerDropped = { present: true, firstAt: "2025-12-01T00:00:00.000Z", droppedByRetention: true, rows: [] };
+  const reportDropped = buildAccountability({ entries: [], since: SINCE, now: NOW, ledger: ledgerDropped });
+  assert.equal(reportDropped.ledger.coversPeriod, false);
+});
+
+test("ledger: absent ledger reports present:false and never claims coverage", () => {
+  const report = buildAccountability({ entries: [], since: SINCE, now: NOW });
+  assert.deepEqual(report.ledger, { present: false, firstAt: null, coversPeriod: false });
+});
+
+test("ledger: a rollback matches an approve recorded only in the ledger", () => {
+  const ledger = {
+    present: true,
+    firstAt: SINCE,
+    droppedByRetention: false,
+    rows: [
+      { v: 1, src: "t2", kind: "approve", actor: "alice", at: "2026-01-05T00:00:00.000Z", proposedAt: null, proposalId: "p1" },
+      { v: 1, src: "t2", kind: "rollback", actor: "bob", at: "2026-01-06T00:00:00.000Z", proposedAt: null, proposalId: "p1" },
+    ],
+  };
+  const report = buildAccountability({ entries: [], since: SINCE, now: NOW, ledger });
+  assert.equal(report.counts.reverted, 1);
+  assert.equal(report.counts.rollbackUnmatched, 0);
+});
+
+test("ledger: proposedAt missing on a merged row gives n/a time-to-decision, never invented", () => {
+  const ledger = {
+    present: true,
+    firstAt: SINCE,
+    droppedByRetention: false,
+    rows: [{ v: 1, src: "t3", kind: "approve", actor: "dana", at: "2026-01-05T00:00:00.000Z", proposedAt: null, proposalId: null }],
+  };
+  const report = buildAccountability({ entries: [], since: SINCE, now: NOW, ledger });
+  const dana = report.actors.find((a) => a.actor === "dana");
+  assert.equal(dana.medianMs, "n/a");
+});
+
+test("thresholds: a non-positive or non-finite bulkN/bulkWindowMin/bulkFastSec throws for a library caller", () => {
+  for (const bad of [{ bulkN: 0 }, { bulkN: -1 }, { bulkN: NaN }, { bulkWindowMin: 0 }, { bulkFastSec: Infinity }]) {
+    assert.throws(() => buildAccountability({ entries: [], since: SINCE, now: NOW, thresholds: bad }));
+  }
+});
+
 test("buildAccountability performs no I/O and is deterministic for identical input", () => {
   const entries = [entry("e1", [{ kind: "approve", actor: "alice", at: "2026-01-10T00:00:00.000Z", proposal: { proposalId: "p1", firstSeen: "2026-01-09T00:00:00.000Z" } }])];
   const a = buildAccountability({ entries, since: SINCE, now: NOW });
   const b = buildAccountability({ entries, since: SINCE, now: NOW });
   assert.deepEqual(a, b);
+});
+
+test("ledger: the store and the ledger stamp one decision a few hundred ms apart and it is counted once", () => {
+  const entries = [entry("e1", [
+    { kind: "approve", actor: "alice", at: "2026-01-05T00:00:00.000Z", proposal: { proposalId: "p1", firstSeen: "2026-01-04T00:00:00.000Z" } },
+  ])];
+  const ledger = { present: true, firstAt: "2025-12-01T00:00:00.000Z", droppedByRetention: false, rows: [
+    { v: 1, src: "t2", kind: "approve", actor: "alice", at: "2026-01-05T00:00:00.250Z", proposedAt: "2026-01-04T00:00:00.000Z", proposalId: "p1" },
+  ] };
+  assert.equal(buildAccountability({ entries, since: SINCE, now: NOW, ledger }).counts.approved, 1);
+});
+
+test("ledger: one history row cancels one ledger row, so two close genuine decisions both count", () => {
+  const entries = [entry("e1", [
+    { kind: "approve", actor: "alice", at: "2026-01-05T00:00:00.000Z", proposal: { proposalId: "p1", firstSeen: "2026-01-04T00:00:00.000Z" } },
+  ])];
+  const row = (at) => ({ v: 1, src: "t2", kind: "approve", actor: "alice", at, proposedAt: null, proposalId: "p1" });
+  const ledger = { present: true, firstAt: "2025-12-01T00:00:00.000Z", droppedByRetention: false, rows: [row("2026-01-05T00:00:00.100Z"), row("2026-01-05T00:00:01.000Z")] };
+  assert.equal(buildAccountability({ entries, since: SINCE, now: NOW, ledger }).counts.approved, 2);
 });

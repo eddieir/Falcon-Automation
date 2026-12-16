@@ -841,9 +841,15 @@ class Dashboard {
             const actor = this._authorizeAction(req, res, "healing.approve");
             if (!actor) return;
             const { original, suggested } = req.body || {};
-            const decision = typeof original === "string" && typeof suggested === "string"
-                ? HealingTrust.approve(original, { approvedBy: actor.id, suggested })
-                : null;
+            let decision = null;
+            try {
+                decision = typeof original === "string" && typeof suggested === "string"
+                    ? HealingTrust.approve(original, { approvedBy: actor.id, suggested })
+                    : null;
+            } catch (error) {
+                if (error && error.status === 429) return res.status(429).json({ error: "Approval rate limit reached; try again later." });
+                throw error;
+            }
             if (!decision) return res.status(404).json({ error: "No pending healing entry for that selector." });
             res.json(decision);
         });

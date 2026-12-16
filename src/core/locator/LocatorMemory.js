@@ -10,6 +10,7 @@ const LocatorIdentity = require("./LocatorIdentity");
 const ElementSignature = require("./ElementSignature");
 const Logger = require("../../../utils/Logger");
 const ParallelMode = require("../parallel/ParallelMode");
+const ReviewLedger = require("./ReviewLedger");
 
 /** Scoped trusted evidence and explicit review decisions.
  * Authored-selector evidence is trusted; matched candidates remain pending.
@@ -722,6 +723,7 @@ class LocatorMemory {
       if(kind === "rollback" ? this._revision(current) !== expectedRevision : current.trust === "revoked" || !expected || expected.proposalId !== proposalId) return fail(409,"stale or revoked proposal",{currentRevision:this._revision(current)});
       if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) Logger.warning(`LocatorMemory: refused to approve an expired proposal (ref=${crypto.createHash("sha256").update(String(key)).digest("hex").slice(0, 12)}, ttlDays=${this.proposalTtlDays()}); reject it, or set FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0.`);
       if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) return fail(409,"proposal expired; reject it or let the matcher propose it again",{currentRevision:this._revision(current),expired:true});
+      if(kind === "approve" && ReviewLedger.bulkLimitExceeded(actor, path.dirname(this.memoryPath))) return fail(429,"approval rate limit exceeded");
       // Stage using the same pure state transformations as the low-level API.
       const oldEntries=this.entries,oldRejections=this.rejections,oldQueue=this._queue;
       this.entries=new Map([...oldEntries].map(([k,v])=>[k,_clone(v)])); this.rejections=_clone(oldRejections);
@@ -736,6 +738,11 @@ class LocatorMemory {
       try {result=await this._writeState(data);} finally {this._decisionInProgress=false;}
       if(!result.ok) return fail(503,result.error);
       this.entries=stagedEntries;this.rejections=stagedRejections;this._buildRejectionIndex();
+      ReviewLedger.append({
+        src:"t2",kind,actor,at:new Date().toISOString(),
+        proposedAt:expected?expected.firstSeen:null,
+        proposalId:proposalId??(expected&&expected.proposalId)??null,
+      },path.dirname(this.memoryPath));
       return {ok:true,status:200,entry:{..._clone(entry),revision:this._revision(entry)},error:null};
     };
     const result=this._queue.catch(()=>{}).then(operation);

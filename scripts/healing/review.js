@@ -9,13 +9,27 @@
  * node scripts/healing/review.js locator-rollback "<identity-key>" "<revision>" ["note"]
  * node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>]
  *                                                [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]
+ *                                                [--anonymize-actors]
  */
 const fs = require("fs");
 const path = require("path");
 const LocatorMemory = require(path.join("..", "..", "src", "core", "locator", "LocatorMemory"));
+const LocatorMemoryWriter = require(path.join("..", "..", "src", "core", "locator", "LocatorMemoryWriter"));
 const { sanitizeField } = require(path.join("..", "..", "src", "core", "util", "OutputSafe"));
 const { buildAccountability, HISTORY_MAX } = require(path.join("..", "..", "src", "core", "locator", "AccountabilityReport"));
 const { projectRoot } = require(path.join("..", "..", "src", "core", "util", "projectRoot"));
+
+// `ReviewLedger` is a sibling module owned separately; require it lazily and
+// tolerate it not existing yet (or not yet on disk in this checkout) so
+// `locator-report` degrades to `ledger.present:false` instead of crashing.
+function getReviewLedger() {
+    try {
+        return require(path.join("..", "..", "src", "core", "locator", "ReviewLedger"));
+    } catch (error) {
+        if (error && error.code === "MODULE_NOT_FOUND") return null;
+        throw error;
+    }
+}
 
 // Both `HealingTrust` and `LocatorMemory` are constructed/required lazily
 // (not at module load) so that merely `require()`-ing this script — or
@@ -240,9 +254,14 @@ function parsePositiveInt(raw) {
  * Returns `{ ok:true, options }` or `{ ok:false, error }`.
  */
 function parseReportArgs(args, nowMs) {
-    const options = { sinceMs: nowMs - 30 * 86400000, format: "md", out: null, bulkN: 10, bulkWindowMin: 60, bulkFastSec: 15 };
+    const options = { sinceMs: nowMs - 30 * 86400000, format: "md", out: null, bulkN: 10, bulkWindowMin: 60, bulkFastSec: 15, anonymizeActors: false };
     const KNOWN = new Set(["since", "format", "out", "bulk-n", "bulk-window-min", "bulk-fast-sec"]);
     for (const token of args) {
+        // The only bare (valueless) flag; every other flag below is strictly `--name=value`.
+        if (token === "--anonymize-actors") {
+            options.anonymizeActors = true;
+            continue;
+        }
         const match = /^--([a-z-]+)=(.*)$/.exec(token);
         if (!match) return { ok: false, error: `Bad argument "${sanitizeField(token)}": expected --flag=value.` };
         const [, name, value] = match;
@@ -311,12 +330,30 @@ function escapeMarkdownCell(value) {
     return sanitizeField(value).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/`/g, "\\`");
 }
 
+/**
+ * `--anonymize-actors`: replace every actor name with a stable pseudonym
+ * (`approver-1`, `approver-2`, ...) assigned in order of first appearance
+ * SORTED BY ACTOR NAME — `report.actors` is already in that order, so this
+ * reuses it rather than re-deriving an order from raw decision rows.
+ */
+function anonymizeActors(report) {
+    const names = report.actors.map((a) => a.actor);
+    const pseudonymOf = new Map(names.map((name, i) => [name, `approver-${i + 1}`]));
+    const pseudonym = (name) => pseudonymOf.get(name) ?? name;
+    return {
+        ...report,
+        actors: report.actors.map((a) => ({ ...a, actor: pseudonym(a.actor) })),
+        bulkWarnings: report.bulkWarnings.map((w) => ({ ...w, actor: pseudonym(w.actor) })),
+    };
+}
+
 function renderMarkdown(report) {
     const lines = [];
     lines.push("# Repair accountability report");
     lines.push("");
     lines.push(`Window: ${sanitizeField(report.window.since)} to ${sanitizeField(report.window.now)} (start inclusive, end exclusive).`);
     lines.push(`Complete: ${report.complete}.${report.complete ? "" : " History is bounded and one or more entries may hide decisions older than the window start — see truncated entries below."}`);
+    lines.push(`Ledger: ${report.ledger.present ? `present (first recorded ${sanitizeField(report.ledger.firstAt)}), covers period: ${report.ledger.coversPeriod}` : "absent"}.`);
     lines.push("");
     lines.push("## Counts");
     lines.push(`- decided: ${report.counts.decided} (approved: ${report.counts.approved}, rejected: ${report.counts.rejected})`);
@@ -365,9 +402,12 @@ const REPORT_ENTRY_CAP = 5000;
 function readJsonFileOrNull(filePath) {
     let buffer;
     try {
-        buffer = fs.readFileSync(filePath);
+        // Bounded read (same MAX_BYTES bound LocatorMemory itself enforces):
+        // throws EFBIG instead of loading an arbitrarily large file into memory.
+        buffer = LocatorMemoryWriter.readBoundedSync(filePath);
     } catch (error) {
         if (error.code === "ENOENT") return null;
+        if (error.code === "EFBIG") throw new Error(`cannot read ${path.basename(filePath)}: file exceeds the size bound`);
         throw error;
     }
     try {
@@ -384,7 +424,16 @@ function reportLocatorMemoryPath() {
 
 function loadLocatorEntriesReadOnly() {
     const raw = readJsonFileOrNull(reportLocatorMemoryPath());
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !raw.entries || typeof raw.entries !== "object" || Array.isArray(raw.entries)) return [];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+    // Same rule LocatorMemory itself applies on load (see LocatorMemory.js's
+    // `_blockedEnvelope`/schemaVersion check): a mismatched schemaVersion is
+    // rejected outright, never silently read as if it were current — so
+    // this report can never disagree with `locator-list` about what a
+    // mismatched store contains.
+    if (raw.schemaVersion !== LocatorMemory.SCHEMA_VERSION) {
+        throw new Error("locator memory store schemaVersion is not supported by this build");
+    }
+    if (!raw.entries || typeof raw.entries !== "object" || Array.isArray(raw.entries)) return [];
     return Object.entries(raw.entries)
         .slice(0, REPORT_ENTRY_CAP)
         .map(([key, entry]) => ({
@@ -453,13 +502,26 @@ async function runLocatorReport(args) {
         return;
     }
 
-    const report = buildAccountability({
+    // ReviewLedger.readRows() never throws (its own contract) and is read-only
+    // (lstat + bounded read, no mutation); it has no `present` field, so
+    // "present" is derived here: a ledger with at least one row inside its
+    // own retention window is present, otherwise it has nothing to add.
+    let ledger = null;
+    const ReviewLedger = getReviewLedger();
+    if (ReviewLedger) {
+        const read = ReviewLedger.readRows(ReviewLedger.ledgerPath(path.dirname(reportLocatorMemoryPath())));
+        ledger = { present: typeof read.firstAt === "string", firstAt: read.firstAt, droppedByRetention: read.droppedByRetention, rows: read.rows };
+    }
+
+    let report = buildAccountability({
         entries,
         trustDecisions,
         since: options.sinceMs,
         now: nowMs,
         thresholds: { bulkN: options.bulkN, bulkWindowMin: options.bulkWindowMin, bulkFastSec: options.bulkFastSec },
+        ledger,
     });
+    if (options.anonymizeActors) report = anonymizeActors(report);
 
     const rendered = options.format === "json" ? JSON.stringify(report, null, 2) : renderMarkdown(report);
 
@@ -467,11 +529,35 @@ async function runLocatorReport(args) {
         const outPath = resolveReportOutPath(options.out);
         try {
             await ensureReportsDirIsReal();
+            const expectedRealDir = await fs.promises.realpath(REPORTS_DIR);
             // "wx": O_CREAT|O_EXCL|O_WRONLY — fails with EEXIST if the path
             // already exists in ANY form, including a symlink (dangling or
             // not), so this refuses both an existing file and a symlink
             // without a separate lstat race.
-            await fs.promises.writeFile(outPath, rendered, { flag: "wx" });
+            const handle = await fs.promises.open(outPath, "wx");
+            try {
+                await handle.writeFile(rendered);
+            } finally {
+                await handle.close();
+            }
+            // Test-only seam (mirrors FALCON_TEST_LOCATOR_MEMORY_PATH elsewhere):
+            // widen the window between the write above and the realpath check
+            // below so a test can swap REPORTS_DIR for a symlink in between.
+            if (process.env.FALCON_TEST_RACE_DELAY_MS) {
+                await new Promise((resolve) => setTimeout(resolve, Number(process.env.FALCON_TEST_RACE_DELAY_MS)));
+            }
+            // Close the lstat-then-write race: REPORTS_DIR could have been
+            // replaced with a symlink between the check above and the write —
+            // verify the file actually landed inside the real reports
+            // directory, and delete it otherwise rather than leave it in
+            // place through a swapped-in symlink.
+            const actualRealDir = await fs.promises.realpath(path.dirname(outPath));
+            if (actualRealDir !== expectedRealDir) {
+                await fs.promises.unlink(outPath).catch(() => {});
+                console.error("Refusing to keep report: the reports directory changed while writing.");
+                process.exitCode = 1;
+                return;
+            }
         } catch (error) {
             if (error && (error.code === "EEXIST" || error.code === "EREPORTSDIRSYMLINK" || error.code === "EREPORTSDIRNOTDIR")) {
                 console.error(`Refusing to write report: ${sanitizeField(error.code === "EEXIST" ? `existing path "${options.out}"` : error.message)}.`);
@@ -505,7 +591,15 @@ async function main() {
                 return;
             }
             const shown = getHealingTrust().list().find((e) => e.original === arg);
-            const decision = getHealingTrust().approve(arg, { approvedBy: "cli", suggested: shown?.suggested });
+            let decision;
+            try {
+                decision = getHealingTrust().approve(arg, { approvedBy: "cli", suggested: shown?.suggested });
+            } catch (error) {
+                if (!error || error.status !== 429) throw error;
+                console.error("Approval rate limit reached; nothing was approved.");
+                process.exitCode = 1;
+                return;
+            }
             await getHealingTrust()._queue;
             if (!decision) {
                 console.error(`No pending entry for "${arg}".`);
@@ -535,9 +629,19 @@ async function main() {
 
         case "approve-all": {
             const entries = getHealingTrust().list();
-            for (const entry of entries) getHealingTrust().approve(entry.original, { approvedBy: "cli", suggested: entry.suggested });
+            let approved = 0;
+            for (const entry of entries) {
+                try {
+                    if (getHealingTrust().approve(entry.original, { approvedBy: "cli", suggested: entry.suggested })) approved++;
+                } catch (error) {
+                    if (!error || error.status !== 429) throw error;
+                    console.error("Approval rate limit reached; the remaining fixes stay pending.");
+                    process.exitCode = 1;
+                    break;
+                }
+            }
             await getHealingTrust()._queue;
-            console.log(`Approved ${entries.length} pending fix(es).`);
+            console.log(`Approved ${approved} of ${entries.length} pending fix(es).`);
             return;
         }
 
@@ -599,7 +703,7 @@ async function main() {
             console.error(
                 `Unknown command "${command}". Use: list | approve <selector> | reject <selector> | approve-all | `
                 + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note] | "
-                + "locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]",
+                + "locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors]",
             );
             process.exitCode = 1;
     }
