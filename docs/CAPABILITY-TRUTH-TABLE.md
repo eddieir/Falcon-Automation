@@ -57,6 +57,7 @@ A `SHIPPED` row proves the behaviour the test asserts and nothing wider. Evidenc
 | CAP-38 | GitHub reusable CI workflow template and CI gates | docs/ci/README.md | PARTIAL | `tests/unit/ci-workflow-lint.check.js`, `tests/unit/ci-aggregate-gate.check.js`, `tests/unit/ci-artifact-identity.check.js` | Templates are inactive until copied. Validated locally by lint and fixture gates only. No hosted run for this revision. |
 | CAP-39 | GitLab CI template | docs/ci/README.md | UNVERIFIED | none | No hosted GitLab run observed. See G-06. |
 | CAP-40 | CodeQL and Dependabot check classifier | docs/security/codeql-dependabot-policy.md | PARTIAL | `tests/unit/ci-codeql-gate.check.js` | Advisory only; the ruleset has no required checks. Neutral and skipped results count as failures. Issue #137 stays open pending a real Dependabot PR or CTO policy approval. |
+| CAP-41 | Read-only repair accountability report (`locator-report`) | README: Locator recovery; docs/technical-reference.md | PARTIAL | `tests/regression/accountability-report-cli.check.cjs` | Read-only, `--out` confinement and exit codes 0/1/2 are tested. Decision history is capped at 50 rows per locator, so longer periods can be incomplete; the report says so. Tier-3 time-to-decision is always `n/a`. The bulk-fast signal only warns and is not tested as a measure of rubber-stamping. |
 
 Keep CAP-33 to CAP-40 in step with the evidence register below.
 

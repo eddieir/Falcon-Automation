@@ -102,6 +102,8 @@ node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>"
 
 Copy the identity and current proposal ID from the review output. Old `LocatorStore` entries and legacy healing approvals do not authorize the current scoped replay path.
 
+To summarise recent decisions per actor, run the read-only report with `node scripts/healing/review.js locator-report` (or `npm run healing:report`). Flags, metrics and limits are in [docs/technical-reference.md](docs/technical-reference.md#repair-accountability-report).
+
 Local matching needs previously captured evidence with a stable identifier. It is designed to decline when that evidence is missing or ambiguous. Healing also does not establish business correctness: retain assertions that verify the intended outcome.
 
 <a id="measured-so-far"></a>

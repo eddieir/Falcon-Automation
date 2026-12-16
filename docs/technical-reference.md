@@ -203,6 +203,50 @@ invalid requests, 404 for an unknown identity, 409 for a stale or revoked propos
 the decision cannot be persisted. The CLI exits nonzero on failure. Approval is installed only
 after its durable write succeeds.
 
+### Repair accountability report
+
+```sh
+node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] \
+  [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]
+npm run healing:report
+```
+
+The report is read-only. It reads the locator memory store and the legacy trust decisions file
+and never writes to either. Output is Markdown on stdout unless `--format=json` is given.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--since` | 30 days | `<N>d` (up to 3650 days) or an ISO date between 1970 and 3000. The window starts inclusive and ends exclusive. |
+| `--format` | `md` | `md` or `json`. |
+| `--out` | none | A plain filename only, with no path separators and no `..`. The report is written to `reports/accountability/<file>` under the project root. An existing file or symlink is refused and never overwritten. |
+| `--bulk-n` | `10` | Minimum decisions by one actor inside a window for the bulk-fast signal. |
+| `--bulk-window-min` | `60` | Window length in minutes for the bulk-fast signal. |
+| `--bulk-fast-sec` | `15` | Median time-to-decision in seconds below which the signal fires. |
+
+Numeric flags take positive integers. Unknown flags and bad values are rejected.
+
+Metrics:
+
+- **decided**: approve and reject decisions in the window. Pending proposals are not counted.
+- **reverted**: a rollback whose proposal ID matches an earlier approval in the same locator history.
+- **time-to-decision**: decision time minus the proposal's first-seen time, per decided row. The report gives the median and p90 (nearest rank). A value is `n/a` when the first-seen time is missing, unparseable, or later than the decision. It is never estimated.
+- **tier-3 decisions**: legacy `HealingTrust` decisions carry no proposal time, so their time-to-decision is always `n/a`.
+- **per actor**: decided, approved, rejected, reverted, and the median and p90 time-to-decision.
+
+The bulk-fast signal warns when one actor's decisions inside a sliding window reach `--bulk-n`
+and their median time-to-decision is below `--bulk-fast-sec`. It is a warning only. It does not
+block or change any approval.
+
+Limits:
+
+- Decision history is capped at 50 rows per locator. A period longer than that can be incomplete.
+  The report marks affected entries as truncated and prints `Complete: false` when older decisions
+  may fall before the window start.
+- Actor names are the values recorded by the decision channel. Treat them as labels, not verified identities.
+
+Exit codes: `0` the report was printed or written. `1` the stores could not be read, or the `--out`
+file could not be written. `2` invalid arguments, or `--out` was refused.
+
 ### Healing without a model, and refusing when the evidence is thin
 
 Tier 2 only helps when the exact replacement has already been approved. Tier 3 needs a key, a

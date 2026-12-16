@@ -324,7 +324,9 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       const windowCount = j - i;
       if (windowCount >= bulkN) {
         const finiteCount = bit.total();
-        const windowMedian = finiteCount > 0 ? finiteValues[bit.findKth(Math.ceil(finiteCount / 2)) - 1] : null;
+        const windowMedian = finiteCount > 0
+          ? (finiteValues[bit.findKth(Math.floor((finiteCount + 1) / 2)) - 1] + finiteValues[bit.findKth(Math.floor(finiteCount / 2) + 1) - 1]) / 2
+          : null;
         if (windowMedian !== null && windowMedian < fastThresholdMs) {
           bulkWarnings.push({
             actor,

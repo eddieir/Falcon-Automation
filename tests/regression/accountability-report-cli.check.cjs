@@ -275,3 +275,21 @@ test("require()-ing review.js does not run main()", () => {
   assert.equal(typeof exported.parseReportArgs, "function");
   assert.equal(typeof exported.renderMarkdown, "function");
 });
+
+test("AC-1: tier-3 decisions are counted from the legacy decisions file, with time to decision n/a", (t) => {
+  const dir = withTempDir(t);
+  const decisionsPath = path.join(dir, "healing_decisions.json");
+  const at = new Date(Date.now() - 3600000).toISOString();
+  fs.writeFileSync(decisionsPath, JSON.stringify([
+    { decision: "approved", decidedBy: "dana", decidedAt: at },
+    { decision: "rejected", decidedBy: "dana", decidedAt: at },
+  ]));
+  const run = runCLI(["locator-report", "--format=json"], path.join(dir, "locator_memory.json"), { FALCON_TEST_HEALING_DECISIONS_PATH: decisionsPath });
+  assert.equal(run.status, 0, run.stderr);
+  const report = JSON.parse(run.stdout);
+  const dana = report.actors.find((a) => a.actor === "dana");
+  assert.ok(dana, "the tier-3 approver is listed");
+  assert.equal(dana.approved, 1);
+  assert.equal(dana.rejected, 1);
+  assert.equal(dana.medianMs, "n/a");
+});

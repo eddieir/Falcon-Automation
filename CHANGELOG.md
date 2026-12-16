@@ -12,6 +12,7 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 - **Reports:** healed results are their own category. `test-report.json` has a `healing` block and `summary.healed` / `summary.healedUnapproved`, listing each heal with its evidence and approval state (a named person, shared-token, rejected, or none, read from the review stores with who and when), and the refusal rate, reasons, per-scenario outcomes and later decisions. Run history records `refusals` and `healReview` and `reviewed_pass_rate`; the history CSV has matching columns. `FALCON_REQUIRE_APPROVED_HEALS=1` makes an unapproved heal report PARTIAL. See `docs/healed-results-review.md`.
 - **Dashboard:** two new tiles, "Healed, unreviewed" and "Declined to guess", next to Healed, so a healed pass is not read as a verified one.
 - **CI:** the Dependabot CodeQL gate blocks on any finding that is not an accepted suppression.
+- **Reports:** `node scripts/healing/review.js locator-report` (also `npm run healing:report`) prints a read-only repair accountability summary per actor: decided, approved, rejected and reverted counts, median and p90 time-to-decision, and a warn-only signal for bursts of fast approvals. Decision history is capped at 50 rows per locator, so a long period can be incomplete; the report says so. Tier-3 decisions have no proposal time, so their time-to-decision is `n/a`. See `docs/technical-reference.md`.
 
 ---
 
