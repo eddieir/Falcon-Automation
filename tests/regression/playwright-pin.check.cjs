@@ -57,7 +57,7 @@ test("the lockfile root records the same exact specifiers and resolves all three
 test("the verifier passes against the installed packages and the launched browser", () => {
   const result = run([]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /launched browser version 159\.0\.8154\.6/);
+  assert.match(result.stdout, /launched browser version 160\.0\.8195\.19/);
   assert.match(result.stdout, /playwright pin verified/);
 });
 
@@ -73,14 +73,14 @@ test("a wrong expected browser version fails verification, with and without laun
   assert.equal(run([`--expected=${file}`, "--no-launch"]).status, 1);
   const launched = run([`--expected=${file}`]);
   assert.equal(launched.status, 1);
-  assert.match(launched.stderr, /launched browser reports 159\.0\.8154\.6, expected 159\.0\.8154\.7/);
+  assert.match(launched.stderr, /launched browser reports 160\.0\.8195\.19, expected 160\.0\.8195\.20/);
 });
 
 test("a wrong expected Playwright version fails verification", () => {
   const file = writeReference("wrong-playwright.json", (r) => { r.playwright = "1.64.0"; });
   const result = run([`--expected=${file}`, "--no-launch"]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /installed playwright is 1\.65\.1, expected 1\.64\.0/);
+  assert.match(result.stderr, /installed playwright is 1\.66\.0, expected 1\.64\.0/);
 });
 
 test("a malformed or missing reference fails closed", () => {

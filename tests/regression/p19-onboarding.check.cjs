@@ -69,5 +69,5 @@ test("CI runs the cold-start demo on Node 22 and 24, and the container recipe ha
   const ignore = fs.readFileSync(path.join(root, ".dockerignore"), "utf8");
   for (const line of [".env", "node_modules", ".git"]) assert.ok(ignore.split("\n").includes(line), `${line} is ignored`);
   const dockerfile = fs.readFileSync(path.join(root, "Dockerfile.demo"), "utf8");
-  assert.match(dockerfile, /playwright:v1\.65\.1-noble@sha256:[0-9a-f]{64}/, "the base image is pinned by digest");
+  assert.match(dockerfile, /playwright:v1\.66\.0-noble@sha256:[0-9a-f]{64}/, "the base image is pinned by digest");
 });
