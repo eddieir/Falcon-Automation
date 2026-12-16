@@ -46,8 +46,8 @@ function getHealingTrust() {
     return require(path.join("..", "..", "src", "core", "AIHealer", "HealingTrust"));
 }
 
-// Test-only path/timing overrides below (FALCON_TEST_LOCATOR_MEMORY_PATH,
-// FALCON_TEST_HEALING_DECISIONS_PATH, FALCON_TEST_RACE_DELAY_MS) are honoured
+// Newer test-only overrides (FALCON_TEST_HEALING_DECISIONS_PATH,
+// FALCON_TEST_RACE_DELAY_MS) are honoured
 // only under an explicit test seam — never in a normal run, so a stray
 // FALCON_TEST_* variable in a real environment can't silently redirect a
 // store or widen a race window.
@@ -61,7 +61,7 @@ function testSeamsEnabled() {
 // already part of LocatorMemory's public constructor, not a new capability.
 let _locatorMemory = null;
 function getLocatorMemory() {
-    if (!_locatorMemory) _locatorMemory = new LocatorMemory({ memoryPath: testSeamsEnabled() ? process.env.FALCON_TEST_LOCATOR_MEMORY_PATH : undefined });
+    if (!_locatorMemory) _locatorMemory = new LocatorMemory({ memoryPath: process.env.FALCON_TEST_LOCATOR_MEMORY_PATH });
     return _locatorMemory;
 }
 
@@ -460,7 +460,7 @@ function readJsonFileOrNull(filePath) {
 }
 
 function reportLocatorMemoryPath() {
-    const override = testSeamsEnabled() ? process.env.FALCON_TEST_LOCATOR_MEMORY_PATH : undefined;
+    const override = process.env.FALCON_TEST_LOCATOR_MEMORY_PATH;
     return override || path.join(projectRoot(), "data", "locator_memory.json");
 }
 

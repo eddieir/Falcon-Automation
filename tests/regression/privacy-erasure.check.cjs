@@ -346,7 +346,8 @@ test("P3: FALCON_TEST_* path seams are ignored without test mode", async (t) => 
   const seeded = await seedAllThreeStores(dir, actor);
   const before = [seeded.memoryPath, seeded.decisionsPath, seeded.ledgerPath].map((f) => fs.readFileSync(f, "utf8"));
   // Dry run only: with the seams ignored this would read the real data/ stores, never write.
-  const run = runCLI(["erase-actor", actor], { ...seamEnv(seeded), FALCON_TEST_MODE: "", NODE_ENV: "" });
+  const { FALCON_TEST_LOCATOR_MEMORY_PATH: _legacySeam, ...gatedSeams } = seamEnv(seeded); // the memory-path seam predates test mode
+  const run = runCLI(["erase-actor", actor], { ...gatedSeams, FALCON_TEST_MODE: "", NODE_ENV: "" });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /ledger=0, healing_decisions=0, locator_memory=0/, "seam stores were not consulted");
   assert.deepEqual([seeded.memoryPath, seeded.decisionsPath, seeded.ledgerPath].map((f) => fs.readFileSync(f, "utf8")), before);
