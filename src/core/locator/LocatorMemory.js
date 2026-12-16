@@ -1,5 +1,6 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const { projectRoot } = require("../util/projectRoot");
 const V = require("./LocatorMemoryValidation");
@@ -834,6 +835,73 @@ class LocatorMemory {
     Logger.info(`LocatorMemory: legacy row ${opaqueId} deleted by ${actor}.`);
     this._persist();
     return true;
+  }
+
+  /**
+   * Erasure: replace every `actor` value equal to `name` with the fixed
+   * token `"erased"` across `decisionHistory[].actor`, `revocationHistory[].actor`,
+   * `approvedAlternative.actor` on every tracked entry, and `rejectedBy` on
+   * every row of the top-level `rejections` ledger — keeping every other
+   * field (kind, at, proposalId, counts) untouched so audit integrity and
+   * approval history stay valid. `dryRun: true` only counts matches, never
+   * mutates or persists.
+   *
+   * @returns {number} the number of actor fields changed (0 if `name`
+   *   never appears).
+   */
+  eraseActor(name, { dryRun = false } = {}) {
+    let st;
+    try {
+      st = fs.lstatSync(this.memoryPath);
+    } catch (error) {
+      if (error.code === "ENOENT") return 0;
+      throw error;
+    }
+    if (st.isSymbolicLink()) throw new Error(`refusing to modify symlinked locator memory path: ${this.memoryPath}`);
+
+    let changed = 0;
+    const eraseRow = (row) => {
+      if (row && row.actor === name) {
+        changed += 1;
+        return { ...row, actor: "erased" };
+      }
+      return row;
+    };
+    const newEntries = new Map();
+    for (const [key, entry] of this.entries) {
+      let touched = false;
+      const decisionHistory = (entry.decisionHistory || []).map((row) => {
+        const out = eraseRow(row);
+        if (out !== row) touched = true;
+        return out;
+      });
+      const revocationHistory = (entry.revocationHistory || []).map((row) => {
+        const out = eraseRow(row);
+        if (out !== row) touched = true;
+        return out;
+      });
+      let approvedAlternative = entry.approvedAlternative;
+      if (approvedAlternative && approvedAlternative.actor === name) {
+        approvedAlternative = { ...approvedAlternative, actor: "erased" };
+        touched = true;
+        changed += 1;
+      }
+      newEntries.set(key, touched ? { ...entry, decisionHistory, revocationHistory, approvedAlternative } : entry);
+    }
+    const rejections = this.rejections.map((row) => {
+      if (row && row.rejectedBy === name) {
+        changed += 1;
+        return { ...row, rejectedBy: "erased" };
+      }
+      return row;
+    });
+
+    if (changed === 0 || dryRun) return changed;
+    this.entries = newEntries;
+    this.rejections = rejections;
+    this._buildRejectionIndex();
+    this._persist();
+    return changed;
   }
 
   /**

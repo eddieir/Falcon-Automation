@@ -21,8 +21,10 @@ const Logger = require("../../../utils/Logger");
 const MAX_READ_BYTES = 16 * 1024 * 1024;
 const COMPACT_THRESHOLD_BYTES = 8 * 1024 * 1024;
 const DEFAULT_RETENTION_DAYS = 400;
+const MAX_RETENTION_DAYS = 3650;
 const ACTOR_MAX_LEN = 128;
 const PROPOSAL_ID_MAX_LEN = 64;
+const ERASED_ACTOR_TOKEN = "erased";
 
 const ALLOWED_SRC = new Set(["t2", "t3"]);
 const ALLOWED_KIND = new Set(["approve", "reject", "rollback"]);
@@ -33,11 +35,23 @@ function ledgerPath(storeDir) {
     return process.env.FALCON_TEST_REVIEW_LEDGER_PATH || path.join(storeDir || path.join(projectRoot(), "data"), "review_ledger.jsonl");
 }
 
+// Logged once per process — same "first occurrence only" posture as every
+// other rotation/eviction warning in this codebase (never a warning per call).
+let _retentionWarningLogged = false;
+
 function retentionDays() {
     const raw = process.env.FALCON_REVIEW_LEDGER_RETENTION_DAYS;
     if (raw === undefined) return DEFAULT_RETENTION_DAYS;
     const n = Number(raw);
-    return Number.isInteger(n) && n > 0 ? n : DEFAULT_RETENTION_DAYS;
+    if (Number.isInteger(n) && n > 0 && n <= MAX_RETENTION_DAYS) return n;
+    if (!_retentionWarningLogged) {
+        _retentionWarningLogged = true;
+        Logger.warning(
+            `ReviewLedger: ignoring invalid or out-of-range FALCON_REVIEW_LEDGER_RETENTION_DAYS `
+            + `(max ${MAX_RETENTION_DAYS} days); using the default of ${DEFAULT_RETENTION_DAYS} days.`,
+        );
+    }
+    return DEFAULT_RETENTION_DAYS;
 }
 
 function _isoOrNull(value) {
@@ -184,12 +198,16 @@ function readRows(filePath = ledgerPath()) {
  * retention window — but only when the file currently exceeds 8 MiB. A
  * no-op (returns false) otherwise, or on any error.
  *
+ * `force: true` (used by the `ledger-prune` CLI command) skips the 8 MiB
+ * gate and compacts regardless of file size — the operator asked for
+ * retention to be applied right now, not merely opportunistically.
+ *
  * @returns {boolean} true if the file was rewritten.
  */
-function applyRetention(filePath = ledgerPath()) {
+function applyRetention(filePath = ledgerPath(), { force = false } = {}) {
     try {
         const st = fs.lstatSync(filePath);
-        if (st.isSymbolicLink() || !st.isFile() || st.size <= COMPACT_THRESHOLD_BYTES) return false;
+        if (st.isSymbolicLink() || !st.isFile() || (!force && st.size <= COMPACT_THRESHOLD_BYTES)) return false;
         // Re-parse through the capped reader (newest rows win past the cap).
         const rows = _parse(filePath, MAX_READ_BYTES).valid;
         const cutoffMs = Date.now() - retentionDays() * 86400000;
@@ -233,4 +251,79 @@ function bulkLimitExceeded(actor, storeDir) {
     return count >= limitN;
 }
 
-module.exports = { ledgerPath, append, readRows, applyRetention, bulkLimitExceeded };
+/**
+ * Erasure: rewrite every row whose `actor` equals `name` to the fixed token
+ * `"erased"`, keeping every other field (kind, at, proposalId, proposedAt)
+ * untouched so counts and audit integrity stay valid. Operates on the WHOLE
+ * file (not just the retention-kept window), via the same capped reader
+ * (`_parse`) and atomic rename used by `applyRetention`. A missing file is
+ * not an error (nothing to erase); a symlinked or non-regular path is
+ * refused rather than followed. Guards against a concurrent append the same
+ * way `applyRetention` does: if the file's size changed between the read and
+ * the rename, the rewrite is abandoned and the caller can retry.
+ *
+ * @returns {number} how many rows were changed (0 if the file is absent, the
+ *   name never appears, or nothing could be written).
+ */
+const MAX_ERASE_BYTES = 64 * 1024 * 1024;
+
+function eraseActor(name, storeDir) {
+    const filePath = ledgerPath(storeDir);
+    let st;
+    try {
+        st = fs.lstatSync(filePath);
+    } catch (error) {
+        if (error.code === "ENOENT") return 0;
+        throw error;
+    }
+    if (st.isSymbolicLink()) throw new Error(`refusing to modify symlinked ledger path: ${filePath}`);
+    if (!st.isFile()) return 0;
+
+    // Rewrite every line: matching rows are scrubbed, all others (including
+    // unparseable ones and rows older than the report read window) stay verbatim.
+    if (st.size > MAX_ERASE_BYTES) throw new Error("ledger too large to erase safely; run ledger-prune first");
+    const lines = fs.readFileSync(filePath, "utf8").split("\n");
+    let changed = 0;
+    const rewritten = lines.map((line) => {
+        if (!line.trim()) return line;
+        try {
+            const row = JSON.parse(line);
+            if (row && row.actor === name) {
+                changed += 1;
+                return JSON.stringify({ ...row, actor: ERASED_ACTOR_TOKEN });
+            }
+        } catch (_) { /* keep as-is */ }
+        return line;
+    });
+    if (changed === 0) return 0;
+
+    const dir = path.dirname(filePath);
+    const tmp = path.join(dir, `${path.basename(filePath)}.tmp-${process.pid}-${Date.now()}`);
+    const body = rewritten.join("\n");
+    fs.writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
+    // Another process appended while we rewrote: keep the file as-is and let
+    // the caller retry, rather than rename over rows we never read.
+    if (fs.lstatSync(filePath).size !== st.size) {
+        fs.rmSync(tmp, { force: true });
+        throw new Error("ledger changed while erasing; retry");
+    }
+    fs.renameSync(tmp, filePath);
+    return changed;
+}
+
+/** Dry-run companion to `eraseActor`: counts matching rows without writing. */
+function countActor(name, storeDir) {
+    const filePath = ledgerPath(storeDir);
+    let st;
+    try {
+        st = fs.lstatSync(filePath);
+    } catch (error) {
+        if (error.code === "ENOENT") return 0;
+        throw error;
+    }
+    if (st.isSymbolicLink()) throw new Error(`refusing to read symlinked ledger path: ${filePath}`);
+    if (!st.isFile()) return 0;
+    return _parse(filePath, MAX_READ_BYTES).valid.filter((row) => row.actor === name).length;
+}
+
+module.exports = { ledgerPath, append, readRows, applyRetention, bulkLimitExceeded, eraseActor, countActor, ERASED_ACTOR_TOKEN };

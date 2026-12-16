@@ -10,9 +10,12 @@
  * node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>]
  *                                                [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]
  *                                                [--anonymize-actors]
+ * node scripts/healing/review.js erase-actor <name> [--yes]
+ * node scripts/healing/review.js ledger-prune
  */
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const LocatorMemory = require(path.join("..", "..", "src", "core", "locator", "LocatorMemory"));
 const LocatorMemoryWriter = require(path.join("..", "..", "src", "core", "locator", "LocatorMemoryWriter"));
 const { sanitizeField } = require(path.join("..", "..", "src", "core", "util", "OutputSafe"));
@@ -331,19 +334,44 @@ function escapeMarkdownCell(value) {
 }
 
 /**
- * `--anonymize-actors`: replace every actor name with a stable pseudonym
- * (`approver-1`, `approver-2`, ...) assigned in order of first appearance
- * SORTED BY ACTOR NAME — `report.actors` is already in that order, so this
- * reuses it rather than re-deriving an order from raw decision rows.
+ * `--anonymize-actors`: replace every actor name with `approver-` + the
+ * first 8 hex characters of HMAC-SHA256(key, actorName). `key` is
+ * `FALCON_ANONYMIZE_KEY` when set (stable across reports, so the same actor
+ * gets the same pseudonym run to run) or a fresh random 32-byte key
+ * generated per process when unset (unlinkable across separate report runs
+ * — the key is never logged or printed). A hash-derived pseudonym carries no
+ * rank information, unlike a sequential `approver-1`/`approver-2` assigned
+ * in alphabetical order, which leaked exactly that ordering.
+ *
+ * `truncatedEntries` holds raw LocatorMemory store keys (identity keys), not
+ * actor names — those are pseudonymised separately as `entry-1`, `entry-2`,
+ * ... in order of first appearance, so a leaked store key can never reach
+ * the anonymised report either.
  */
 function anonymizeActors(report) {
-    const names = report.actors.map((a) => a.actor);
-    const pseudonymOf = new Map(names.map((name, i) => [name, `approver-${i + 1}`]));
-    const pseudonym = (name) => pseudonymOf.get(name) ?? name;
+    const key = process.env.FALCON_ANONYMIZE_KEY || crypto.randomBytes(32);
+    const pseudonymOf = new Map();
+    const pseudonym = (name) => {
+        if (!pseudonymOf.has(name)) {
+            const digest = crypto.createHmac("sha256", key).update(String(name)).digest("hex").slice(0, 8);
+            pseudonymOf.set(name, `approver-${digest}`);
+        }
+        return pseudonymOf.get(name);
+    };
+    const entryPseudonymOf = new Map();
+    let entryCounter = 0;
+    const entryPseudonym = (entryKey) => {
+        if (!entryPseudonymOf.has(entryKey)) {
+            entryCounter += 1;
+            entryPseudonymOf.set(entryKey, `entry-${entryCounter}`);
+        }
+        return entryPseudonymOf.get(entryKey);
+    };
     return {
         ...report,
         actors: report.actors.map((a) => ({ ...a, actor: pseudonym(a.actor) })),
         bulkWarnings: report.bulkWarnings.map((w) => ({ ...w, actor: pseudonym(w.actor) })),
+        truncatedEntries: report.truncatedEntries.map((entryKey) => entryPseudonym(entryKey)),
     };
 }
 
@@ -579,6 +607,69 @@ async function runLocatorReport(args) {
     console.log(rendered);
 }
 
+/**
+ * Privacy erasure: replace every stored `name` with the fixed token
+ * `"erased"` across the review ledger, `data/healing_decisions.json`, and
+ * `data/locator_memory.json`. Without `--yes`, this is a dry run — it counts
+ * what would change in each store and writes nothing. Prints only counts,
+ * never any row content. Exits 1 if any store cannot be erased (e.g. a
+ * symlinked path).
+ */
+async function runEraseActor(name, flags) {
+    if (!name || flags.some((f) => f !== "--yes")) {
+        console.error('Usage: node scripts/healing/review.js erase-actor "<name>" [--yes]');
+        process.exitCode = 2;
+        return;
+    }
+    const yes = flags.includes("--yes");
+    const storeDir = path.dirname(reportLocatorMemoryPath());
+
+    let ledgerCount = 0;
+    let decisionsCount = 0;
+    let locatorCount = 0;
+    try {
+        const ReviewLedger = getReviewLedger();
+        if (ReviewLedger) {
+            ledgerCount = yes ? ReviewLedger.eraseActor(name, storeDir) : ReviewLedger.countActor(name, storeDir);
+        }
+        const trust = getHealingTrust();
+        // FALCON_TEST_HEALING_DECISIONS_PATH, same seam `locator-report` already
+        // honours: point only the decisions ledger at a temp store, never the
+        // real data/healing_decisions.json, and never touch the pending file.
+        const decisionsOverride = process.env.FALCON_TEST_HEALING_DECISIONS_PATH;
+        if (decisionsOverride && trust.decisionsPath !== decisionsOverride) {
+            trust.decisionsPath = decisionsOverride;
+            trust.decisions = require(path.join("..", "..", "src", "core", "util", "AtomicJsonStore")).readJsonSync(decisionsOverride, []);
+            trust._buildRejectionIndex();
+        }
+        decisionsCount = trust.eraseActor(name, { dryRun: !yes });
+        if (yes) await trust._queue;
+        locatorCount = getLocatorMemory().eraseActor(name, { dryRun: !yes });
+        if (yes) await getLocatorMemory()._queue;
+    } catch (error) {
+        console.error(`Erasure failed: ${sanitizeField(error.message)}`);
+        process.exitCode = 1;
+        return;
+    }
+    console.log(
+        `${yes ? "Erased" : "Would erase"} actor "${sanitizeField(name)}": `
+        + `ledger=${ledgerCount}, healing_decisions=${decisionsCount}, locator_memory=${locatorCount}.`,
+    );
+}
+
+/** Physically prune the review ledger to its retention window now,
+ * regardless of file size, using the existing atomic compaction. */
+function runLedgerPrune() {
+    const ReviewLedger = getReviewLedger();
+    if (!ReviewLedger) {
+        console.log("No review ledger present; nothing to prune.");
+        return;
+    }
+    const filePath = ReviewLedger.ledgerPath(path.dirname(reportLocatorMemoryPath()));
+    const pruned = ReviewLedger.applyRetention(filePath, { force: true });
+    console.log(pruned ? "Ledger pruned to its retention window." : "Nothing to prune.");
+}
+
 async function main() {
     const [, , command, arg, secondArg, thirdArg] = process.argv;
 
@@ -703,11 +794,20 @@ async function main() {
             await runLocatorReport(process.argv.slice(3));
             return;
 
+        case "erase-actor":
+            await runEraseActor(arg, process.argv.slice(4));
+            return;
+
+        case "ledger-prune":
+            runLedgerPrune();
+            return;
+
         default:
             console.error(
                 `Unknown command "${command}". Use: list | approve <selector> | reject <selector> | approve-all | `
                 + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note] | "
-                + "locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors]",
+                + "locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors] | "
+                + "erase-actor <name> [--yes] | ledger-prune",
             );
             process.exitCode = 1;
     }

@@ -550,6 +550,43 @@ class HealingTrust {
     }
 
     /**
+     * Erasure: replace `decidedBy` and the cached `previouslyRejected.lastRejectedBy`
+     * with the fixed token `"erased"` on every decisions-ledger row whose
+     * value equals `name` — keeping every other field (decision, decidedAt,
+     * proposedAt, original/suggested, counts) untouched so audit integrity
+     * and approval history stay valid. `dryRun: true` only counts matches,
+     * never mutates or queues a write.
+     *
+     * @returns {number} the number of actor fields changed (0 if `name`
+     *   never appears).
+     */
+    eraseActor(name, { dryRun = false } = {}) {
+        let changed = 0;
+        const next = this.decisions.map((row) => {
+            if (!row || typeof row !== "object") return row;
+            let touched = false;
+            const out = { ...row };
+            if (out.decidedBy === name) {
+                out.decidedBy = "erased";
+                touched = true;
+            }
+            if (out.previouslyRejected && typeof out.previouslyRejected === "object" && out.previouslyRejected.lastRejectedBy === name) {
+                out.previouslyRejected = { ...out.previouslyRejected, lastRejectedBy: "erased" };
+                touched = true;
+            }
+            if (touched) changed += 1;
+            return touched ? out : row;
+        });
+        if (changed === 0 || dryRun) return changed;
+        this.decisions = next;
+        this._buildRejectionIndex();
+        this._queue = this._queue
+            .then(() => AtomicJsonStore.writeJsonAtomic(this.decisionsPath, this.decisions))
+            .then((result) => this._writeFailures.record(this.decisionsPath, result));
+        return changed;
+    }
+
+    /**
      * AC-08: true if any of this store's tracked paths (pendingPath,
      * decisionsPath) currently has a write that did not durably land on
      * disk. Never reads from disk itself — reports only what the write

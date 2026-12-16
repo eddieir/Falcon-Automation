@@ -207,7 +207,7 @@ after its durable write succeeds.
 
 ```sh
 node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] \
-  [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]
+  [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors]
 npm run healing:report
 ```
 
@@ -222,6 +222,7 @@ and never writes to either. Output is Markdown on stdout unless `--format=json` 
 | `--bulk-n` | `10` | Minimum decisions by one actor inside a window for the bulk-fast signal. |
 | `--bulk-window-min` | `60` | Window length in minutes for the bulk-fast signal. |
 | `--bulk-fast-sec` | `15` | Median time-to-decision in seconds below which the signal fires. |
+| `--anonymize-actors` | off | Replaces each actor name with `approver-` plus the first 8 hex characters of HMAC-SHA256 over the name. The key is `FALCON_ANONYMIZE_KEY` when set, so pseudonyms match across reports; otherwise it is random per run and pseudonyms differ each run. `truncatedEntries` shows `entry-N` instead of the store key. Pseudonyms are not verified identities and do not change the stores. Counts and timings can still re-identify a person, so a shared report is pseudonymised, not anonymous. |
 
 Numeric flags take positive integers. Unknown flags and bad values are rejected.
 
@@ -230,12 +231,53 @@ Metrics:
 - **decided**: approve and reject decisions in the window. Pending proposals are not counted.
 - **reverted**: a rollback whose proposal ID matches an earlier approval in the same locator history.
 - **time-to-decision**: decision time minus the proposal's first-seen time, per decided row. The report gives the median and p90 (nearest rank). A value is `n/a` when the first-seen time is missing, unparseable, or later than the decision. It is never estimated.
-- **tier-3 decisions**: legacy `HealingTrust` decisions carry no proposal time, so their time-to-decision is always `n/a`.
+- **tier-3 decisions**: legacy `HealingTrust` decisions carry no proposal time, so their time-to-decision is `n/a`. Tier-3 decisions recorded after this version are written to the decision ledger with their proposal time and get a real time-to-decision. Older tier-3 rows stay `n/a`.
 - **per actor**: decided, approved, rejected, reverted, and the median and p90 time-to-decision.
 
 The bulk-fast signal warns when one actor's decisions inside a sliding window reach `--bulk-n`
 and their median time-to-decision is below `--bulk-fast-sec`. It is a warning only. It does not
 block or change any approval.
+
+### Decision ledger and approval limit
+
+Every approve, reject and rollback decision made after this version is also appended to
+`data/review_ledger.jsonl`, beside the stores (`FALCON_TEST_REVIEW_LEDGER_PATH` overrides the path in tests).
+Each row holds only: `actor`, `kind`, the decision time, the proposal's first-seen time (`proposedAt`, tier 3 only)
+and `proposalId`. No selectors, URLs or notes are written. The file is created with mode `0600`.
+
+- Retention: `FALCON_REVIEW_LEDGER_RETENTION_DAYS` sets the window (default `400`, a year of release cycles plus a buffer;
+  positive integer up to `3650`). Any other value logs a warning and uses `400`.
+  Reads ignore rows older than the window. Expired rows stay on disk until the file is compacted, which happens
+  automatically once it grows past 8 MiB, or on demand with `ledger-prune`. Reads use the newest rows, up to 16 MiB.
+- Coverage: the ledger starts at this version. Decisions made earlier exist only in the 50-row history, so
+  for an older period the report still shows the history cap. The report's `ledger.coversPeriod` and `complete`
+  fields say whether the ledger covers the window.
+- Erasure: `erase-actor` below. Do not hand-edit the ledger.
+
+Erasure and pruning (operator only):
+
+```bash
+node scripts/healing/review.js erase-actor "<name>"          # dry run: prints counts only
+node scripts/healing/review.js erase-actor "<name>" --yes    # rewrites the name to "erased"
+node scripts/healing/review.js ledger-prune                  # drops rows past the retention window now
+```
+
+- `erase-actor` replaces the name with `erased` in `data/review_ledger.jsonl`, `data/healing_decisions.json`
+  and `data/locator_memory.json`. Rows are kept, so counts and approval history stay valid. Output is counts
+  only, never row content. It exits `1` if a store path is a symlink or the ledger changed during the rewrite,
+  and `2` on bad arguments. Re-run it after a retry; it is idempotent.
+- `data/healing_pending.json` is not scrubbed. Its cached `previouslyRejected.lastRejectedBy` can still hold the name.
+- `ledger-prune` ignores the 8 MiB threshold. A symlinked ledger is skipped and the command still prints `Nothing to prune.`
+
+Approval limit (off by default): set `FALCON_REVIEW_BULK_LIMIT=N/MINUTES`, for example `20/60`, to refuse
+an actor's approvals once they reach N approvals in the last MINUTES.
+
+- It applies to approvals only. Rejects and rollbacks are never limited.
+- It counts per actor. Rows dated more than 5 minutes in the future are ignored.
+- A refused dashboard approval returns HTTP `429`. A refused CLI approval prints an error and exits `1`.
+- It fails open. If the ledger is missing, unreadable, a symlink or deleted, approvals are not limited.
+  Treat it as a speed bump, not a security control.
+- An invalid value is ignored with a warning.
 
 Limits:
 
@@ -243,9 +285,15 @@ Limits:
   The report marks affected entries as truncated and prints `Complete: false` when older decisions
   may fall before the window start.
 - Actor names are the values recorded by the decision channel. Treat them as labels, not verified identities.
+- Store files over 8 MiB are treated as oversized, and `locator-report` exits `1` (see Exit codes).
+- `locator-list` and `locator-show` print selectors and actor names. Use them as an operator, not in shared output.
+- `erase-actor --yes` rewrites the whole ledger from its newest 16 MiB. Past that size it drops the oldest rows,
+  and it drops malformed lines. Keep the ledger under the 8 MiB compaction threshold before erasing.
+- Whether reviewer names are personal data, and what erasure must cover, is a question for counsel.
 
-Exit codes: `0` the report was printed or written. `1` the stores could not be read, or the `--out`
-file could not be written. `2` invalid arguments, or `--out` was refused.
+Exit codes: `0` the report was printed or written. `1` the stores could not be read, the store is corrupt,
+its `schemaVersion` does not match this build, or the store file is over the read size bound. `1` also
+when the `--out` file could not be written. `2` invalid arguments, or `--out` was refused.
 
 ### Healing without a model, and refusing when the evidence is thin
 

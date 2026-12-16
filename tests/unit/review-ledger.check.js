@@ -103,3 +103,25 @@ test("60 decisions on one locator survive the old 50-row history bound as 60 led
 });
 
 process.stdout.write(`# ${n} passed\n`);
+
+// erase must keep malformed lines and rows beyond the report read window
+(() => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const assert = require("node:assert");
+  const RL = require("../../src/core/locator/ReviewLedger");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erase-keep-"));
+  const file = RL.ledgerPath(dir);
+  const row = (a, i) => JSON.stringify({ at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), kind: "approve", actor: a });
+  const pad = "x".repeat(2 * 1024 * 1024);
+  const lines = [row("victim", 0), "not json {", ...Array.from({ length: 10 }, (_, i) => JSON.stringify({ at: "2026-01-02T00:00:00.000Z", kind: "approve", actor: "other", pad, i })), row("victim", 5)];
+  fs.writeFileSync(file, lines.join("\n") + "\n", { mode: 0o600 });
+  assert.strictEqual(RL.eraseActor("victim", dir), 2);
+  const out = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
+  assert.strictEqual(out.length, lines.length, "no line dropped");
+  assert.ok(out.includes("not json {"), "malformed line kept");
+  assert.ok(!out.join("").includes('"victim"'), "name gone");
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log("ok erase keeps all other lines");
+})();

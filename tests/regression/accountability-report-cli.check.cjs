@@ -307,7 +307,7 @@ test("a corrupt store exits 1 instead of reporting an empty period", (t) => {
   assert.doesNotMatch(run.stdout, /"complete"/);
 });
 
-test("--anonymize-actors replaces names everywhere (json and md) in stable approver-N order; default shows names", async (t) => {
+test("--anonymize-actors replaces names everywhere (json and md) with HMAC pseudonyms, never a sequential/alphabetical rank; default shows names", async (t) => {
   const dir = withTempDir(t);
   const memoryPath = path.join(dir, "locator_memory.json");
   await seedApprovedEntry(memoryPath, "cli-anon-1", "zeta");
@@ -318,20 +318,78 @@ test("--anonymize-actors replaces names everywhere (json and md) in stable appro
   const namesReport = JSON.parse(namesRun.stdout);
   assert.deepEqual(namesReport.actors.map((a) => a.actor), ["alice", "zeta"]);
 
-  const jsonRun = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath);
+  const jsonRun = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "fixed-test-key" });
   assert.equal(jsonRun.status, 0, jsonRun.stderr);
   const report = JSON.parse(jsonRun.stdout);
-  // alphabetical: alice -> approver-1, zeta -> approver-2
-  assert.deepEqual(report.actors.map((a) => a.actor), ["approver-1", "approver-2"]);
+  assert.equal(report.actors.length, 2);
+  for (const a of report.actors) {
+    assert.match(a.actor, /^approver-[0-9a-f]{8}$/);
+    // never the old leak: a plain sequential/alphabetical index.
+    assert.doesNotMatch(a.actor, /^approver-[12]$/);
+  }
   assert.equal(JSON.stringify(report).includes("alice"), false);
   assert.equal(JSON.stringify(report).includes("zeta"), false);
 
-  const mdRun = runCLI(["locator-report", "--format=md", "--anonymize-actors"], memoryPath);
+  const mdRun = runCLI(["locator-report", "--format=md", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "fixed-test-key" });
   assert.equal(mdRun.status, 0, mdRun.stderr);
-  assert.match(mdRun.stdout, /\| approver-1 \|/);
-  assert.match(mdRun.stdout, /\| approver-2 \|/);
+  for (const a of report.actors) assert.ok(mdRun.stdout.includes(`| ${a.actor} |`), `markdown contains ${a.actor}`);
   assert.equal(mdRun.stdout.includes("alice"), false);
   assert.equal(mdRun.stdout.includes("zeta"), false);
+});
+
+test("--anonymize-actors with FALCON_ANONYMIZE_KEY is stable across two report runs; without a key it differs between runs", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  await seedApprovedEntry(memoryPath, "cli-anon-stable", "mallory");
+
+  const run1 = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "same-key" });
+  const run2 = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "same-key" });
+  assert.equal(run1.status, 0, run1.stderr);
+  assert.equal(run2.status, 0, run2.stderr);
+  const pseudo1 = JSON.parse(run1.stdout).actors[0].actor;
+  const pseudo2 = JSON.parse(run2.stdout).actors[0].actor;
+  assert.equal(pseudo1, pseudo2, "same key gives the same pseudonym across report runs");
+
+  const runA = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, {});
+  const runB = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, {});
+  assert.equal(runA.status, 0, runA.stderr);
+  assert.equal(runB.status, 0, runB.stderr);
+  const pseudoA = JSON.parse(runA.stdout).actors[0].actor;
+  const pseudoB = JSON.parse(runB.stdout).actors[0].actor;
+  assert.notEqual(pseudoA, pseudoB, "no key: a fresh random key per run makes pseudonyms unlinkable across runs");
+});
+
+test("--anonymize-actors replaces truncatedEntries store keys with entry-N, never the raw key, in json and markdown", async (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  const selector = "cli-anon-truncated";
+  // Force a truncated entry: HISTORY_MAX (50) decisions on the same identity.
+  const mem0 = new LocatorMemory({ memoryPath, env: { FALCON_LOCATOR_SALT: TEST_SALT } });
+  const identity = identityFor(selector);
+  const key = LocatorIdentity.serialiseIdentity(identity);
+  for (let i = 0; i < 55; i++) {
+    mem0.recordPendingCandidate(identity, candidateFor(`[data-testid=${selector}${i}]`, `${selector}${i}`));
+    await mem0._queue;
+    const entry = mem0.getEntry(key);
+    const result = await mem0.decide("approve", key, { proposalId: entry.pendingCandidate.proposalId, actor: "pat" });
+    assert.equal(result.ok, true, JSON.stringify(result));
+  }
+
+  const plainRun = runCLI(["locator-report", "--format=json"], memoryPath);
+  assert.equal(plainRun.status, 0, plainRun.stderr);
+  const plainReport = JSON.parse(plainRun.stdout);
+  assert.ok(plainReport.truncatedEntries.length >= 1, "setup produced a truncated entry");
+  assert.deepEqual(plainReport.truncatedEntries, [key]);
+
+  const jsonRun = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath);
+  assert.equal(jsonRun.status, 0, jsonRun.stderr);
+  const report = JSON.parse(jsonRun.stdout);
+  assert.deepEqual(report.truncatedEntries, ["entry-1"]);
+  assert.equal(JSON.stringify(report).includes(key), false, "the raw store key never reaches the anonymised report");
+
+  const mdRun = runCLI(["locator-report", "--format=md", "--anonymize-actors"], memoryPath);
+  assert.equal(mdRun.status, 0, mdRun.stderr);
+  assert.equal(mdRun.stdout.includes(key), false, "markdown never carries the raw store key either");
 });
 
 test("schemaVersion mismatch exits 1 with a sanitized message and never reports entries", async (t) => {
