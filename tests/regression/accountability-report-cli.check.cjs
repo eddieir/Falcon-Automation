@@ -293,3 +293,36 @@ test("AC-1: tier-3 decisions are counted from the legacy decisions file, with ti
   assert.equal(dana.rejected, 1);
   assert.equal(dana.medianMs, "n/a");
 });
+
+test("a corrupt store exits 1 instead of reporting an empty period", (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  fs.writeFileSync(memoryPath, "{not json");
+  const run = runCLI(["locator-report", "--format=json"], memoryPath);
+  assert.equal(run.status, 1);
+  assert.doesNotMatch(run.stdout, /"complete"/);
+});
+
+test("AC-8: --out refuses a symlinked reports directory", (t) => {
+  const dir = withTempDir(t);
+  const reportsDir = path.join(root, "reports", "accountability");
+  const parked = `${reportsDir}.parked-${process.pid}`;
+  const target = path.join(dir, "real-dir");
+  fs.mkdirSync(target);
+  fs.mkdirSync(path.dirname(reportsDir), { recursive: true });
+  const existed = fs.existsSync(reportsDir);
+  if (existed) fs.renameSync(reportsDir, parked);
+  t.after(() => {
+    fs.rmSync(reportsDir, { force: true, recursive: true });
+    if (existed) fs.renameSync(parked, reportsDir);
+  });
+  try {
+    fs.symlinkSync(target, reportsDir);
+  } catch (error) {
+    if (error.code === "EPERM") return;
+    throw error;
+  }
+  const run = runCLI(["locator-report", "--out=r.md"], path.join(dir, "locator_memory.json"));
+  assert.equal(run.status, 2, run.stderr);
+  assert.deepEqual(fs.readdirSync(target), [], "nothing is written through the symlink");
+});

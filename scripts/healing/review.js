@@ -373,7 +373,8 @@ function readJsonFileOrNull(filePath) {
     try {
         return JSON.parse(buffer.toString("utf8"));
     } catch {
-        return null;
+        // An unreadable store must not look like "no decisions": fail instead of reporting an empty period.
+        throw new Error(`cannot read ${path.basename(filePath)}: not valid JSON`);
     }
 }
 
