@@ -60,6 +60,7 @@
     "healing:pending": "node scripts/healing/review.js list",
     "healing:approve": "node scripts/healing/review.js approve",
     "healing:reject": "node scripts/healing/review.js reject",
+    "healing:report": "node scripts/healing/review.js locator-report",
     "flaky:list": "node scripts/flakiness/review.js list",
     "flaky:quarantine": "node scripts/flakiness/review.js quarantine",
     "flaky:unquarantine": "node scripts/flakiness/review.js unquarantine",

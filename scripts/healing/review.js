@@ -7,11 +7,16 @@
  * node scripts/healing/review.js locator-approve "<identity-key>" "<proposal-id>"
  * node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>"
  * node scripts/healing/review.js locator-rollback "<identity-key>" "<revision>" ["note"]
+ * node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>]
+ *                                                [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]
  */
+const fs = require("fs");
 const path = require("path");
 const HealingTrust = require(path.join("..", "..", "src", "core", "AIHealer", "HealingTrust"));
 const LocatorMemory = require(path.join("..", "..", "src", "core", "locator", "LocatorMemory"));
 const { sanitizeField } = require(path.join("..", "..", "src", "core", "util", "OutputSafe"));
+const { buildAccountability } = require(path.join("..", "..", "src", "core", "locator", "AccountabilityReport"));
+const { projectRoot } = require(path.join("..", "..", "src", "core", "util", "projectRoot"));
 
 // FALCON_TEST_LOCATOR_MEMORY_PATH lets tests point this CLI at a temp store
 // instead of the real data/locator_memory.json, the same way other CLI
@@ -177,6 +182,199 @@ function printLocatorEntry(entry) {
   }
 }
 
+// ── locator-report (repair accountability report) ──────────────────────────
+//
+// `--out` is confined to this one directory, by filename only: no path
+// separators and no ".." are accepted in the value at all (see
+// resolveReportOutPath), so a traversal attempt such as `--out=../x` is
+// rejected before any path resolution happens, not merely shown a path that
+// happens to still land outside it.
+const REPORTS_DIR = path.join(projectRoot(), "reports", "accountability");
+
+const SINCE_DAYS_RE = /^(\d+)d$/i;
+
+/** `{ ok:true, ms }` or `{ ok:false }` — never throws, never guesses. */
+function parseSince(raw, nowMs) {
+    const daysMatch = SINCE_DAYS_RE.exec(raw);
+    if (daysMatch) return { ok: true, ms: nowMs - Number(daysMatch[1]) * 86400000 };
+    const parsed = Date.parse(raw);
+    if (Number.isFinite(parsed)) return { ok: true, ms: parsed };
+    return { ok: false };
+}
+
+function parsePositiveInt(raw) {
+    if (!/^\d+$/.test(raw)) return null;
+    const n = Number(raw);
+    return n > 0 ? n : null;
+}
+
+/**
+ * Strict flag parsing for `locator-report`: every flag must be `--name=value`,
+ * unknown flags and bad values exit 2 (never silently ignored or coerced).
+ * Returns `{ ok:true, options }` or `{ ok:false, error }`.
+ */
+function parseReportArgs(args, nowMs) {
+    const options = { sinceMs: nowMs - 30 * 86400000, format: "md", out: null, bulkN: 10, bulkWindowMin: 60, bulkFastSec: 15 };
+    const KNOWN = new Set(["since", "format", "out", "bulk-n", "bulk-window-min", "bulk-fast-sec"]);
+    for (const token of args) {
+        const match = /^--([a-z-]+)=(.*)$/.exec(token);
+        if (!match) return { ok: false, error: `Bad argument "${token}": expected --flag=value.` };
+        const [, name, value] = match;
+        if (!KNOWN.has(name)) return { ok: false, error: `Unknown flag "--${name}".` };
+        if (value === "") return { ok: false, error: `Flag "--${name}" needs a value.` };
+        switch (name) {
+            case "since": {
+                const parsed = parseSince(value, nowMs);
+                if (!parsed.ok) return { ok: false, error: `Bad --since value "${value}": expected "<N>d" or an ISO date.` };
+                options.sinceMs = parsed.ms;
+                break;
+            }
+            case "format":
+                if (value !== "json" && value !== "md") return { ok: false, error: `Bad --format value "${value}": expected "json" or "md".` };
+                options.format = value;
+                break;
+            case "out":
+                if (value.includes("/") || value.includes("\\") || value.includes("..") || path.isAbsolute(value)) {
+                    return { ok: false, error: `Bad --out value "${value}": a plain filename is required, no path separators.` };
+                }
+                options.out = value;
+                break;
+            case "bulk-n": {
+                const n = parsePositiveInt(value);
+                if (n === null) return { ok: false, error: `Bad --bulk-n value "${value}": expected a positive integer.` };
+                options.bulkN = n;
+                break;
+            }
+            case "bulk-window-min": {
+                const n = parsePositiveInt(value);
+                if (n === null) return { ok: false, error: `Bad --bulk-window-min value "${value}": expected a positive integer.` };
+                options.bulkWindowMin = n;
+                break;
+            }
+            case "bulk-fast-sec": {
+                const n = parsePositiveInt(value);
+                if (n === null) return { ok: false, error: `Bad --bulk-fast-sec value "${value}": expected a positive integer.` };
+                options.bulkFastSec = n;
+                break;
+            }
+        }
+    }
+    return { ok: true, options };
+}
+
+/** Resolve `--out`'s filename into REPORTS_DIR; the caller already rejected
+ * any value containing a path separator or "..", so this can only ever
+ * resolve to a direct child of REPORTS_DIR. */
+function resolveReportOutPath(filename) {
+    return path.join(REPORTS_DIR, filename);
+}
+
+function formatMs(value) {
+    return typeof value === "number" ? `${Math.round(value)}ms` : "n/a";
+}
+
+function renderMarkdown(report) {
+    const lines = [];
+    lines.push("# Repair accountability report");
+    lines.push("");
+    lines.push(`Window: ${sanitizeField(report.window.since)} to ${sanitizeField(report.window.now)} (start inclusive, end exclusive).`);
+    lines.push(`Complete: ${report.complete}.${report.complete ? "" : " History is bounded and one or more entries may hide decisions older than the window start — see truncated entries below."}`);
+    lines.push("");
+    lines.push("## Counts");
+    lines.push(`- decided: ${report.counts.decided} (approved: ${report.counts.approved}, rejected: ${report.counts.rejected})`);
+    lines.push(`- reverted: ${report.counts.reverted}`);
+    lines.push(`- rollback_unmatched: ${report.counts.rollbackUnmatched}`);
+    lines.push(`- skipped (unparseable timestamps): ${report.counts.skipped}`);
+    lines.push(`- time-to-decision: median ${formatMs(report.timeToDecision.medianMs)}, p90 ${formatMs(report.timeToDecision.p90Ms)}`);
+    lines.push("");
+    lines.push("## Per actor");
+    if (report.actors.length === 0) {
+        lines.push("(no decided rows in window)");
+    } else {
+        lines.push("| actor | decided | approved | rejected | reverted | median | p90 |");
+        lines.push("|---|---|---|---|---|---|---|");
+        for (const a of report.actors) {
+            lines.push(`| ${sanitizeField(a.actor)} | ${a.decided} | ${a.approved} | ${a.rejected} | ${a.reverted} | ${formatMs(a.medianMs)} | ${formatMs(a.p90Ms)} |`);
+        }
+    }
+    lines.push("");
+    lines.push("## Rubber-stamp signal (warn only — does not block approvals)");
+    if (report.bulkWarnings.length === 0) {
+        lines.push("(none)");
+    } else {
+        for (const w of report.bulkWarnings) {
+            lines.push(`- ${sanitizeField(w.actor)}: ${w.count} decisions from ${sanitizeField(w.windowStart)}, median ${formatMs(w.medianMs)}`);
+        }
+    }
+    lines.push("");
+    lines.push(`## Limits`);
+    lines.push(`- decision history is bounded to ${report.limits.historyMaxRows} rows per entry; older rows are evicted.`);
+    if (report.truncatedEntries.length) {
+        lines.push(`- ${report.truncatedEntries.length} entr${report.truncatedEntries.length === 1 ? "y" : "ies"} may be missing decisions inside this window because of that bound.`);
+    }
+    lines.push("");
+    return lines.join("\n");
+}
+
+async function runLocatorReport(args) {
+    const nowMs = Date.now();
+    const parsed = parseReportArgs(args, nowMs);
+    if (!parsed.ok) {
+        console.error(parsed.error);
+        process.exitCode = 2;
+        return;
+    }
+    const { options } = parsed;
+
+    let entries;
+    let trustDecisions;
+    try {
+        // Read-only: list() returns defensive copies; nothing here ever calls
+        // approve/reject/rollback/save.
+        entries = Object.values(locatorMemory.list());
+        trustDecisions = Array.isArray(HealingTrust.decisions) ? HealingTrust.decisions : [];
+    } catch (error) {
+        console.error(`Could not read the locator memory store: ${sanitizeField(error.message)}`);
+        process.exitCode = 1;
+        return;
+    }
+
+    const report = buildAccountability({
+        entries,
+        trustDecisions,
+        since: options.sinceMs,
+        now: nowMs,
+        thresholds: { bulkN: options.bulkN, bulkWindowMin: options.bulkWindowMin, bulkFastSec: options.bulkFastSec },
+    });
+
+    const rendered = options.format === "json" ? JSON.stringify(report, null, 2) : renderMarkdown(report);
+
+    if (options.out) {
+        const outPath = resolveReportOutPath(options.out);
+        try {
+            await fs.promises.mkdir(REPORTS_DIR, { recursive: true });
+            // "wx": O_CREAT|O_EXCL|O_WRONLY — fails with EEXIST if the path
+            // already exists in ANY form, including a symlink (dangling or
+            // not), so this refuses both an existing file and a symlink
+            // without a separate lstat race.
+            await fs.promises.writeFile(outPath, rendered, { flag: "wx" });
+        } catch (error) {
+            if (error && error.code === "EEXIST") {
+                console.error(`Refusing to overwrite existing path "${sanitizeField(options.out)}".`);
+                process.exitCode = 2;
+            } else {
+                console.error(`Could not write report to "${sanitizeField(options.out)}": ${sanitizeField(error.message)}`);
+                process.exitCode = 1;
+            }
+            return;
+        }
+        console.log(`Report written to ${outPath}`);
+        return;
+    }
+
+    console.log(rendered);
+}
+
 async function main() {
     const [, , command, arg, secondArg, thirdArg] = process.argv;
 
@@ -279,14 +477,19 @@ async function main() {
             return;
         }
 
+        case "locator-report":
+            await runLocatorReport(process.argv.slice(3));
+            return;
+
         default:
             console.error(
                 `Unknown command "${command}". Use: list | approve <selector> | reject <selector> | approve-all | `
-                + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note]",
+                + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note] | "
+                + "locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]",
             );
             process.exitCode = 1;
     }
 }
 
 if (require.main === module) main();
-else module.exports = { ageNote };
+else module.exports = { ageNote, parseReportArgs, parseSince, renderMarkdown, resolveReportOutPath, REPORTS_DIR };
