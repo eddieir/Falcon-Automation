@@ -131,7 +131,7 @@ async function compatRun({ manifestPath, dir, fixtureDir }) {
       if (granular.plan.length > 0) {
         const out = path.join(work, m.id);
         await exportSpecs(granular, {}, { outDir: out, root: work });
-        await fs.promises.writeFile(path.join(out, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, module: "commonjs", target: "es2022", moduleResolution: "node", skipLibCheck: true }, include: ["*.spec.ts"] }));
+        await fs.promises.writeFile(path.join(out, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, module: "node16", target: "es2022", moduleResolution: "node16", skipLibCheck: true }, include: ["*.spec.ts"] }));
         const tsc = await run(process.execPath, [path.join(ROOT, "node_modules/typescript/bin/tsc"), "-p", out], { cwd: out });
         entry.typecheck = tsc.status === 0;
         const specFiles = (await fs.promises.readdir(out)).filter((f) => f.endsWith(".spec.ts"));
