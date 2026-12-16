@@ -363,6 +363,12 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       } else {
         rollbackUnmatched++;
       }
+    } else if (row.kind === "erase" || row.kind === "prune") {
+      // Administrative audit events (erase-actor, ledger-prune), never a
+      // review decision — ignored entirely, not even as "skipped": that
+      // count means "unparseable or over the row cap", neither of which
+      // applies here.
+      continue;
     } else {
       skipped++;
     }

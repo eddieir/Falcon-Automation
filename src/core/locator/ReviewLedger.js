@@ -27,12 +27,25 @@ const PROPOSAL_ID_MAX_LEN = 64;
 const ERASED_ACTOR_TOKEN = "erased";
 
 const ALLOWED_SRC = new Set(["t2", "t3"]);
-const ALLOWED_KIND = new Set(["approve", "reject", "rollback"]);
+// "erase"/"prune" are administrative audit events (erase-actor, ledger-prune),
+// never a review decision: AccountabilityReport and bulkLimitExceeded both
+// only ever match the original three decision kinds, so adding these here
+// cannot affect approvals or decided/approved/rejected counts.
+const ALLOWED_KIND = new Set(["approve", "reject", "rollback", "erase", "prune"]);
+
+// Test-only path overrides are honoured only under an explicit test seam
+// (NODE_ENV=test or FALCON_TEST_MODE=1) — never in a normal run, so a stray
+// FALCON_TEST_* variable in a real environment can't silently redirect the
+// ledger.
+function testSeamsEnabled() {
+    return process.env.NODE_ENV === "test" || process.env.FALCON_TEST_MODE === "1";
+}
 
 // The ledger sits beside the store it records, so a store redirected to a temp
 // directory (tests, alternate data roots) never writes into the real data folder.
 function ledgerPath(storeDir) {
-    return process.env.FALCON_TEST_REVIEW_LEDGER_PATH || path.join(storeDir || path.join(projectRoot(), "data"), "review_ledger.jsonl");
+    const override = testSeamsEnabled() ? process.env.FALCON_TEST_REVIEW_LEDGER_PATH : undefined;
+    return override || path.join(storeDir || path.join(projectRoot(), "data"), "review_ledger.jsonl");
 }
 
 // Logged once per process — same "first occurrence only" posture as every
@@ -41,7 +54,9 @@ let _retentionWarningLogged = false;
 
 function retentionDays() {
     const raw = process.env.FALCON_REVIEW_LEDGER_RETENTION_DAYS;
-    if (raw === undefined) return DEFAULT_RETENTION_DAYS;
+    // Genuinely blank (unset, or whitespace-only) is "use the default",
+    // never "invalid" — no warning either, same as unset.
+    if (raw === undefined || raw.trim() === "") return DEFAULT_RETENTION_DAYS;
     const n = Number(raw);
     if (Number.isInteger(n) && n > 0 && n <= MAX_RETENTION_DAYS) return n;
     if (!_retentionWarningLogged) {
@@ -70,6 +85,9 @@ function _sanitize(row) {
     const atMs = Date.parse(row.at);
     const at = Number.isFinite(atMs) ? new Date(atMs).toISOString() : new Date().toISOString();
     const proposalId = typeof row.proposalId === "string" ? row.proposalId.slice(0, PROPOSAL_ID_MAX_LEN) : null;
+    // `count` only ever appears on "erase"/"prune" audit rows — a plain
+    // non-negative integer, never echoed back if malformed.
+    const count = Number.isInteger(row.count) && row.count >= 0 ? row.count : null;
     return {
         v: 1,
         src: row.src,
@@ -78,6 +96,7 @@ function _sanitize(row) {
         at,
         proposedAt: _isoOrNull(row.proposedAt),
         proposalId,
+        ...(count === null ? {} : { count }),
     };
 }
 
@@ -238,7 +257,8 @@ function applyRetention(filePath = ledgerPath(), { force = false } = {}) {
  */
 function bulkLimitExceeded(actor, storeDir) {
     const raw = process.env.FALCON_REVIEW_BULK_LIMIT;
-    if (!raw) return false;
+    // Genuinely blank (unset, or whitespace-only) is "no limit", never "invalid" — no warning either.
+    if (!raw || raw.trim() === "") return false;
     const m = /^(\d+)\/(\d+)$/.exec(String(raw).trim());
     const limitN = m && Number(m[1]);
     const minutes = m && Number(m[2]);
@@ -267,33 +287,71 @@ function bulkLimitExceeded(actor, storeDir) {
  */
 const MAX_ERASE_BYTES = 64 * 1024 * 1024;
 
+/**
+ * Open the ledger file for erase/count with O_NOFOLLOW, closing the
+ * lstat-then-open race (a symlink swapped in between the check and the open
+ * refuses with ELOOP instead of being silently followed). Returns the whole
+ * file's lines (same "every line, matching rows only" scan `eraseActor` and
+ * `countActor` must share so a dry-run count can never disagree with what a
+ * real erase actually changes) plus the stat used for the race-guard rename.
+ */
+function _openAndReadAllLines(filePath) {
+    // Belt and suspenders: an explicit lstat symlink refusal first (the only
+    // guard on a platform where fs.constants.O_NOFOLLOW is 0, e.g. Windows),
+    // THEN open with O_NOFOLLOW where it's supported — closing the
+    // lstat-then-open race on platforms that do support it, while still
+    // refusing a pre-existing symlink everywhere else.
+    const pre = fs.lstatSync(filePath);
+    if (pre.isSymbolicLink()) {
+        const err = new Error(`refusing to read symlinked ledger path: ${filePath}`);
+        err.code = "ELOOP";
+        throw err;
+    }
+    const fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    try {
+        const st = fs.fstatSync(fd);
+        if (!st.isFile()) return { st, lines: [] };
+        if (st.size > MAX_ERASE_BYTES) throw new Error("ledger too large to erase safely; run ledger-prune first");
+        const buf = Buffer.alloc(st.size);
+        fs.readSync(fd, buf, 0, st.size, 0);
+        return { st, lines: buf.toString("utf8").split("\n") };
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
+/** Shared scan used by both `eraseActor` and `countActor` — the exact same
+ * per-line matching logic, so a dry-run count is always identical to what a
+ * real erase would change. */
+function _scanForActor(name) {
+    return (line) => {
+        if (!line.trim()) return { match: false, line };
+        try {
+            const row = JSON.parse(line);
+            if (row && row.actor === name) return { match: true, line: JSON.stringify({ ...row, actor: ERASED_ACTOR_TOKEN }) };
+        } catch (_) { /* keep as-is */ }
+        return { match: false, line };
+    };
+}
+
 function eraseActor(name, storeDir) {
     const filePath = ledgerPath(storeDir);
-    let st;
+    let read;
     try {
-        st = fs.lstatSync(filePath);
+        read = _openAndReadAllLines(filePath);
     } catch (error) {
         if (error.code === "ENOENT") return 0;
         throw error;
     }
-    if (st.isSymbolicLink()) throw new Error(`refusing to modify symlinked ledger path: ${filePath}`);
+    const { st, lines } = read;
     if (!st.isFile()) return 0;
 
-    // Rewrite every line: matching rows are scrubbed, all others (including
-    // unparseable ones and rows older than the report read window) stay verbatim.
-    if (st.size > MAX_ERASE_BYTES) throw new Error("ledger too large to erase safely; run ledger-prune first");
-    const lines = fs.readFileSync(filePath, "utf8").split("\n");
+    const scan = _scanForActor(name);
     let changed = 0;
     const rewritten = lines.map((line) => {
-        if (!line.trim()) return line;
-        try {
-            const row = JSON.parse(line);
-            if (row && row.actor === name) {
-                changed += 1;
-                return JSON.stringify({ ...row, actor: ERASED_ACTOR_TOKEN });
-            }
-        } catch (_) { /* keep as-is */ }
-        return line;
+        const { match, line: out } = scan(line);
+        if (match) changed += 1;
+        return out;
     });
     if (changed === 0) return 0;
 
@@ -311,19 +369,25 @@ function eraseActor(name, storeDir) {
     return changed;
 }
 
-/** Dry-run companion to `eraseActor`: counts matching rows without writing. */
+/** Dry-run companion to `eraseActor`: counts matching rows without writing,
+ * over the exact same all-lines scan `eraseActor` uses — never the
+ * retention/schema-filtered `_parse()` reader, so the count a dry run
+ * reports always equals what a real erase would change. */
 function countActor(name, storeDir) {
     const filePath = ledgerPath(storeDir);
-    let st;
+    let read;
     try {
-        st = fs.lstatSync(filePath);
+        read = _openAndReadAllLines(filePath);
     } catch (error) {
         if (error.code === "ENOENT") return 0;
         throw error;
     }
-    if (st.isSymbolicLink()) throw new Error(`refusing to read symlinked ledger path: ${filePath}`);
-    if (!st.isFile()) return 0;
-    return _parse(filePath, MAX_READ_BYTES).valid.filter((row) => row.actor === name).length;
+    const scan = _scanForActor(name);
+    let count = 0;
+    for (const line of read.lines) {
+        if (scan(line).match) count += 1;
+    }
+    return count;
 }
 
 module.exports = { ledgerPath, append, readRows, applyRetention, bulkLimitExceeded, eraseActor, countActor, ERASED_ACTOR_TOKEN };

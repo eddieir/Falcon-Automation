@@ -5,6 +5,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const ReviewLedger = require("../../src/core/locator/ReviewLedger");
+// FALCON_TEST_REVIEW_LEDGER_PATH is honoured only under an explicit test mode.
+process.env.FALCON_TEST_MODE = "1";
 
 let n = 0;
 function test(name, fn) { fn(); n++; process.stdout.write(`ok - ${name}\n`); }
@@ -124,4 +126,72 @@ process.stdout.write(`# ${n} passed\n`);
   assert.ok(!out.join("").includes('"victim"'), "name gone");
   fs.rmSync(dir, { recursive: true, force: true });
   console.log("ok erase keeps all other lines");
+})();
+
+// erase/prune audit rows: kept with a count, never a name, and inert for decisions
+(() => {
+  const assert = require("node:assert");
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const RL = require("../../src/core/locator/ReviewLedger");
+  const { buildAccountability } = require("../../src/core/locator/AccountabilityReport");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erase-audit-"));
+  const oldLimit = process.env.FALCON_REVIEW_BULK_LIMIT;
+  try {
+    const file = RL.ledgerPath(dir);
+    const at = new Date().toISOString();
+    assert.strictEqual(RL.append({ src: "t2", kind: "erase", actor: "cli", at, proposedAt: null, proposalId: null, count: 7, name: "victim" }, dir), true);
+    assert.strictEqual(RL.append({ src: "t2", kind: "prune", actor: "cli", at, proposedAt: null, proposalId: null }, dir), true);
+    const raw = fs.readFileSync(file, "utf8");
+    assert.ok(!raw.includes("victim"), "audit row carries no name");
+    const rows = RL.readRows(file).rows;
+    assert.strictEqual(rows.find((r) => r.kind === "erase").count, 7);
+    assert.strictEqual(rows.find((r) => r.kind === "prune").count, undefined);
+
+    // bulkLimitExceeded ignores them even when issued by the same actor
+    process.env.FALCON_REVIEW_BULK_LIMIT = "1/60";
+    assert.strictEqual(RL.bulkLimitExceeded("cli", dir), false, "erase/prune rows are not approvals");
+    RL.append({ src: "t2", kind: "approve", actor: "cli", at, proposedAt: null, proposalId: null }, dir);
+    assert.strictEqual(RL.bulkLimitExceeded("cli", dir), true, "a real approval still counts");
+
+    // report builder: same output with and without the audit rows
+    const ledgerOf = (rs) => ({ present: true, firstAt: rs[0] ? rs[0].at : null, rows: rs });
+    const approve = { v: 1, src: "t2", kind: "approve", actor: "a", at: "2026-01-05T00:00:00.000Z", proposedAt: null, proposalId: "p" };
+    const audit = [
+      { v: 1, src: "t2", kind: "erase", actor: "cli", at: "2026-01-06T00:00:00.000Z", proposedAt: null, proposalId: null, count: 3 },
+      { v: 1, src: "t2", kind: "prune", actor: "cli", at: "2026-01-07T00:00:00.000Z", proposedAt: null, proposalId: null },
+    ];
+    const args = { since: "2026-01-01T00:00:00.000Z", now: "2026-01-31T00:00:00.000Z" };
+    const base = buildAccountability({ ...args, ledger: ledgerOf([approve]) });
+    const withAudit = buildAccountability({ ...args, ledger: ledgerOf([approve, ...audit]) });
+    assert.deepStrictEqual(withAudit, base, "erase/prune rows must not change any report field");
+    assert.strictEqual(withAudit.counts.decided, 1);
+    console.log("ok erase/prune audit rows");
+  } finally {
+    if (oldLimit === undefined) delete process.env.FALCON_REVIEW_BULK_LIMIT; else process.env.FALCON_REVIEW_BULK_LIMIT = oldLimit;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
+// dry-run count must equal the real erase count (malformed lines, rows past retention)
+(() => {
+  const assert = require("node:assert");
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const RL = require("../../src/core/locator/ReviewLedger");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "erase-count-"));
+  try {
+    const file = RL.ledgerPath(dir);
+    const old = JSON.stringify({ v: 1, src: "t2", kind: "approve", actor: "victim", at: new Date(Date.now() - 900 * 86400000).toISOString() });
+    const fresh = JSON.stringify({ v: 1, src: "t2", kind: "approve", actor: "victim", at: new Date().toISOString() });
+    fs.writeFileSync(file, [old, "garbage", fresh, JSON.stringify({ kind: "x", actor: "victim" })].join("\n") + "\n");
+    const counted = RL.countActor("victim", dir);
+    assert.strictEqual(counted, 3);
+    assert.strictEqual(RL.eraseActor("victim", dir), counted, "dry-run count equals real erase count");
+    console.log("ok countActor == eraseActor");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 })();

@@ -1,3 +1,4 @@
+const fs = require("fs");
 const path = require("path");
 const { projectRoot } = require("../util/projectRoot");
 const LocatorStore = require("./LocatorStore");
@@ -561,27 +562,59 @@ class HealingTrust {
      *   never appears).
      */
     eraseActor(name, { dryRun = false } = {}) {
-        let changed = 0;
-        const next = this.decisions.map((row) => {
-            if (!row || typeof row !== "object") return row;
-            let touched = false;
-            const out = { ...row };
-            if (out.decidedBy === name) {
-                out.decidedBy = "erased";
-                touched = true;
-            }
-            if (out.previouslyRejected && typeof out.previouslyRejected === "object" && out.previouslyRejected.lastRejectedBy === name) {
-                out.previouslyRejected = { ...out.previouslyRejected, lastRejectedBy: "erased" };
-                touched = true;
-            }
-            if (touched) changed += 1;
-            return touched ? out : row;
-        });
+        const scrub = (decisions) => {
+            let changed = 0;
+            const next = decisions.map((row) => {
+                if (!row || typeof row !== "object") return row;
+                let touched = false;
+                const out = { ...row };
+                if (out.decidedBy === name) {
+                    out.decidedBy = "erased";
+                    touched = true;
+                }
+                if (out.previouslyRejected && typeof out.previouslyRejected === "object" && out.previouslyRejected.lastRejectedBy === name) {
+                    out.previouslyRejected = { ...out.previouslyRejected, lastRejectedBy: "erased" };
+                    touched = true;
+                }
+                if (touched) changed += 1;
+                return touched ? out : row;
+            });
+            return { changed, next };
+        };
+
+        const { changed } = scrub(this.decisions);
         if (changed === 0 || dryRun) return changed;
-        this.decisions = next;
-        this._buildRejectionIndex();
+
+        // Re-read the decisions file fresh INSIDE the queued write, and scrub
+        // THAT content, not the in-memory snapshot captured above — a write
+        // queued earlier in this process (or appended by another process
+        // between now and when this write actually runs) must never be
+        // reverted by writing back a stale load-time copy.
         this._queue = this._queue
-            .then(() => AtomicJsonStore.writeJsonAtomic(this.decisionsPath, this.decisions))
+            .then(() => {
+                // Read the fresh file directly here — deliberately NOT through
+                // AtomicJsonStore.readJsonSync, whose fallback-on-shape-mismatch
+                // behaviour would silently substitute the stale in-memory
+                // snapshot and still "succeed". A non-array shape on disk must
+                // be surfaced as a real failure (never thrown, which would
+                // poison every later write for the rest of the process — it's
+                // returned the same way every other write failure here is,
+                // through the tracker, so the CLI's existing
+                // hasUnpersistedWriteFailure() check catches it and exits 1).
+                let fresh;
+                try {
+                    fresh = JSON.parse(fs.readFileSync(this.decisionsPath, "utf8"));
+                } catch (error) {
+                    if (error.code === "ENOENT") fresh = [];
+                    else return { ok: false, error: `cannot read ${this.decisionsPath}: ${error.message}` };
+                }
+                if (!Array.isArray(fresh)) {
+                    return { ok: false, error: `${this.decisionsPath} does not hold a JSON array; refusing to erase` };
+                }
+                this.decisions = scrub(fresh).next;
+                this._buildRejectionIndex();
+                return AtomicJsonStore.writeJsonAtomic(this.decisionsPath, this.decisions);
+            })
             .then((result) => this._writeFailures.record(this.decisionsPath, result));
         return changed;
     }

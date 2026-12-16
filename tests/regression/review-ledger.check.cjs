@@ -9,6 +9,9 @@ const LocatorMemory = require(path.join(root, "src/core/locator/LocatorMemory.js
 const LocatorIdentity = require(path.join(root, "src/core/locator/LocatorIdentity.js"));
 const ElementSignature = require(path.join(root, "src/core/locator/ElementSignature.js"));
 const HealingTrust = require(path.join(root, "src/core/AIHealer/HealingTrust.js"));
+// This file exercises FALCON_TEST_REVIEW_LEDGER_PATH in-process; that seam is
+// honoured only under an explicit test mode (see ReviewLedger.js's testSeamsEnabled()).
+process.env.FALCON_TEST_MODE = "1";
 
 async function withEnv(name, value, fn) {
   const old = process.env[name];

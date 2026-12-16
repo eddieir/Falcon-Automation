@@ -63,6 +63,7 @@ function runCLI(args, memoryPath, extraEnv = {}) {
   return spawnSync(process.execPath, [SCRIPT, ...args], {
     env: {
       ...process.env,
+      FALCON_TEST_MODE: "1",
       FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath,
       FALCON_LOCATOR_SALT: TEST_SALT,
       // Isolate from the real (shared, gitignored) data/review_ledger.jsonl
@@ -153,7 +154,7 @@ test("security: actor field carrying a bidi-override/pipe/backtick payload is sa
 test("read-only: a missing store with no salt configured is not created", (t) => {
   const dir = withTempDir(t);
   const memoryPath = path.join(dir, "locator_memory.json");
-  const env = { ...process.env, FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath };
+  const env = { ...process.env, FALCON_TEST_MODE: "1", FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath };
   delete env.FALCON_LOCATOR_SALT;
   const run = spawnSync(process.execPath, [SCRIPT, "locator-report", "--format=json"], { env, encoding: "utf8", timeout: 10000 });
   assert.equal(run.status, 0, run.stderr);
@@ -318,19 +319,19 @@ test("--anonymize-actors replaces names everywhere (json and md) with HMAC pseud
   const namesReport = JSON.parse(namesRun.stdout);
   assert.deepEqual(namesReport.actors.map((a) => a.actor), ["alice", "zeta"]);
 
-  const jsonRun = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "fixed-test-key" });
+  const jsonRun = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "fixed-test-key-1234" });
   assert.equal(jsonRun.status, 0, jsonRun.stderr);
   const report = JSON.parse(jsonRun.stdout);
   assert.equal(report.actors.length, 2);
   for (const a of report.actors) {
-    assert.match(a.actor, /^approver-[0-9a-f]{8}$/);
+    assert.match(a.actor, /^approver-[0-9a-f]{12}$/);
     // never the old leak: a plain sequential/alphabetical index.
     assert.doesNotMatch(a.actor, /^approver-[12]$/);
   }
   assert.equal(JSON.stringify(report).includes("alice"), false);
   assert.equal(JSON.stringify(report).includes("zeta"), false);
 
-  const mdRun = runCLI(["locator-report", "--format=md", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "fixed-test-key" });
+  const mdRun = runCLI(["locator-report", "--format=md", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "fixed-test-key-1234" });
   assert.equal(mdRun.status, 0, mdRun.stderr);
   for (const a of report.actors) assert.ok(mdRun.stdout.includes(`| ${a.actor} |`), `markdown contains ${a.actor}`);
   assert.equal(mdRun.stdout.includes("alice"), false);
@@ -342,8 +343,8 @@ test("--anonymize-actors with FALCON_ANONYMIZE_KEY is stable across two report r
   const memoryPath = path.join(dir, "locator_memory.json");
   await seedApprovedEntry(memoryPath, "cli-anon-stable", "mallory");
 
-  const run1 = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "same-key" });
-  const run2 = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "same-key" });
+  const run1 = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "same-key-1234567" });
+  const run2 = runCLI(["locator-report", "--format=json", "--anonymize-actors"], memoryPath, { FALCON_ANONYMIZE_KEY: "same-key-1234567" });
   assert.equal(run1.status, 0, run1.stderr);
   assert.equal(run2.status, 0, run2.stderr);
   const pseudo1 = JSON.parse(run1.stdout).actors[0].actor;
@@ -496,7 +497,7 @@ test("AC-8 race: --out detects the reports directory being swapped for a symlink
 
   const { spawn } = require("node:child_process");
   const child = spawn(process.execPath, [SCRIPT, "locator-report", `--out=${filename}`], {
-    env: { ...process.env, FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath, FALCON_LOCATOR_SALT: TEST_SALT, FALCON_TEST_REVIEW_LEDGER_PATH: path.join(dir, "review_ledger.jsonl"), FALCON_TEST_RACE_DELAY_MS: "300" },
+    env: { ...process.env, FALCON_TEST_MODE: "1", FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath, FALCON_LOCATOR_SALT: TEST_SALT, FALCON_TEST_REVIEW_LEDGER_PATH: path.join(dir, "review_ledger.jsonl"), FALCON_TEST_RACE_DELAY_MS: "300" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let stderr = "";
@@ -510,10 +511,16 @@ test("AC-8 race: --out detects the reports directory being swapped for a symlink
   t.after(() => {
     fs.rmSync(reportsDir, { force: true });
     fs.renameSync(parked, reportsDir);
+    // Belt and suspenders: this test's own write targets the real repo's
+    // reports/accountability (parked aside and restored above), so if the
+    // production unlink-on-mismatch step didn't win the race this run, don't
+    // leave this run's artifact behind in the real, shared directory either.
+    fs.rmSync(path.join(reportsDir, filename), { force: true });
   });
 
   assert.equal(exitCode, 1, stderr);
   assert.deepEqual(fs.readdirSync(outsideTarget), [], "the file must not survive through the swapped-in symlink");
+  assert.equal(fs.existsSync(path.join(reportsDir, filename)), false, "the file must not survive in the real reports directory either");
 });
 
 test("AC-8: --out refuses a symlinked reports directory", (t) => {

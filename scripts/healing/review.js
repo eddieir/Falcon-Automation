@@ -46,13 +46,22 @@ function getHealingTrust() {
     return require(path.join("..", "..", "src", "core", "AIHealer", "HealingTrust"));
 }
 
+// Test-only path/timing overrides below (FALCON_TEST_LOCATOR_MEMORY_PATH,
+// FALCON_TEST_HEALING_DECISIONS_PATH, FALCON_TEST_RACE_DELAY_MS) are honoured
+// only under an explicit test seam — never in a normal run, so a stray
+// FALCON_TEST_* variable in a real environment can't silently redirect a
+// store or widen a race window.
+function testSeamsEnabled() {
+    return process.env.NODE_ENV === "test" || process.env.FALCON_TEST_MODE === "1";
+}
+
 // FALCON_TEST_LOCATOR_MEMORY_PATH lets tests point this CLI at a temp store
 // instead of the real data/locator_memory.json, the same way other CLI
 // regression fixtures redirect HealingTrust/FlakinessTracker — the option is
 // already part of LocatorMemory's public constructor, not a new capability.
 let _locatorMemory = null;
 function getLocatorMemory() {
-    if (!_locatorMemory) _locatorMemory = new LocatorMemory({ memoryPath: process.env.FALCON_TEST_LOCATOR_MEMORY_PATH });
+    if (!_locatorMemory) _locatorMemory = new LocatorMemory({ memoryPath: testSeamsEnabled() ? process.env.FALCON_TEST_LOCATOR_MEMORY_PATH : undefined });
     return _locatorMemory;
 }
 
@@ -348,12 +357,16 @@ function escapeMarkdownCell(value) {
  * ... in order of first appearance, so a leaked store key can never reach
  * the anonymised report either.
  */
+const ANONYMIZE_KEY_MIN_LEN = 16;
+const PSEUDONYM_HEX_LEN = 12;
+
 function anonymizeActors(report) {
-    const key = process.env.FALCON_ANONYMIZE_KEY || crypto.randomBytes(32);
+    const rawKey = process.env.FALCON_ANONYMIZE_KEY;
+    const key = rawKey && rawKey.trim() !== "" ? rawKey : crypto.randomBytes(32);
     const pseudonymOf = new Map();
     const pseudonym = (name) => {
         if (!pseudonymOf.has(name)) {
-            const digest = crypto.createHmac("sha256", key).update(String(name)).digest("hex").slice(0, 8);
+            const digest = crypto.createHmac("sha256", key).update(String(name)).digest("hex").slice(0, PSEUDONYM_HEX_LEN);
             pseudonymOf.set(name, `approver-${digest}`);
         }
         return pseudonymOf.get(name);
@@ -447,7 +460,8 @@ function readJsonFileOrNull(filePath) {
 }
 
 function reportLocatorMemoryPath() {
-    return process.env.FALCON_TEST_LOCATOR_MEMORY_PATH || path.join(projectRoot(), "data", "locator_memory.json");
+    const override = testSeamsEnabled() ? process.env.FALCON_TEST_LOCATOR_MEMORY_PATH : undefined;
+    return override || path.join(projectRoot(), "data", "locator_memory.json");
 }
 
 function loadLocatorEntriesReadOnly() {
@@ -549,7 +563,21 @@ async function runLocatorReport(args) {
         thresholds: { bulkN: options.bulkN, bulkWindowMin: options.bulkWindowMin, bulkFastSec: options.bulkFastSec },
         ledger,
     });
-    if (options.anonymizeActors) report = anonymizeActors(report);
+    if (options.anonymizeActors) {
+        // An empty or whitespace-only value is "genuinely blank" (per
+        // .env.example's own convention for optional values) — unset, not a
+        // too-short key: a random per-run key is used, same as when the
+        // variable isn't set at all. Only a non-empty value under the
+        // minimum length is refused.
+        const rawKey = process.env.FALCON_ANONYMIZE_KEY;
+        const isBlank = rawKey === undefined || rawKey.trim() === "";
+        if (!isBlank && rawKey.length < ANONYMIZE_KEY_MIN_LEN) {
+            console.error(`FALCON_ANONYMIZE_KEY must be at least ${ANONYMIZE_KEY_MIN_LEN} characters.`);
+            process.exitCode = 2;
+            return;
+        }
+        report = anonymizeActors(report);
+    }
 
     const rendered = options.format === "json" ? JSON.stringify(report, null, 2) : renderMarkdown(report);
 
@@ -575,7 +603,7 @@ async function runLocatorReport(args) {
             // widen the window between the write above and the realpath check
             // below so a test can swap REPORTS_DIR for a symlink in between.
             // Honoured only when the test store override is set, never in a normal run.
-            if (process.env.FALCON_TEST_RACE_DELAY_MS && process.env.FALCON_TEST_LOCATOR_MEMORY_PATH) {
+            if (testSeamsEnabled() && process.env.FALCON_TEST_RACE_DELAY_MS && process.env.FALCON_TEST_LOCATOR_MEMORY_PATH) {
                 await new Promise((resolve) => setTimeout(resolve, Number(process.env.FALCON_TEST_RACE_DELAY_MS)));
             }
             // Close the lstat-then-write race: REPORTS_DIR could have been
@@ -615,13 +643,43 @@ async function runLocatorReport(args) {
  * never any row content. Exits 1 if any store cannot be erased (e.g. a
  * symlinked path).
  */
+const ERASE_NAME_MAX_LEN = 128;
+// Both the dashboard's default approvedBy and the CLI's own default/forced
+// actor — erasing either wipes attribution for every decision nobody
+// explicitly named an actor for, not one specific person. Allowed only with
+// an explicit --yes and a loud warning, never silently.
+const SHARED_DEFAULT_ACTORS = new Set(["dashboard", "cli"]);
+
 async function runEraseActor(name, flags) {
-    if (!name || flags.some((f) => f !== "--yes")) {
+    const yes = flags.includes("--yes");
+    const unknownFlags = flags.some((f) => f !== "--yes");
+    if (!name || unknownFlags) {
         console.error('Usage: node scripts/healing/review.js erase-actor "<name>" [--yes]');
         process.exitCode = 2;
         return;
     }
-    const yes = flags.includes("--yes");
+    if (!name.trim() || name === "erased") {
+        console.error("Refusing to erase: name must not be empty, whitespace-only, or the reserved token \"erased\".");
+        process.exitCode = 2;
+        return;
+    }
+    if (name.length > ERASE_NAME_MAX_LEN) {
+        console.error(`Refusing to erase: name exceeds ${ERASE_NAME_MAX_LEN} characters.`);
+        process.exitCode = 2;
+        return;
+    }
+    if (SHARED_DEFAULT_ACTORS.has(name) && !yes) {
+        console.error(
+            `Refusing to erase actor "${name}" without --yes: this is a shared default actor, `
+            + "not one specific person — erasing it wipes attribution for every decision made under it.",
+        );
+        process.exitCode = 2;
+        return;
+    }
+    if (SHARED_DEFAULT_ACTORS.has(name) && yes) {
+        console.error(`Warning: "${name}" is a shared default actor, not one specific person.`);
+    }
+
     const storeDir = path.dirname(reportLocatorMemoryPath());
 
     let ledgerCount = 0;
@@ -636,7 +694,7 @@ async function runEraseActor(name, flags) {
         // FALCON_TEST_HEALING_DECISIONS_PATH, same seam `locator-report` already
         // honours: point only the decisions ledger at a temp store, never the
         // real data/healing_decisions.json, and never touch the pending file.
-        const decisionsOverride = process.env.FALCON_TEST_HEALING_DECISIONS_PATH;
+        const decisionsOverride = testSeamsEnabled() ? process.env.FALCON_TEST_HEALING_DECISIONS_PATH : undefined;
         if (decisionsOverride && trust.decisionsPath !== decisionsOverride) {
             trust.decisionsPath = decisionsOverride;
             trust.decisions = require(path.join("..", "..", "src", "core", "util", "AtomicJsonStore")).readJsonSync(decisionsOverride, []);
@@ -651,23 +709,79 @@ async function runEraseActor(name, flags) {
         process.exitCode = 1;
         return;
     }
+
+    // AC P2-1: a queued write can settle without throwing (writeJsonAtomic
+    // never rejects by design) yet still fail to land durably — e.g. the
+    // digest guard refusing a concurrently-changed locator_memory.json. That
+    // must never print "Erased" and exit 0; detect it from each store's own
+    // write-failure tracker and fail loudly, naming no actor.
+    if (yes && (getHealingTrust().hasUnpersistedWriteFailure() || getLocatorMemory().hasUnpersistedWriteFailure())) {
+        console.error("Erasure failed: a store write did not durably land on disk.");
+        process.exitCode = 1;
+        return;
+    }
+
     console.log(
         `${yes ? "Erased" : "Would erase"} actor "${sanitizeField(name)}": `
         + `ledger=${ledgerCount}, healing_decisions=${decisionsCount}, locator_memory=${locatorCount}.`,
     );
+
+    if (yes) {
+        const ReviewLedger = getReviewLedger();
+        if (ReviewLedger) {
+            const appended = ReviewLedger.append({
+                src: "t2", kind: "erase", actor: "cli", at: new Date().toISOString(),
+                proposedAt: null, proposalId: null, count: ledgerCount + decisionsCount + locatorCount,
+            }, storeDir);
+            if (!appended) {
+                console.error("Warning: the audit ledger row for this erasure could not be written.");
+                process.exitCode = 1;
+                return;
+            }
+        }
+    }
 }
+
+const MIN_LEDGER_PRUNE_RETENTION_DAYS = 30;
 
 /** Physically prune the review ledger to its retention window now,
  * regardless of file size, using the existing atomic compaction. */
-function runLedgerPrune() {
+function runLedgerPrune(flags) {
+    const yes = flags.includes("--yes");
+    if (flags.some((f) => f !== "--yes")) {
+        console.error("Usage: node scripts/healing/review.js ledger-prune [--yes]");
+        process.exitCode = 2;
+        return;
+    }
     const ReviewLedger = getReviewLedger();
     if (!ReviewLedger) {
         console.log("No review ledger present; nothing to prune.");
         return;
     }
-    const filePath = ReviewLedger.ledgerPath(path.dirname(reportLocatorMemoryPath()));
+    const retentionDays = Number(process.env.FALCON_REVIEW_LEDGER_RETENTION_DAYS);
+    if (Number.isInteger(retentionDays) && retentionDays > 0 && retentionDays < MIN_LEDGER_PRUNE_RETENTION_DAYS && !yes) {
+        console.error(
+            `Refusing to prune: FALCON_REVIEW_LEDGER_RETENTION_DAYS is set to ${retentionDays} days `
+            + `(below the ${MIN_LEDGER_PRUNE_RETENTION_DAYS}-day minimum); pass --yes to prune anyway.`,
+        );
+        process.exitCode = 2;
+        return;
+    }
+    const storeDir = path.dirname(reportLocatorMemoryPath());
+    const filePath = ReviewLedger.ledgerPath(storeDir);
     const pruned = ReviewLedger.applyRetention(filePath, { force: true });
     console.log(pruned ? "Ledger pruned to its retention window." : "Nothing to prune.");
+    if (pruned) {
+        const appended = ReviewLedger.append({
+            src: "t2", kind: "prune", actor: "cli", at: new Date().toISOString(),
+            proposedAt: null, proposalId: null,
+        }, storeDir);
+        if (!appended) {
+            console.error("Warning: the audit ledger row for this prune could not be written.");
+            process.exitCode = 1;
+            return;
+        }
+    }
 }
 
 async function main() {
@@ -799,7 +913,7 @@ async function main() {
             return;
 
         case "ledger-prune":
-            runLedgerPrune();
+            runLedgerPrune(process.argv.slice(3));
             return;
 
         default:
@@ -807,7 +921,7 @@ async function main() {
                 `Unknown command "${command}". Use: list | approve <selector> | reject <selector> | approve-all | `
                 + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note] | "
                 + "locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors] | "
-                + "erase-actor <name> [--yes] | ledger-prune",
+                + "erase-actor <name> [--yes] | ledger-prune [--yes]",
             );
             process.exitCode = 1;
     }
