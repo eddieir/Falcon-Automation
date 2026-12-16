@@ -32,6 +32,49 @@
 
 const HISTORY_MAX = 50;
 
+// Resource bound (plan section 5, "resource use from a huge store"): once
+// this many rows have been looked at across BOTH sources, every further row
+// is counted as `skipped` without further work — caps total cost regardless
+// of how large a hand-edited or adversarial store claims to be.
+const ROW_CAP = 100000;
+
+/**
+ * Fenwick/binary-indexed tree over 1-indexed ranks, used below to get an
+ * O(log m) sliding-window median/rank query instead of re-sorting the
+ * window on every step (the O(n*k) cost that made the bulk-fast scan hang
+ * on a large, tightly-clustered input).
+ */
+function makeFenwick(size) {
+  const tree = new Array(size + 1).fill(0);
+  let total = 0;
+  let top = 1;
+  while (top * 2 <= size) top *= 2;
+  return {
+    add(i, delta) {
+      total += delta;
+      for (; i <= size; i += i & -i) tree[i] += delta;
+    },
+    total() {
+      return total;
+    },
+    /** Smallest value `v` (1-indexed rank) such that the prefix sum up to
+     * `v` is >= k. Returns -1 if k is out of range (k < 1 or k > total). */
+    findKth(k) {
+      if (k < 1 || k > total) return -1;
+      let pos = 0;
+      let remaining = k;
+      for (let step = top; step > 0; step >>= 1) {
+        const next = pos + step;
+        if (next <= size && tree[next] < remaining) {
+          pos = next;
+          remaining -= tree[pos];
+        }
+      }
+      return pos + 1;
+    },
+  };
+}
+
 function parseTimeMs(value) {
   if (typeof value !== "string" || value.length === 0) return NaN;
   const ms = Date.parse(value);
@@ -107,6 +150,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
   const byActor = new Map();
 
   const inWindow = (atMs) => windowValid && atMs >= sinceMs && atMs < nowMs;
+  let rowBudget = ROW_CAP;
 
   for (const entry of Array.isArray(entries) ? entries : []) {
     const history = Array.isArray(entry && entry.decisionHistory) ? entry.decisionHistory : [];
@@ -134,6 +178,11 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
     }
 
     for (const row of history) {
+      if (rowBudget <= 0) {
+        skipped++;
+        continue;
+      }
+      rowBudget--;
       if (!row || typeof row !== "object") {
         skipped++;
         continue;
@@ -179,6 +228,11 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
   }
 
   for (const row of Array.isArray(trustDecisions) ? trustDecisions : []) {
+    if (rowBudget <= 0) {
+      skipped++;
+      continue;
+    }
+    rowBudget--;
     if (!row || typeof row !== "object") {
       skipped++;
       continue;
@@ -239,25 +293,55 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
   }
   for (const [actor, rows] of byActorSorted) {
     rows.sort((a, b) => a.atMs - b.atMs);
+
+    // Coordinate-compress this actor's finite time-to-decision values so a
+    // Fenwick tree can answer "what's the k-th smallest value currently in
+    // the window" in O(log m) instead of re-sorting/re-filtering the whole
+    // window on every step — the O(n*k) cost that hung on a large,
+    // tightly-clustered input (every row within one window).
+    const finiteValues = [...new Set(rows.map((r) => r.ttdMs).filter((v) => typeof v === "number"))].sort((a, b) => a - b);
+    const rankOf = new Map(finiteValues.map((v, idx) => [v, idx + 1]));
+    const bit = makeFenwick(finiteValues.length);
+    const addRow = (row) => {
+      if (typeof row.ttdMs === "number") bit.add(rankOf.get(row.ttdMs), 1);
+    };
+    const removeRow = (row) => {
+      if (typeof row.ttdMs === "number") bit.add(rankOf.get(row.ttdMs), -1);
+    };
+
+    // True two-pointer sliding window: `j` only ever moves forward across
+    // the WHOLE scan (it is never reset back to `i`), so each row is added
+    // to the window exactly once and removed exactly once — O(n log m)
+    // total for this actor, not O(n^2).
     let i = 0;
+    let j = 0;
     while (i < rows.length) {
-      let j = i;
-      while (j < rows.length && rows[j].atMs - rows[i].atMs < windowMs) j++;
-      const windowRows = rows.slice(i, j);
-      if (windowRows.length >= bulkN) {
-        const ttds = windowRows.map((r) => r.ttdMs).filter((v) => typeof v === "number");
-        const windowMedian = ttds.length ? median(ttds) : null;
+      if (j < i) j = i;
+      while (j < rows.length && rows[j].atMs - rows[i].atMs < windowMs) {
+        addRow(rows[j]);
+        j++;
+      }
+      const windowCount = j - i;
+      if (windowCount >= bulkN) {
+        const finiteCount = bit.total();
+        const windowMedian = finiteCount > 0 ? finiteValues[bit.findKth(Math.ceil(finiteCount / 2)) - 1] : null;
         if (windowMedian !== null && windowMedian < fastThresholdMs) {
           bulkWarnings.push({
             actor,
             windowStart: new Date(rows[i].atMs).toISOString(),
-            count: windowRows.length,
+            count: windowCount,
             medianMs: windowMedian,
           });
-          i = j;
+          // The whole matched window is consumed; drop it from the
+          // structure and resume scanning right after it.
+          while (i < j) {
+            removeRow(rows[i]);
+            i++;
+          }
           continue;
         }
       }
+      removeRow(rows[i]);
       i++;
     }
   }
@@ -284,4 +368,4 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
   };
 }
 
-module.exports = { buildAccountability, HISTORY_MAX };
+module.exports = { buildAccountability, HISTORY_MAX, ROW_CAP };

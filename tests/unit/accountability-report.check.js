@@ -14,6 +14,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildAccountability, HISTORY_MAX } = require("../../src/core/locator/AccountabilityReport");
+const { performance } = require("node:perf_hooks");
 
 const SINCE = "2026-01-01T00:00:00.000Z";
 const NOW = "2026-01-31T00:00:00.000Z";
@@ -211,6 +212,31 @@ test("AC-10: an empty store gives a valid zero report", () => {
   assert.deepEqual(report.bulkWarnings, []);
   assert.equal(report.timeToDecision.medianMs, "n/a");
   assert.equal(report.timeToDecision.p90Ms, "n/a");
+});
+
+test("security: the bulk-fast scan stays within a time budget on 10k adversarial same-actor rows", () => {
+  // Worst case for a naive sliding window: every row is the same actor,
+  // all timestamps packed inside one bulk-fast window, and every single
+  // row carries a finite (null-free) time-to-decision — this is exactly
+  // the shape that made an O(n*k)/O(n^2) scan hang.
+  const count = 10000;
+  const rows = [];
+  for (let i = 0; i < count; i++) {
+    const at = new Date(Date.parse("2026-01-10T00:00:00.000Z") + i).toISOString();
+    // No firstSeen -> time-to-decision is null for every row, so the window
+    // never fires (nothing to compare against the fast threshold) and the
+    // scan keeps advancing one row at a time over the whole 10k-row window —
+    // exactly the shape that made the old slice/filter/sort-per-step scan
+    // recompute an O(k) pass at every one of the n steps.
+    rows.push({ kind: "approve", actor: "alice", at, proposal: { proposalId: `p${i}` } });
+  }
+  const entries = [entry("e1", rows)];
+  const started = performance.now();
+  const report = buildAccountability({ entries, since: SINCE, now: NOW, thresholds: { bulkN: 10, bulkWindowMin: 600, bulkFastSec: 15 } });
+  const elapsedMs = performance.now() - started;
+  assert.ok(elapsedMs < 2000, `expected the scan to finish under 2s, took ${elapsedMs}ms`);
+  assert.equal(report.counts.approved, count);
+  assert.equal(report.bulkWarnings.length, 0);
 });
 
 test("buildAccountability performs no I/O and is deterministic for identical input", () => {

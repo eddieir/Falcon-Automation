@@ -141,6 +141,26 @@ test("security: actor field carrying a bidi-override/pipe/backtick payload is sa
   const run = runCLI(["locator-report", "--format=md"], memoryPath);
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.includes("‮"), false, "bidi override character must never reach rendered output");
+  const row = run.stdout.split("\n").find((l) => l.startsWith("| alice"));
+  assert.ok(row, "the actor row is rendered");
+  assert.match(row, /^\| alice\S*\\\|evil\\`cmd\\` \|/, "pipe and backticks are escaped so the cell cannot be split");
+});
+
+test("read-only: a missing store with no salt configured is not created", (t) => {
+  const dir = withTempDir(t);
+  const memoryPath = path.join(dir, "locator_memory.json");
+  const env = { ...process.env, FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath };
+  delete env.FALCON_LOCATOR_SALT;
+  const run = spawnSync(process.execPath, [SCRIPT, "locator-report", "--format=json"], { env, encoding: "utf8", timeout: 10000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(fs.existsSync(memoryPath), false, "the report must not create the store");
+});
+
+test("--since far outside the supported range exits 2 without a stack trace", (t) => {
+  const dir = withTempDir(t);
+  const run = runCLI(["locator-report", "--since=99999999999d"], path.join(dir, "locator_memory.json"));
+  assert.equal(run.status, 2);
+  assert.doesNotMatch(run.stderr, /RangeError|\bat .*\(/);
 });
 
 test("bad arguments exit 2 and never touch the store: --since, --format, unknown flag", async (t) => {
