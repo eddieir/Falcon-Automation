@@ -451,3 +451,14 @@ test("follow-up: blank FALCON_ANONYMIZE_KEY/FALCON_REVIEW_LEDGER_RETENTION_DAYS/
     }
   }
 });
+
+test("locator-report ignores FALCON_TEST_HEALING_DECISIONS_PATH without test mode", (t) => {
+  const dir = withTempDir(t);
+  const bad = path.join(dir, "healing_decisions.json");
+  fs.writeFileSync(bad, "{ not json");
+  const off = runCLI(["locator-report"], { FALCON_TEST_HEALING_DECISIONS_PATH: bad, FALCON_TEST_MODE: "", NODE_ENV: "" });
+  assert.equal(off.status, 0, off.stderr);
+  // control: in test mode the override is honoured and the corrupt file is rejected
+  const on = runCLI(["locator-report"], { FALCON_TEST_HEALING_DECISIONS_PATH: bad });
+  assert.equal(on.status, 1);
+});

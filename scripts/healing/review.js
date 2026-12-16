@@ -485,7 +485,7 @@ function loadLocatorEntriesReadOnly() {
 }
 
 function loadTrustDecisionsReadOnly() {
-    const raw = readJsonFileOrNull(process.env.FALCON_TEST_HEALING_DECISIONS_PATH || path.join(projectRoot(), "data", "healing_decisions.json"));
+    const raw = readJsonFileOrNull((testSeamsEnabled() ? process.env.FALCON_TEST_HEALING_DECISIONS_PATH : undefined) || path.join(projectRoot(), "data", "healing_decisions.json"));
     return Array.isArray(raw) ? raw : [];
 }
 
