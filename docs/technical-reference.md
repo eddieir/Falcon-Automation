@@ -203,6 +203,110 @@ invalid requests, 404 for an unknown identity, 409 for a stale or revoked propos
 the decision cannot be persisted. The CLI exits nonzero on failure. Approval is installed only
 after its durable write succeeds.
 
+### Repair accountability report
+
+```sh
+node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] \
+  [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors]
+npm run healing:report
+```
+
+The report is read-only. It reads the locator memory store and the legacy trust decisions file
+and never writes to either. Output is Markdown on stdout unless `--format=json` is given.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--since` | 30 days | `<N>d` (up to 3650 days) or an ISO date between 1970 and 3000. The window starts inclusive and ends exclusive. |
+| `--format` | `md` | `md` or `json`. |
+| `--out` | none | A plain filename only, with no path separators and no `..`. The report is written to `reports/accountability/<file>` under the project root. An existing file or symlink is refused and never overwritten. |
+| `--bulk-n` | `10` | Minimum decisions by one actor inside a window for the bulk-fast signal. |
+| `--bulk-window-min` | `60` | Window length in minutes for the bulk-fast signal. |
+| `--bulk-fast-sec` | `15` | Median time-to-decision in seconds below which the signal fires. |
+| `--anonymize-actors` | off | Replaces each actor name with `approver-` plus the first 12 hex characters of HMAC-SHA256 over the name. The key is `FALCON_ANONYMIZE_KEY` when set, so pseudonyms match across reports; otherwise it is random per run and pseudonyms differ each run. A set `FALCON_ANONYMIZE_KEY` must be at least 16 characters, or the command exits `2`. An empty value counts as set and also exits `2`, so leave the variable unset to use a random key. `truncatedEntries` shows `entry-N` instead of the store key. Pseudonyms are not verified identities and do not change the stores. Counts and timings can still re-identify a person, so a shared report is pseudonymised, not anonymous. |
+
+Numeric flags take positive integers. Unknown flags and bad values are rejected.
+
+Metrics:
+
+- **decided**: approve and reject decisions in the window. Pending proposals are not counted.
+- **reverted**: a rollback whose proposal ID matches an earlier approval in the same locator history.
+- **time-to-decision**: decision time minus the proposal's first-seen time, per decided row. The report gives the median and p90 (nearest rank). A value is `n/a` when the first-seen time is missing, unparseable, or later than the decision. It is never estimated.
+- **tier-3 decisions**: legacy `HealingTrust` decisions carry no proposal time, so their time-to-decision is `n/a`. Tier-3 decisions recorded after this version are written to the decision ledger with their proposal time and get a real time-to-decision. Older tier-3 rows stay `n/a`.
+- **per actor**: decided, approved, rejected, reverted, and the median and p90 time-to-decision.
+
+The bulk-fast signal warns when one actor's decisions inside a sliding window reach `--bulk-n`
+and their median time-to-decision is below `--bulk-fast-sec`. It is a warning only. It does not
+block or change any approval.
+
+### Decision ledger and approval limit
+
+Every approve, reject and rollback decision made after this version is also appended to
+`data/review_ledger.jsonl`, beside the stores (`FALCON_TEST_REVIEW_LEDGER_PATH` overrides the path in tests, and only when `NODE_ENV=test` or `FALCON_TEST_MODE=1`; the same rule applies to every `FALCON_TEST_*` path override).
+Each row holds only: `actor`, `kind`, the decision time, the proposal's first-seen time (`proposedAt`, tier 3 only)
+and `proposalId`. No selectors, URLs or notes are written. The file is created with mode `0600`.
+
+- Retention: `FALCON_REVIEW_LEDGER_RETENTION_DAYS` sets the window (default `400`, a year of release cycles plus a buffer;
+  positive integer up to `3650`). A blank value uses `400`; any other value logs a warning and uses `400`.
+  Reads ignore rows older than the window. Expired rows stay on disk until the file is compacted, which happens
+  automatically once it grows past 8 MiB, or on demand with `ledger-prune`. Reads use the newest rows, up to 16 MiB.
+- Coverage: the ledger starts at this version. Decisions made earlier exist only in the 50-row history, so
+  for an older period the report still shows the history cap. The report's `ledger.coversPeriod` and `complete`
+  fields say whether the ledger covers the window.
+- Erasure: `erase-actor` below. Do not hand-edit the ledger.
+
+Erasure and pruning (operator only):
+
+```bash
+node scripts/healing/review.js erase-actor "<name>"          # dry run: prints counts only
+node scripts/healing/review.js erase-actor "<name>" --yes    # rewrites the name to "erased"
+node scripts/healing/review.js ledger-prune                  # drops rows past the retention window now
+```
+
+- `erase-actor` replaces the name with `erased` in `data/review_ledger.jsonl`, `data/healing_decisions.json`
+  and `data/locator_memory.json`. Rows are kept, so counts and approval history stay valid. Output is counts
+  only, never row content. The dry-run count is the same count `--yes` would change. Re-run it after a retry; it is idempotent.
+- Refused with exit `2`: an empty or whitespace-only name, the reserved name `erased`, a name over 128 characters,
+  and bad arguments. The shared default actors `dashboard` and `cli` need `--yes`. Erasing either scrubs every row
+  recorded under the default actor, not one person.
+- Exit `1` if a store path is a symlink, the ledger changed during the rewrite, or any store write does not
+  durably land. A ledger over 64 MiB is refused; run `ledger-prune` first.
+- Each `--yes` run appends one audit row to the ledger: `kind` `erase`, the total `count` changed, and a timestamp.
+  It records no name. The row's actor is `cli`. Reports and the approval limit ignore audit rows.
+- Stop the dashboard and any running Falcon process before `erase-actor`. A process that stays open still holds the
+  old decisions in memory, and its next write can put an erased name back.
+- `erase-actor` can be used to reset your own `FALCON_REVIEW_BULK_LIMIT` count. The audit row shows an erase happened but
+  not who ran it. Treat the limit as a speed bump: anyone who can write these files can edit them directly.
+- `data/healing_pending.json` is not scrubbed. Its cached `previouslyRejected.lastRejectedBy` can still hold the name.
+- `ledger-prune` drops rows past the retention window and ignores the 8 MiB threshold. It appends a `prune` audit
+  row when it rewrites the file. A symlinked ledger is skipped and the command still prints `Nothing to prune.`
+  With `FALCON_REVIEW_LEDGER_RETENTION_DAYS` under 30, it exits `2` unless `--yes` is passed.
+
+Approval limit (off by default): set `FALCON_REVIEW_BULK_LIMIT=N/MINUTES`, for example `20/60`, to refuse
+an actor's approvals once they reach N approvals in the last MINUTES.
+
+- It applies to approvals only. Rejects and rollbacks are never limited.
+- It counts per actor. Rows dated more than 5 minutes in the future are ignored.
+- A refused dashboard approval returns HTTP `429`. A refused CLI approval prints an error and exits `1`.
+- It fails open. If the ledger is missing, unreadable, a symlink or deleted, approvals are not limited.
+  Treat it as a speed bump, not a security control.
+- An invalid value is ignored with a warning.
+
+Limits:
+
+- Decision history is capped at 50 rows per locator. A period longer than that can be incomplete.
+  The report marks affected entries as truncated and prints `Complete: false` when older decisions
+  may fall before the window start.
+- Actor names are the values recorded by the decision channel. Treat them as labels, not verified identities.
+- Store files over 8 MiB are treated as oversized, and `locator-report` exits `1` (see Exit codes).
+- `locator-list` and `locator-show` print selectors and actor names. Use them as an operator, not in shared output.
+- Erasure does not reach backups or reports already shared. They keep the original name.
+- Malformed ledger lines are kept as they are by `erase-actor`. Only `ledger-prune` drops rows, and only past retention.
+- Whether reviewer names are personal data, and what erasure must cover, is a question for counsel.
+
+Exit codes: `0` the report was printed or written. `1` the stores could not be read, the store is corrupt,
+its `schemaVersion` does not match this build, or the store file is over the read size bound. `1` also
+when the `--out` file could not be written. `2` invalid arguments, or `--out` was refused.
+
 ### Healing without a model, and refusing when the evidence is thin
 
 Tier 2 only helps when the exact replacement has already been approved. Tier 3 needs a key, a

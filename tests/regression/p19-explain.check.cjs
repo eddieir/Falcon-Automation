@@ -116,7 +116,7 @@ test("API and CLI show history without the planted token", async (t) => {
   const listed = await request(d.port, "GET", "/locator/entries");
   const cli = spawnSync(process.execPath, [path.join(root, "scripts/healing/review.js"), "locator-show", key], {
     encoding: "utf8",
-    env: { ...process.env, FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath, FALCON_LOCATOR_SALT: SALT },
+    env: { ...process.env, FALCON_TEST_MODE: "1", FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath, FALCON_LOCATOR_SALT: SALT },
   });
   assert.equal(cli.status, 0, cli.stderr);
   assert.match(cli.stdout, /prior decisions \(local review log, not identity proof\)/);

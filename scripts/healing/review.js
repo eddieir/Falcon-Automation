@@ -7,22 +7,68 @@
  * node scripts/healing/review.js locator-approve "<identity-key>" "<proposal-id>"
  * node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>"
  * node scripts/healing/review.js locator-rollback "<identity-key>" "<revision>" ["note"]
+ * node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>]
+ *                                                [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]
+ *                                                [--anonymize-actors]
+ * node scripts/healing/review.js erase-actor <name> [--yes]
+ * node scripts/healing/review.js ledger-prune
  */
+const fs = require("fs");
 const path = require("path");
-const HealingTrust = require(path.join("..", "..", "src", "core", "AIHealer", "HealingTrust"));
+const crypto = require("crypto");
 const LocatorMemory = require(path.join("..", "..", "src", "core", "locator", "LocatorMemory"));
+const LocatorMemoryWriter = require(path.join("..", "..", "src", "core", "locator", "LocatorMemoryWriter"));
 const { sanitizeField } = require(path.join("..", "..", "src", "core", "util", "OutputSafe"));
+const { buildAccountability, HISTORY_MAX } = require(path.join("..", "..", "src", "core", "locator", "AccountabilityReport"));
+const { projectRoot } = require(path.join("..", "..", "src", "core", "util", "projectRoot"));
+
+// `ReviewLedger` is a sibling module owned separately; require it lazily and
+// tolerate it not existing yet (or not yet on disk in this checkout) so
+// `locator-report` degrades to `ledger.present:false` instead of crashing.
+function getReviewLedger() {
+    try {
+        return require(path.join("..", "..", "src", "core", "locator", "ReviewLedger"));
+    } catch (error) {
+        if (error && error.code === "MODULE_NOT_FOUND") return null;
+        throw error;
+    }
+}
+
+// Both `HealingTrust` and `LocatorMemory` are constructed/required lazily
+// (not at module load) so that merely `require()`-ing this script — or
+// running the read-only `locator-report` command — never triggers either
+// store's own load-time side effects (LocatorMemory persists a freshly
+// generated salt back to disk when FALCON_LOCATOR_SALT is unset; HealingTrust
+// can rewrite its decisions ledger on load if it was over its row cap).
+// `require()` caches modules, so calling this more than once never re-runs
+// HealingTrust's own construction.
+function getHealingTrust() {
+    return require(path.join("..", "..", "src", "core", "AIHealer", "HealingTrust"));
+}
+
+// Newer test-only overrides (FALCON_TEST_HEALING_DECISIONS_PATH,
+// FALCON_TEST_RACE_DELAY_MS) are honoured
+// only under an explicit test seam — never in a normal run, so a stray
+// FALCON_TEST_* variable in a real environment can't silently redirect a
+// store or widen a race window.
+function testSeamsEnabled() {
+    return process.env.NODE_ENV === "test" || process.env.FALCON_TEST_MODE === "1";
+}
 
 // FALCON_TEST_LOCATOR_MEMORY_PATH lets tests point this CLI at a temp store
 // instead of the real data/locator_memory.json, the same way other CLI
 // regression fixtures redirect HealingTrust/FlakinessTracker — the option is
 // already part of LocatorMemory's public constructor, not a new capability.
-const locatorMemory = new LocatorMemory({ memoryPath: process.env.FALCON_TEST_LOCATOR_MEMORY_PATH });
+let _locatorMemory = null;
+function getLocatorMemory() {
+    if (!_locatorMemory) _locatorMemory = new LocatorMemory({ memoryPath: process.env.FALCON_TEST_LOCATOR_MEMORY_PATH });
+    return _locatorMemory;
+}
 
 function ageNote(lastSeen) {
     const seen = Date.parse(lastSeen);
-    const ttl = locatorMemory.proposalTtlDays();
-    const expired = locatorMemory.proposalExpired({ lastSeen });
+    const ttl = getLocatorMemory().proposalTtlDays();
+    const expired = getLocatorMemory().proposalExpired({ lastSeen });
     // An unreadable time is stored as the epoch, and a time well in the future is not an age either.
     if (!Number.isFinite(seen) || seen < 86400000 || seen - Date.now() > 86400000) return ttl > 0 ? " (age unknown: EXPIRED, cannot be approved)" : "";
     const days = Math.floor((Date.now() - seen) / 86400000);
@@ -177,13 +223,574 @@ function printLocatorEntry(entry) {
   }
 }
 
+// ── locator-report (repair accountability report) ──────────────────────────
+//
+// `--out` is confined to this one directory, by filename only: no path
+// separators and no ".." are accepted in the value at all (see
+// resolveReportOutPath), so a traversal attempt such as `--out=../x` is
+// rejected before any path resolution happens, not merely shown a path that
+// happens to still land outside it.
+const REPORTS_DIR = path.join(projectRoot(), "reports", "accountability");
+
+const SINCE_DAYS_RE = /^(\d+)d$/i;
+const MAX_SINCE_DAYS = 3650;
+const MIN_SINCE_YEAR = 1970;
+const MAX_SINCE_YEAR = 3000;
+
+/** `{ ok:true, ms }` or `{ ok:false }` — never throws, never guesses, and
+ * never lets an out-of-range value reach a later `new Date(...).toISOString()`
+ * call (which throws RangeError on a value outside the representable range). */
+function parseSince(raw, nowMs) {
+    const daysMatch = SINCE_DAYS_RE.exec(raw);
+    if (daysMatch) {
+        const days = Number(daysMatch[1]);
+        if (!Number.isFinite(days) || days > MAX_SINCE_DAYS) return { ok: false };
+        return { ok: true, ms: nowMs - days * 86400000 };
+    }
+    const parsed = Date.parse(raw);
+    if (!Number.isFinite(parsed)) return { ok: false };
+    const year = new Date(parsed).getUTCFullYear();
+    if (year < MIN_SINCE_YEAR || year > MAX_SINCE_YEAR) return { ok: false };
+    return { ok: true, ms: parsed };
+}
+
+function parsePositiveInt(raw) {
+    if (!/^\d+$/.test(raw)) return null;
+    const n = Number(raw);
+    return n > 0 ? n : null;
+}
+
+/**
+ * Strict flag parsing for `locator-report`: every flag must be `--name=value`,
+ * unknown flags and bad values exit 2 (never silently ignored or coerced).
+ * Returns `{ ok:true, options }` or `{ ok:false, error }`.
+ */
+function parseReportArgs(args, nowMs) {
+    const options = { sinceMs: nowMs - 30 * 86400000, format: "md", out: null, bulkN: 10, bulkWindowMin: 60, bulkFastSec: 15, anonymizeActors: false };
+    const KNOWN = new Set(["since", "format", "out", "bulk-n", "bulk-window-min", "bulk-fast-sec"]);
+    for (const token of args) {
+        // The only bare (valueless) flag; every other flag below is strictly `--name=value`.
+        if (token === "--anonymize-actors") {
+            options.anonymizeActors = true;
+            continue;
+        }
+        const match = /^--([a-z-]+)=(.*)$/.exec(token);
+        if (!match) return { ok: false, error: `Bad argument "${sanitizeField(token)}": expected --flag=value.` };
+        const [, name, value] = match;
+        const safeValue = sanitizeField(value);
+        if (!KNOWN.has(name)) return { ok: false, error: `Unknown flag "--${sanitizeField(name)}".` };
+        if (value === "") return { ok: false, error: `Flag "--${name}" needs a value.` };
+        switch (name) {
+            case "since": {
+                const parsed = parseSince(value, nowMs);
+                if (!parsed.ok) return { ok: false, error: `Bad --since value "${safeValue}": expected "<N>d" (max ${MAX_SINCE_DAYS}) or an ISO date between ${MIN_SINCE_YEAR} and ${MAX_SINCE_YEAR}.` };
+                options.sinceMs = parsed.ms;
+                break;
+            }
+            case "format":
+                if (value !== "json" && value !== "md") return { ok: false, error: `Bad --format value "${safeValue}": expected "json" or "md".` };
+                options.format = value;
+                break;
+            case "out":
+                if (value.includes("/") || value.includes("\\") || value.includes("..") || path.isAbsolute(value)) {
+                    return { ok: false, error: `Bad --out value "${safeValue}": a plain filename is required, no path separators.` };
+                }
+                options.out = value;
+                break;
+            case "bulk-n": {
+                const n = parsePositiveInt(value);
+                if (n === null) return { ok: false, error: `Bad --bulk-n value "${safeValue}": expected a positive integer.` };
+                options.bulkN = n;
+                break;
+            }
+            case "bulk-window-min": {
+                const n = parsePositiveInt(value);
+                if (n === null) return { ok: false, error: `Bad --bulk-window-min value "${safeValue}": expected a positive integer.` };
+                options.bulkWindowMin = n;
+                break;
+            }
+            case "bulk-fast-sec": {
+                const n = parsePositiveInt(value);
+                if (n === null) return { ok: false, error: `Bad --bulk-fast-sec value "${safeValue}": expected a positive integer.` };
+                options.bulkFastSec = n;
+                break;
+            }
+        }
+    }
+    return { ok: true, options };
+}
+
+/** Resolve `--out`'s filename into REPORTS_DIR; the caller already rejected
+ * any value containing a path separator or "..", so this can only ever
+ * resolve to a direct child of REPORTS_DIR. */
+function resolveReportOutPath(filename) {
+    return path.join(REPORTS_DIR, filename);
+}
+
+function formatMs(value) {
+    return typeof value === "number" ? `${Math.round(value)}ms` : "n/a";
+}
+
+/** `sanitizeField` neutralises terminal/control-character injection, but a
+ * Markdown table cell or bullet line has its OWN structural characters —
+ * an unescaped `|` ends a cell early (or forges extra columns) and an
+ * unescaped backtick opens inline code that can swallow the rest of the
+ * line. Escape those (and a literal backslash, so the escapes themselves
+ * can't be reinterpreted) on top of sanitizeField, at the one point every
+ * actor-controlled string reaches Markdown output. */
+function escapeMarkdownCell(value) {
+    return sanitizeField(value).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/`/g, "\\`");
+}
+
+/**
+ * `--anonymize-actors`: replace every actor name with `approver-` + the
+ * first 8 hex characters of HMAC-SHA256(key, actorName). `key` is
+ * `FALCON_ANONYMIZE_KEY` when set (stable across reports, so the same actor
+ * gets the same pseudonym run to run) or a fresh random 32-byte key
+ * generated per process when unset (unlinkable across separate report runs
+ * — the key is never logged or printed). A hash-derived pseudonym carries no
+ * rank information, unlike a sequential `approver-1`/`approver-2` assigned
+ * in alphabetical order, which leaked exactly that ordering.
+ *
+ * `truncatedEntries` holds raw LocatorMemory store keys (identity keys), not
+ * actor names — those are pseudonymised separately as `entry-1`, `entry-2`,
+ * ... in order of first appearance, so a leaked store key can never reach
+ * the anonymised report either.
+ */
+const ANONYMIZE_KEY_MIN_LEN = 16;
+const PSEUDONYM_HEX_LEN = 12;
+
+function anonymizeActors(report) {
+    const rawKey = process.env.FALCON_ANONYMIZE_KEY;
+    const key = rawKey && rawKey.trim() !== "" ? rawKey : crypto.randomBytes(32);
+    const pseudonymOf = new Map();
+    const pseudonym = (name) => {
+        if (!pseudonymOf.has(name)) {
+            const digest = crypto.createHmac("sha256", key).update(String(name)).digest("hex").slice(0, PSEUDONYM_HEX_LEN);
+            pseudonymOf.set(name, `approver-${digest}`);
+        }
+        return pseudonymOf.get(name);
+    };
+    const entryPseudonymOf = new Map();
+    let entryCounter = 0;
+    const entryPseudonym = (entryKey) => {
+        if (!entryPseudonymOf.has(entryKey)) {
+            entryCounter += 1;
+            entryPseudonymOf.set(entryKey, `entry-${entryCounter}`);
+        }
+        return entryPseudonymOf.get(entryKey);
+    };
+    return {
+        ...report,
+        actors: report.actors.map((a) => ({ ...a, actor: pseudonym(a.actor) })),
+        bulkWarnings: report.bulkWarnings.map((w) => ({ ...w, actor: pseudonym(w.actor) })),
+        truncatedEntries: report.truncatedEntries.map((entryKey) => entryPseudonym(entryKey)),
+    };
+}
+
+function renderMarkdown(report) {
+    const lines = [];
+    lines.push("# Repair accountability report");
+    lines.push("");
+    lines.push(`Window: ${sanitizeField(report.window.since)} to ${sanitizeField(report.window.now)} (start inclusive, end exclusive).`);
+    lines.push(`Complete: ${report.complete}.${report.complete ? "" : " History is bounded and one or more entries may hide decisions older than the window start — see truncated entries below."}`);
+    lines.push(`Ledger: ${report.ledger.present ? `present (first recorded ${sanitizeField(report.ledger.firstAt)}), covers period: ${report.ledger.coversPeriod}` : "absent"}.`);
+    lines.push("");
+    lines.push("## Counts");
+    lines.push(`- decided: ${report.counts.decided} (approved: ${report.counts.approved}, rejected: ${report.counts.rejected})`);
+    lines.push(`- reverted: ${report.counts.reverted}`);
+    lines.push(`- rollback_unmatched: ${report.counts.rollbackUnmatched}`);
+    lines.push(`- skipped (unparseable timestamps or over the row cap): ${report.counts.skipped}`);
+    lines.push(`- time-to-decision: median ${formatMs(report.timeToDecision.medianMs)}, p90 ${formatMs(report.timeToDecision.p90Ms)}`);
+    lines.push("");
+    lines.push("## Per actor");
+    if (report.actors.length === 0) {
+        lines.push("(no decided rows in window)");
+    } else {
+        lines.push("| actor | decided | approved | rejected | reverted | median | p90 |");
+        lines.push("|---|---|---|---|---|---|---|");
+        for (const a of report.actors) {
+            lines.push(`| ${escapeMarkdownCell(a.actor)} | ${a.decided} | ${a.approved} | ${a.rejected} | ${a.reverted} | ${formatMs(a.medianMs)} | ${formatMs(a.p90Ms)} |`);
+        }
+    }
+    lines.push("");
+    lines.push("## Rubber-stamp signal (warn only — does not block approvals)");
+    if (report.bulkWarnings.length === 0) {
+        lines.push("(none)");
+    } else {
+        for (const w of report.bulkWarnings) {
+            lines.push(`- ${escapeMarkdownCell(w.actor)}: ${w.count} decisions from ${sanitizeField(w.windowStart)}, median ${formatMs(w.medianMs)}`);
+        }
+    }
+    lines.push("");
+    lines.push(`## Limits`);
+    lines.push(`- decision history is bounded to ${report.limits.historyMaxRows} rows per entry; older rows are evicted.`);
+    lines.push(`- tier-3 (legacy HealingTrust) decisions carry no proposal time at all, so their time-to-decision is always "n/a", never invented.`);
+    if (report.truncatedEntries.length) {
+        lines.push(`- ${report.truncatedEntries.length} entr${report.truncatedEntries.length === 1 ? "y" : "ies"} may be missing decisions inside this window because of that bound.`);
+    }
+    lines.push("");
+    return lines.join("\n");
+}
+
+// Read-only: `locator-report` never constructs a `LocatorMemory`/
+// `HealingTrust` instance (both have side effects on load — a generated
+// salt is persisted, and an over-cap decisions ledger is rewritten). It
+// reads each store's JSON file directly, defensively and only, with no
+// loop able to run away on a huge or adversarial file.
+const REPORT_ENTRY_CAP = 5000;
+
+function readJsonFileOrNull(filePath) {
+    let buffer;
+    try {
+        // Bounded read (same MAX_BYTES bound LocatorMemory itself enforces):
+        // throws EFBIG instead of loading an arbitrarily large file into memory.
+        buffer = LocatorMemoryWriter.readBoundedSync(filePath);
+    } catch (error) {
+        if (error.code === "ENOENT") return null;
+        if (error.code === "EFBIG") throw new Error(`cannot read ${path.basename(filePath)}: file exceeds the size bound`);
+        throw error;
+    }
+    try {
+        return JSON.parse(buffer.toString("utf8"));
+    } catch {
+        // An unreadable store must not look like "no decisions": fail instead of reporting an empty period.
+        throw new Error(`cannot read ${path.basename(filePath)}: not valid JSON`);
+    }
+}
+
+function reportLocatorMemoryPath() {
+    const override = process.env.FALCON_TEST_LOCATOR_MEMORY_PATH;
+    return override || path.join(projectRoot(), "data", "locator_memory.json");
+}
+
+function loadLocatorEntriesReadOnly() {
+    const raw = readJsonFileOrNull(reportLocatorMemoryPath());
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+    // Same rule LocatorMemory itself applies on load (see LocatorMemory.js's
+    // `_blockedEnvelope`/schemaVersion check): a mismatched schemaVersion is
+    // rejected outright, never silently read as if it were current — so
+    // this report can never disagree with `locator-list` about what a
+    // mismatched store contains.
+    if (raw.schemaVersion !== LocatorMemory.SCHEMA_VERSION) {
+        throw new Error("locator memory store schemaVersion is not supported by this build");
+    }
+    if (!raw.entries || typeof raw.entries !== "object" || Array.isArray(raw.entries)) return [];
+    return Object.entries(raw.entries)
+        .slice(0, REPORT_ENTRY_CAP)
+        .map(([key, entry]) => ({
+            key,
+            decisionHistory: entry && Array.isArray(entry.decisionHistory) ? entry.decisionHistory.slice(-HISTORY_MAX) : [],
+        }));
+}
+
+function loadTrustDecisionsReadOnly() {
+    const raw = readJsonFileOrNull((testSeamsEnabled() ? process.env.FALCON_TEST_HEALING_DECISIONS_PATH : undefined) || path.join(projectRoot(), "data", "healing_decisions.json"));
+    return Array.isArray(raw) ? raw : [];
+}
+
+/**
+ * Refuse to proceed if REPORTS_DIR (or anything on its path that this
+ * function creates) is itself a symlink — a directory symlink would let
+ * `--out`'s otherwise-confined filename resolve outside the real reports
+ * directory even though the filename itself contains no "..". Creates
+ * REPORTS_DIR (and its "reports" parent) only when each segment is
+ * genuinely absent; never follows or replaces an existing symlink.
+ */
+async function ensureReportsDirIsReal() {
+    for (const dir of [path.join(projectRoot(), "reports"), REPORTS_DIR]) {
+        let stat;
+        try {
+            stat = await fs.promises.lstat(dir);
+        } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+            await fs.promises.mkdir(dir);
+            continue;
+        }
+        if (stat.isSymbolicLink()) {
+            const err = new Error(`refusing to use "${path.basename(dir)}" because it is a symlink`);
+            err.code = "EREPORTSDIRSYMLINK";
+            throw err;
+        }
+        if (!stat.isDirectory()) {
+            const err = new Error(`refusing to use "${path.basename(dir)}" because it is not a directory`);
+            err.code = "EREPORTSDIRNOTDIR";
+            throw err;
+        }
+    }
+}
+
+async function runLocatorReport(args) {
+    const nowMs = Date.now();
+    const parsed = parseReportArgs(args, nowMs);
+    if (!parsed.ok) {
+        console.error(parsed.error);
+        process.exitCode = 2;
+        return;
+    }
+    const { options } = parsed;
+
+    let entries;
+    let trustDecisions;
+    try {
+        // True read-only path: reads each store's JSON file directly, never
+        // constructing a LocatorMemory/HealingTrust instance (see the doc
+        // comment above loadLocatorEntriesReadOnly).
+        entries = loadLocatorEntriesReadOnly();
+        trustDecisions = loadTrustDecisionsReadOnly();
+    } catch (error) {
+        console.error(`Could not read the locator memory store: ${sanitizeField(error.message)}`);
+        process.exitCode = 1;
+        return;
+    }
+
+    // ReviewLedger.readRows() never throws (its own contract) and is read-only
+    // (lstat + bounded read, no mutation); it has no `present` field, so
+    // "present" is derived here: a ledger with at least one row inside its
+    // own retention window is present, otherwise it has nothing to add.
+    let ledger = null;
+    const ReviewLedger = getReviewLedger();
+    if (ReviewLedger) {
+        const read = ReviewLedger.readRows(ReviewLedger.ledgerPath(path.dirname(reportLocatorMemoryPath())));
+        ledger = { present: typeof read.firstAt === "string", firstAt: read.firstAt, droppedByRetention: read.droppedByRetention, rows: read.rows };
+    }
+
+    let report = buildAccountability({
+        entries,
+        trustDecisions,
+        since: options.sinceMs,
+        now: nowMs,
+        thresholds: { bulkN: options.bulkN, bulkWindowMin: options.bulkWindowMin, bulkFastSec: options.bulkFastSec },
+        ledger,
+    });
+    if (options.anonymizeActors) {
+        // An empty or whitespace-only value is "genuinely blank" (per
+        // .env.example's own convention for optional values) — unset, not a
+        // too-short key: a random per-run key is used, same as when the
+        // variable isn't set at all. Only a non-empty value under the
+        // minimum length is refused.
+        const rawKey = process.env.FALCON_ANONYMIZE_KEY;
+        const isBlank = rawKey === undefined || rawKey.trim() === "";
+        if (!isBlank && rawKey.length < ANONYMIZE_KEY_MIN_LEN) {
+            console.error(`FALCON_ANONYMIZE_KEY must be at least ${ANONYMIZE_KEY_MIN_LEN} characters.`);
+            process.exitCode = 2;
+            return;
+        }
+        report = anonymizeActors(report);
+    }
+
+    const rendered = options.format === "json" ? JSON.stringify(report, null, 2) : renderMarkdown(report);
+
+    if (options.out) {
+        const outPath = resolveReportOutPath(options.out);
+        try {
+            await ensureReportsDirIsReal();
+            const expectedRealDir = await fs.promises.realpath(REPORTS_DIR);
+            // "wx": O_CREAT|O_EXCL|O_WRONLY — fails with EEXIST if the path
+            // already exists in ANY form, including a symlink (dangling or
+            // not), so this refuses both an existing file and a symlink
+            // without a separate lstat race.
+            // Write through the resolved directory, not the swappable lexical path, and
+            // clean up through the same resolved path.
+            const realOutPath = path.join(expectedRealDir, path.basename(outPath));
+            const handle = await fs.promises.open(realOutPath, "wx", 0o600);
+            try {
+                await handle.writeFile(rendered);
+            } finally {
+                await handle.close();
+            }
+            // Test-only seam (mirrors FALCON_TEST_LOCATOR_MEMORY_PATH elsewhere):
+            // widen the window between the write above and the realpath check
+            // below so a test can swap REPORTS_DIR for a symlink in between.
+            // Honoured only when the test store override is set, never in a normal run.
+            if (testSeamsEnabled() && process.env.FALCON_TEST_RACE_DELAY_MS && process.env.FALCON_TEST_LOCATOR_MEMORY_PATH) {
+                await new Promise((resolve) => setTimeout(resolve, Number(process.env.FALCON_TEST_RACE_DELAY_MS)));
+            }
+            // Close the lstat-then-write race: REPORTS_DIR could have been
+            // replaced with a symlink between the check above and the write —
+            // verify the file actually landed inside the real reports
+            // directory, and delete it otherwise rather than leave it in
+            // place through a swapped-in symlink.
+            const actualRealDir = await fs.promises.realpath(path.dirname(outPath));
+            if (actualRealDir !== expectedRealDir) {
+                await fs.promises.unlink(realOutPath).catch(() => {});
+                console.error("Refusing to keep report: the reports directory changed while writing.");
+                process.exitCode = 1;
+                return;
+            }
+        } catch (error) {
+            if (error && (error.code === "EEXIST" || error.code === "EREPORTSDIRSYMLINK" || error.code === "EREPORTSDIRNOTDIR")) {
+                console.error(`Refusing to write report: ${sanitizeField(error.code === "EEXIST" ? `existing path "${options.out}"` : error.message)}.`);
+                process.exitCode = 2;
+            } else {
+                console.error(`Could not write report to "${sanitizeField(options.out)}": ${sanitizeField(error.message)}`);
+                process.exitCode = 1;
+            }
+            return;
+        }
+        console.log(`Report written to ${path.relative(path.join(projectRoot(), "reports"), outPath)}`);
+        return;
+    }
+
+    console.log(rendered);
+}
+
+/**
+ * Privacy erasure: replace every stored `name` with the fixed token
+ * `"erased"` across the review ledger, `data/healing_decisions.json`, and
+ * `data/locator_memory.json`. Without `--yes`, this is a dry run — it counts
+ * what would change in each store and writes nothing. Prints only counts,
+ * never any row content. Exits 1 if any store cannot be erased (e.g. a
+ * symlinked path).
+ */
+const ERASE_NAME_MAX_LEN = 128;
+// Both the dashboard's default approvedBy and the CLI's own default/forced
+// actor — erasing either wipes attribution for every decision nobody
+// explicitly named an actor for, not one specific person. Allowed only with
+// an explicit --yes and a loud warning, never silently.
+const SHARED_DEFAULT_ACTORS = new Set(["dashboard", "cli"]);
+
+async function runEraseActor(name, flags) {
+    const yes = flags.includes("--yes");
+    const unknownFlags = flags.some((f) => f !== "--yes");
+    if (!name || unknownFlags) {
+        console.error('Usage: node scripts/healing/review.js erase-actor "<name>" [--yes]');
+        process.exitCode = 2;
+        return;
+    }
+    if (!name.trim() || name === "erased") {
+        console.error("Refusing to erase: name must not be empty, whitespace-only, or the reserved token \"erased\".");
+        process.exitCode = 2;
+        return;
+    }
+    if (name.length > ERASE_NAME_MAX_LEN) {
+        console.error(`Refusing to erase: name exceeds ${ERASE_NAME_MAX_LEN} characters.`);
+        process.exitCode = 2;
+        return;
+    }
+    if (SHARED_DEFAULT_ACTORS.has(name) && !yes) {
+        console.error(
+            `Refusing to erase actor "${name}" without --yes: this is a shared default actor, `
+            + "not one specific person — erasing it wipes attribution for every decision made under it.",
+        );
+        process.exitCode = 2;
+        return;
+    }
+    if (SHARED_DEFAULT_ACTORS.has(name) && yes) {
+        console.error(`Warning: "${name}" is a shared default actor, not one specific person.`);
+    }
+
+    const storeDir = path.dirname(reportLocatorMemoryPath());
+
+    let ledgerCount = 0;
+    let decisionsCount = 0;
+    let locatorCount = 0;
+    try {
+        const ReviewLedger = getReviewLedger();
+        if (ReviewLedger) {
+            ledgerCount = yes ? ReviewLedger.eraseActor(name, storeDir) : ReviewLedger.countActor(name, storeDir);
+        }
+        const trust = getHealingTrust();
+        // FALCON_TEST_HEALING_DECISIONS_PATH, same seam `locator-report` already
+        // honours: point only the decisions ledger at a temp store, never the
+        // real data/healing_decisions.json, and never touch the pending file.
+        const decisionsOverride = testSeamsEnabled() ? process.env.FALCON_TEST_HEALING_DECISIONS_PATH : undefined;
+        if (decisionsOverride && trust.decisionsPath !== decisionsOverride) {
+            trust.decisionsPath = decisionsOverride;
+            trust.decisions = require(path.join("..", "..", "src", "core", "util", "AtomicJsonStore")).readJsonSync(decisionsOverride, []);
+            trust._buildRejectionIndex();
+        }
+        decisionsCount = trust.eraseActor(name, { dryRun: !yes });
+        if (yes) await trust._queue;
+        locatorCount = getLocatorMemory().eraseActor(name, { dryRun: !yes });
+        if (yes) await getLocatorMemory()._queue;
+    } catch (error) {
+        console.error(`Erasure failed: ${sanitizeField(error.message)}`);
+        process.exitCode = 1;
+        return;
+    }
+
+    // AC P2-1: a queued write can settle without throwing (writeJsonAtomic
+    // never rejects by design) yet still fail to land durably — e.g. the
+    // digest guard refusing a concurrently-changed locator_memory.json. That
+    // must never print "Erased" and exit 0; detect it from each store's own
+    // write-failure tracker and fail loudly, naming no actor.
+    if (yes && (getHealingTrust().hasUnpersistedWriteFailure() || getLocatorMemory().hasUnpersistedWriteFailure())) {
+        console.error("Erasure failed: a store write did not durably land on disk.");
+        process.exitCode = 1;
+        return;
+    }
+
+    console.log(
+        `${yes ? "Erased" : "Would erase"} actor "${sanitizeField(name)}": `
+        + `ledger=${ledgerCount}, healing_decisions=${decisionsCount}, locator_memory=${locatorCount}.`,
+    );
+
+    if (yes) {
+        const ReviewLedger = getReviewLedger();
+        if (ReviewLedger) {
+            const appended = ReviewLedger.append({
+                src: "t2", kind: "erase", actor: "cli", at: new Date().toISOString(),
+                proposedAt: null, proposalId: null, count: ledgerCount + decisionsCount + locatorCount,
+            }, storeDir);
+            if (!appended) {
+                console.error("Warning: the audit ledger row for this erasure could not be written.");
+                process.exitCode = 1;
+                return;
+            }
+        }
+    }
+}
+
+const MIN_LEDGER_PRUNE_RETENTION_DAYS = 30;
+
+/** Physically prune the review ledger to its retention window now,
+ * regardless of file size, using the existing atomic compaction. */
+function runLedgerPrune(flags) {
+    const yes = flags.includes("--yes");
+    if (flags.some((f) => f !== "--yes")) {
+        console.error("Usage: node scripts/healing/review.js ledger-prune [--yes]");
+        process.exitCode = 2;
+        return;
+    }
+    const ReviewLedger = getReviewLedger();
+    if (!ReviewLedger) {
+        console.log("No review ledger present; nothing to prune.");
+        return;
+    }
+    const retentionDays = Number(process.env.FALCON_REVIEW_LEDGER_RETENTION_DAYS);
+    if (Number.isInteger(retentionDays) && retentionDays > 0 && retentionDays < MIN_LEDGER_PRUNE_RETENTION_DAYS && !yes) {
+        console.error(
+            `Refusing to prune: FALCON_REVIEW_LEDGER_RETENTION_DAYS is set to ${retentionDays} days `
+            + `(below the ${MIN_LEDGER_PRUNE_RETENTION_DAYS}-day minimum); pass --yes to prune anyway.`,
+        );
+        process.exitCode = 2;
+        return;
+    }
+    const storeDir = path.dirname(reportLocatorMemoryPath());
+    const filePath = ReviewLedger.ledgerPath(storeDir);
+    const pruned = ReviewLedger.applyRetention(filePath, { force: true });
+    console.log(pruned ? "Ledger pruned to its retention window." : "Nothing to prune.");
+    if (pruned) {
+        const appended = ReviewLedger.append({
+            src: "t2", kind: "prune", actor: "cli", at: new Date().toISOString(),
+            proposedAt: null, proposalId: null,
+        }, storeDir);
+        if (!appended) {
+            console.error("Warning: the audit ledger row for this prune could not be written.");
+            process.exitCode = 1;
+            return;
+        }
+    }
+}
+
 async function main() {
     const [, , command, arg, secondArg, thirdArg] = process.argv;
 
     switch (command) {
         case "list":
         case undefined:
-            printList(HealingTrust.list());
+            printList(getHealingTrust().list());
             return;
 
         case "approve": {
@@ -192,9 +799,17 @@ async function main() {
                 process.exitCode = 1;
                 return;
             }
-            const shown = HealingTrust.list().find((e) => e.original === arg);
-            const decision = HealingTrust.approve(arg, { approvedBy: "cli", suggested: shown?.suggested });
-            await HealingTrust._queue;
+            const shown = getHealingTrust().list().find((e) => e.original === arg);
+            let decision;
+            try {
+                decision = getHealingTrust().approve(arg, { approvedBy: "cli", suggested: shown?.suggested });
+            } catch (error) {
+                if (!error || error.status !== 429) throw error;
+                console.error("Approval rate limit reached; nothing was approved.");
+                process.exitCode = 1;
+                return;
+            }
+            await getHealingTrust()._queue;
             if (!decision) {
                 console.error(`No pending entry for "${arg}".`);
                 process.exitCode = 1;
@@ -210,8 +825,8 @@ async function main() {
                 process.exitCode = 1;
                 return;
             }
-            const decision = HealingTrust.reject(arg, { rejectedBy: "cli" });
-            await HealingTrust._queue;
+            const decision = getHealingTrust().reject(arg, { rejectedBy: "cli" });
+            await getHealingTrust()._queue;
             if (!decision) {
                 console.error(`No pending entry for "${arg}".`);
                 process.exitCode = 1;
@@ -222,17 +837,27 @@ async function main() {
         }
 
         case "approve-all": {
-            const entries = HealingTrust.list();
-            for (const entry of entries) HealingTrust.approve(entry.original, { approvedBy: "cli", suggested: entry.suggested });
-            await HealingTrust._queue;
-            console.log(`Approved ${entries.length} pending fix(es).`);
+            const entries = getHealingTrust().list();
+            let approved = 0;
+            for (const entry of entries) {
+                try {
+                    if (getHealingTrust().approve(entry.original, { approvedBy: "cli", suggested: entry.suggested })) approved++;
+                } catch (error) {
+                    if (!error || error.status !== 429) throw error;
+                    console.error("Approval rate limit reached; the remaining fixes stay pending.");
+                    process.exitCode = 1;
+                    break;
+                }
+            }
+            await getHealingTrust()._queue;
+            console.log(`Approved ${approved} of ${entries.length} pending fix(es).`);
             return;
         }
 
         // ── Tier 2.5 — scoped locator evidence (Phase 14) ──────────────────
 
         case "locator-list":
-            printLocatorList(Object.values(locatorMemory.list()));
+            printLocatorList(Object.values(getLocatorMemory().list()));
             return;
 
         case "locator-show": {
@@ -241,7 +866,7 @@ async function main() {
                 process.exitCode = 1;
                 return;
             }
-            const entry = locatorMemory.getEntry(arg);
+            const entry = getLocatorMemory().getEntry(arg);
             if (!entry) {
                 console.error(`No tracked identity for key "${sanitizeField(arg)}".`);
                 process.exitCode = 1;
@@ -261,7 +886,7 @@ async function main() {
                 process.exitCode = 1;
                 return;
             }
-            const decision = await locatorMemory.decide(kind, arg, {
+            const decision = await getLocatorMemory().decide(kind, arg, {
                 actor: "cli", proposalId: kind === "rollback" ? undefined : secondArg,
                 expectedRevision: kind === "rollback" ? secondArg : undefined, note: thirdArg,
             });
@@ -279,14 +904,28 @@ async function main() {
             return;
         }
 
+        case "locator-report":
+            await runLocatorReport(process.argv.slice(3));
+            return;
+
+        case "erase-actor":
+            await runEraseActor(arg, process.argv.slice(4));
+            return;
+
+        case "ledger-prune":
+            runLedgerPrune(process.argv.slice(3));
+            return;
+
         default:
             console.error(
                 `Unknown command "${command}". Use: list | approve <selector> | reject <selector> | approve-all | `
-                + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note]",
+                + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note] | "
+                + "locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors] | "
+                + "erase-actor <name> [--yes] | ledger-prune [--yes]",
             );
             process.exitCode = 1;
     }
 }
 
 if (require.main === module) main();
-else module.exports = { ageNote };
+else module.exports = { ageNote, parseReportArgs, parseSince, renderMarkdown, resolveReportOutPath, REPORTS_DIR };

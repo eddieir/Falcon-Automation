@@ -351,6 +351,7 @@ function runCLI(args, memoryPath) {
   return spawnSync(process.execPath, [path.join(root, "scripts/healing/review.js"), ...args], {
     env: {
       ...process.env,
+      FALCON_TEST_MODE: "1",
       FALCON_TEST_LOCATOR_MEMORY_PATH: memoryPath,
       FALCON_LOCATOR_SALT: TEST_SALT,
     },

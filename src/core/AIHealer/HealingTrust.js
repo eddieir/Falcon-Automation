@@ -1,3 +1,4 @@
+const fs = require("fs");
 const path = require("path");
 const { projectRoot } = require("../util/projectRoot");
 const LocatorStore = require("./LocatorStore");
@@ -5,6 +6,7 @@ const Middleware   = require("../Middleware");
 const AtomicJsonStore = require("../util/AtomicJsonStore");
 const Logger = require("../../../utils/Logger");
 const ParallelMode = require("../parallel/ParallelMode");
+const ReviewLedger = require("../locator/ReviewLedger");
 
 /**
  * HealingTrust — Phase 8 approval gate for Tier 3 (LLM-inferred) selector
@@ -442,6 +444,10 @@ class HealingTrust {
      * verbatim via the `{...entry}` spread below.
      */
     approve(original, { approvedBy = "dashboard", suggested } = {}) {
+        if (ReviewLedger.bulkLimitExceeded(approvedBy, path.dirname(this.decisionsPath))) {
+            // Throw, never return a truthy object: callers treat any truthy result as an approval.
+            throw Object.assign(new Error("approval rate limit exceeded"), { status: 429 });
+        }
         const raw = this._getPending(original);
         if (!raw) return null;
         // When the caller names the proposal it reviewed, refuse if the
@@ -455,8 +461,18 @@ class HealingTrust {
             .then(() => AtomicJsonStore.writeJsonAtomic(this.pendingPath, this.pending))
             .then((result) => this._writeFailures.record(this.pendingPath, result));
 
-        const decision = { ...entry, decision: "approved", decidedAt: new Date().toISOString(), decidedBy: approvedBy };
+        const decision = {
+            ...entry,
+            decision: "approved",
+            decidedAt: new Date().toISOString(),
+            decidedBy: approvedBy,
+            proposedAt: entry.firstSeen ?? null,
+        };
         this._pushDecision(decision);
+        ReviewLedger.append({
+            src: "t3", kind: "approve", actor: approvedBy, at: decision.decidedAt,
+            proposedAt: decision.proposedAt, proposalId: null,
+        }, path.dirname(this.decisionsPath));
         Middleware.emit("healingApproved", decision);
         return decision;
     }
@@ -481,8 +497,18 @@ class HealingTrust {
             .then(() => AtomicJsonStore.writeJsonAtomic(this.pendingPath, this.pending))
             .then((result) => this._writeFailures.record(this.pendingPath, result));
 
-        const decision = { ...entry, decision: "rejected", decidedAt: new Date().toISOString(), decidedBy: rejectedBy };
+        const decision = {
+            ...entry,
+            decision: "rejected",
+            decidedAt: new Date().toISOString(),
+            decidedBy: rejectedBy,
+            proposedAt: entry.firstSeen ?? null,
+        };
         this._pushDecision(decision);
+        ReviewLedger.append({
+            src: "t3", kind: "reject", actor: rejectedBy, at: decision.decidedAt,
+            proposedAt: decision.proposedAt, proposalId: null,
+        }, path.dirname(this.decisionsPath));
         Middleware.emit("healingRejected", decision);
         return decision;
     }
@@ -522,6 +548,75 @@ class HealingTrust {
             else notStale.push(entry);
         }
         return { thresholdDays, stale, notStale };
+    }
+
+    /**
+     * Erasure: replace `decidedBy` and the cached `previouslyRejected.lastRejectedBy`
+     * with the fixed token `"erased"` on every decisions-ledger row whose
+     * value equals `name` — keeping every other field (decision, decidedAt,
+     * proposedAt, original/suggested, counts) untouched so audit integrity
+     * and approval history stay valid. `dryRun: true` only counts matches,
+     * never mutates or queues a write.
+     *
+     * @returns {number} the number of actor fields changed (0 if `name`
+     *   never appears).
+     */
+    eraseActor(name, { dryRun = false } = {}) {
+        const scrub = (decisions) => {
+            let changed = 0;
+            const next = decisions.map((row) => {
+                if (!row || typeof row !== "object") return row;
+                let touched = false;
+                const out = { ...row };
+                if (out.decidedBy === name) {
+                    out.decidedBy = "erased";
+                    touched = true;
+                }
+                if (out.previouslyRejected && typeof out.previouslyRejected === "object" && out.previouslyRejected.lastRejectedBy === name) {
+                    out.previouslyRejected = { ...out.previouslyRejected, lastRejectedBy: "erased" };
+                    touched = true;
+                }
+                if (touched) changed += 1;
+                return touched ? out : row;
+            });
+            return { changed, next };
+        };
+
+        const { changed } = scrub(this.decisions);
+        if (changed === 0 || dryRun) return changed;
+
+        // Re-read the decisions file fresh INSIDE the queued write, and scrub
+        // THAT content, not the in-memory snapshot captured above — a write
+        // queued earlier in this process (or appended by another process
+        // between now and when this write actually runs) must never be
+        // reverted by writing back a stale load-time copy.
+        this._queue = this._queue
+            .then(() => {
+                // Read the fresh file directly here — deliberately NOT through
+                // AtomicJsonStore.readJsonSync, whose fallback-on-shape-mismatch
+                // behaviour would silently substitute the stale in-memory
+                // snapshot and still "succeed". A non-array shape on disk must
+                // be surfaced as a real failure (never thrown, which would
+                // poison every later write for the rest of the process — it's
+                // returned the same way every other write failure here is,
+                // through the tracker, so the CLI's existing
+                // hasUnpersistedWriteFailure() check catches it and exits 1).
+                let fresh;
+                try {
+                    fresh = JSON.parse(fs.readFileSync(this.decisionsPath, "utf8"));
+                } catch (error) {
+                    if (error.code === "ENOENT") fresh = [];
+                    else return { ok: false, error: `cannot read ${this.decisionsPath}: ${error.message}` };
+                }
+                if (!Array.isArray(fresh)) {
+                    return { ok: false, error: `${this.decisionsPath} does not hold a JSON array; refusing to erase` };
+                }
+                this.decisions = scrub(fresh).next;
+                this._buildRejectionIndex();
+                return AtomicJsonStore.writeJsonAtomic(this.decisionsPath, this.decisions);
+            })
+            .then((result) => this._writeFailures.record(this.decisionsPath, result));
+        return changed;
     }
 
     /**

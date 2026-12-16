@@ -1,5 +1,6 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const { projectRoot } = require("../util/projectRoot");
 const V = require("./LocatorMemoryValidation");
@@ -10,6 +11,7 @@ const LocatorIdentity = require("./LocatorIdentity");
 const ElementSignature = require("./ElementSignature");
 const Logger = require("../../../utils/Logger");
 const ParallelMode = require("../parallel/ParallelMode");
+const ReviewLedger = require("./ReviewLedger");
 
 /** Scoped trusted evidence and explicit review decisions.
  * Authored-selector evidence is trusted; matched candidates remain pending.
@@ -722,6 +724,7 @@ class LocatorMemory {
       if(kind === "rollback" ? this._revision(current) !== expectedRevision : current.trust === "revoked" || !expected || expected.proposalId !== proposalId) return fail(409,"stale or revoked proposal",{currentRevision:this._revision(current)});
       if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) Logger.warning(`LocatorMemory: refused to approve an expired proposal (ref=${crypto.createHash("sha256").update(String(key)).digest("hex").slice(0, 12)}, ttlDays=${this.proposalTtlDays()}); reject it, or set FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0.`);
       if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) return fail(409,"proposal expired; reject it or let the matcher propose it again",{currentRevision:this._revision(current),expired:true});
+      if(kind === "approve" && ReviewLedger.bulkLimitExceeded(actor, path.dirname(this.memoryPath))) return fail(429,"approval rate limit exceeded");
       // Stage using the same pure state transformations as the low-level API.
       const oldEntries=this.entries,oldRejections=this.rejections,oldQueue=this._queue;
       this.entries=new Map([...oldEntries].map(([k,v])=>[k,_clone(v)])); this.rejections=_clone(oldRejections);
@@ -736,6 +739,11 @@ class LocatorMemory {
       try {result=await this._writeState(data);} finally {this._decisionInProgress=false;}
       if(!result.ok) return fail(503,result.error);
       this.entries=stagedEntries;this.rejections=stagedRejections;this._buildRejectionIndex();
+      ReviewLedger.append({
+        src:"t2",kind,actor,at:new Date().toISOString(),
+        proposedAt:expected?expected.firstSeen:null,
+        proposalId:proposalId??(expected&&expected.proposalId)??null,
+      },path.dirname(this.memoryPath));
       return {ok:true,status:200,entry:{..._clone(entry),revision:this._revision(entry)},error:null};
     };
     const result=this._queue.catch(()=>{}).then(operation);
@@ -827,6 +835,73 @@ class LocatorMemory {
     Logger.info(`LocatorMemory: legacy row ${opaqueId} deleted by ${actor}.`);
     this._persist();
     return true;
+  }
+
+  /**
+   * Erasure: replace every `actor` value equal to `name` with the fixed
+   * token `"erased"` across `decisionHistory[].actor`, `revocationHistory[].actor`,
+   * `approvedAlternative.actor` on every tracked entry, and `rejectedBy` on
+   * every row of the top-level `rejections` ledger — keeping every other
+   * field (kind, at, proposalId, counts) untouched so audit integrity and
+   * approval history stay valid. `dryRun: true` only counts matches, never
+   * mutates or persists.
+   *
+   * @returns {number} the number of actor fields changed (0 if `name`
+   *   never appears).
+   */
+  eraseActor(name, { dryRun = false } = {}) {
+    let st;
+    try {
+      st = fs.lstatSync(this.memoryPath);
+    } catch (error) {
+      if (error.code === "ENOENT") return 0;
+      throw error;
+    }
+    if (st.isSymbolicLink()) throw new Error(`refusing to modify symlinked locator memory path: ${this.memoryPath}`);
+
+    let changed = 0;
+    const eraseRow = (row) => {
+      if (row && row.actor === name) {
+        changed += 1;
+        return { ...row, actor: "erased" };
+      }
+      return row;
+    };
+    const newEntries = new Map();
+    for (const [key, entry] of this.entries) {
+      let touched = false;
+      const decisionHistory = (entry.decisionHistory || []).map((row) => {
+        const out = eraseRow(row);
+        if (out !== row) touched = true;
+        return out;
+      });
+      const revocationHistory = (entry.revocationHistory || []).map((row) => {
+        const out = eraseRow(row);
+        if (out !== row) touched = true;
+        return out;
+      });
+      let approvedAlternative = entry.approvedAlternative;
+      if (approvedAlternative && approvedAlternative.actor === name) {
+        approvedAlternative = { ...approvedAlternative, actor: "erased" };
+        touched = true;
+        changed += 1;
+      }
+      newEntries.set(key, touched ? { ...entry, decisionHistory, revocationHistory, approvedAlternative } : entry);
+    }
+    const rejections = this.rejections.map((row) => {
+      if (row && row.rejectedBy === name) {
+        changed += 1;
+        return { ...row, rejectedBy: "erased" };
+      }
+      return row;
+    });
+
+    if (changed === 0 || dryRun) return changed;
+    this.entries = newEntries;
+    this.rejections = rejections;
+    this._buildRejectionIndex();
+    this._persist();
+    return changed;
   }
 
   /**
