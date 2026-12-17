@@ -155,7 +155,7 @@ test("pending: create sets firstSeen=min, lastSeen=max, occurrences=distinct ids
 test("pending: existing entry accumulates; empty description keeps the stored one; tier3 on existing counts", () => {
     const existing = { "#a": { original: "#a", suggested: "#old", description: "keep", firstSeen: at(1), lastSeen: at(2), occurrences: 4, tier3Invocations: 2, previouslyRejected: { count: 0, lastRejectedAt: null, lastRejectedBy: null } } };
     const { pending } = R.reduceHealingPending(existing, [], [pev(1, "#a", "#new", "", { at: at(20) }), tev(2, "#a")], T0, RUN);
-    assert.deepStrictEqual([pending["#a"].firstSeen, pending["#a"].lastSeen, pending["#a"].occurrences, pending["#a"].tier3Invocations, pending["#a"].description, pending["#a"].suggested], [at(1), at(20), 5, 3, "keep", "#new"]);
+    assert.deepStrictEqual([pending["#a"].firstSeen, pending["#a"].lastSeen, pending["#a"].occurrences, pending["#a"].tier3Invocations, pending["#a"].description, pending["#a"].suggested], [at(20), at(20), 5, 3, "keep", "#new"]);
 });
 
 test("pending: tier3 with no entry and no pending event is a no-op", () => {
@@ -281,4 +281,10 @@ test("healingLog: union by id in global order, HealingReport entry shape, byte-s
     assert.strictEqual(log[0].timestamp, at(1));
     assert.strictEqual(J(R.buildHealingLog([...evs].reverse())), J(log));
     assert.strictEqual(J(R.buildHealingLog(evs)), J(log));
+});
+
+test("pending: a missing firstSeen on an unchanged suggestion is not revived by a merge", () => {
+    const existing = { "#a": { original: "#a", suggested: "#b", lastSeen: at(1), occurrences: 1 } };
+    const { pending } = R.reduceHealingPending(existing, [], [pev(1, "#a", "#b", "", { at: at(20) })], T0, RUN);
+    assert.strictEqual(pending["#a"].firstSeen, null);
 });

@@ -15,8 +15,9 @@
  *     { kind: "approve"|"reject"|"rollback", actor, at,
  *       proposal: { proposalId, firstSeen, ... }, priorTrust }
  *   - HealingTrust.decisions[] rows: { decision: "approved"|"rejected",
- *     decidedBy, decidedAt } — no proposal time, so time-to-decision is
- *     always `"n/a"` for this source.
+ *     decidedBy, decidedAt, proposedAt } — time-to-decision uses
+ *     `proposedAt` when present (set from the pending entry's `firstSeen`);
+ *     `"n/a"` for older rows recorded before that field existed.
  *
  * Metric definitions are fixed here (plan section 1) so no other file needs
  * to redefine them:
@@ -278,21 +279,24 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
     if (!inWindow(atMs)) continue;
 
     const actor = typeof row.decidedBy === "string" ? row.decidedBy : "(unknown)";
-    // Tier 3 carries no proposal-time field at all, so time-to-decision is
-    // always "n/a" for this source (plan section 1) — never invented.
+    // "n/a" when `proposedAt` is absent, unreadable or after the decision.
+    const proposedAtMs = parseTimeMs(row.proposedAt);
+    const ttd = Number.isFinite(proposedAtMs) && proposedAtMs <= atMs ? atMs - proposedAtMs : null;
     if (row.decision === "approved") {
       approved++;
-      decidedRows.push({ actor, atMs, ttdMs: null });
+      decidedRows.push({ actor, atMs, ttdMs: ttd });
       const stats = actorEntry(byActor, actor);
       stats.decided++;
       stats.approved++;
+      if (ttd !== null) stats.ttd.push(ttd);
       markSeen(rowKey("t3", "approve", actor, null), row.decidedAt);
     } else if (row.decision === "rejected") {
       rejected++;
-      decidedRows.push({ actor, atMs, ttdMs: null });
+      decidedRows.push({ actor, atMs, ttdMs: ttd });
       const stats = actorEntry(byActor, actor);
       stats.decided++;
       stats.rejected++;
+      if (ttd !== null) stats.ttd.push(ttd);
       markSeen(rowKey("t3", "reject", actor, null), row.decidedAt);
     } else {
       skipped++;

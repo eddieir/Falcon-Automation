@@ -271,11 +271,15 @@ function reduceHealingPending(canonicalPending, decisionsLedger, events, snapsho
         const ats = g.pending.map((e) => e.at);
         const suggested = last ? last.p.suggested : existing.suggested;
         const description = [...g.pending].reverse().find((e) => e.p.description)?.p.description ?? "";
+        // Same rule as the serial path: the clock restarts when the suggestion changes.
+        const unchanged = existing?.suggested === suggested;
+        const seenAts = !existing ? ats : unchanged ? [existing.firstSeen, ...ats] : g.pending.filter((e) => e.p.suggested === suggested).map((e) => e.at);
         const next = {
             original,
             suggested,
             description: description || existing?.description || "",
-            firstSeen: existing ? minIso([existing.firstSeen, ...ats].filter((v) => typeof v === "string")) : minIso(ats),
+            // A missing time on an unchanged proposal stays missing (expired), never revived.
+            firstSeen: unchanged && typeof existing.firstSeen !== "string" ? null : minIso(seenAts.filter((v) => typeof v === "string")),
             lastSeen: existing ? maxIso([existing.lastSeen, ...ats].filter((v) => typeof v === "string")) : maxIso(ats),
             occurrences: (existing?.occurrences ?? 0) + pendingIds.size,
             tier3Invocations: (existing ? (existing.tier3Invocations ?? 0) : 1) + tier3Ids.size,

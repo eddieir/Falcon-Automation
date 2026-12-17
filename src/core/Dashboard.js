@@ -848,6 +848,7 @@ class Dashboard {
                     : null;
             } catch (error) {
                 if (error && error.status === 429) return res.status(429).json({ error: "Approval rate limit reached; try again later." });
+                if (error && error.status === 409) return res.status(409).json({ error: error.message });
                 throw error;
             }
             if (!decision) return res.status(404).json({ error: "No pending healing entry for that selector." });

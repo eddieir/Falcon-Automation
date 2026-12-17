@@ -799,6 +799,15 @@
     return d.toLocaleTimeString("en-GB", { hour12: false });
   }
 
+  // Age from `firstSeen` — the proposal's own clock, not `lastSeen` (when it
+  // was most recently re-sighted), so a recurring heal still visibly ages.
+  function ageLabel(firstSeen) {
+    const seen = Date.parse(firstSeen);
+    if (!Number.isFinite(seen) || seen < 86400000 || seen - Date.now() > 86400000) return "proposed (age unknown)";
+    const days = Math.floor((Date.now() - seen) / 86400000);
+    return `proposed ${days}d ago`;
+  }
+
   function updateRunTime() {
     if (!state.startTs) return;
     const elapsed = ((Date.now() - state.startTs) / 1000).toFixed(1);
@@ -1039,8 +1048,8 @@
         <div class="pending-body">
           <div class="pending-selector">${escapeHtml(entry.original)}</div>
           <div class="pending-detail">→ ${escapeHtml(entry.suggested)}${entry.description ? ` — ${escapeHtml(entry.description)}` : ""}</div>
-          <div class="pending-detail">seen ${entry.occurrences}× · last ${fmt(new Date(entry.lastSeen).getTime())}</div>
-          <div class="pending-detail">Tier 3 invocations: ${entry.tier3Invocations ?? 0}</div>
+          <div class="pending-detail">${ageLabel(entry.firstSeen)} · last seen ${fmt(new Date(entry.lastSeen).getTime())}${entry.proposalExpired ? " · EXPIRED, reject it — a fresh proposal only follows a rejection or a changed candidate" : ""}</div>
+          <div class="pending-detail">seen ${entry.occurrences}× · Tier 3 invocations: ${entry.tier3Invocations ?? 0}</div>
           ${rejectedWarning}
         </div>
         <div class="pending-actions">
@@ -1296,7 +1305,7 @@
         <div class="locator-detail">evidence: ${escapeHtml(JSON.stringify(pending.evidence || {}))}</div>
         <div class="locator-detail">alternatives: ${escapeHtml(JSON.stringify(pending.alternativesConsidered || []))}</div>
         <div class="locator-detail">scores: ${escapeHtml(locatorContributionsLabel(pending.contributions))}</div>
-        <div class="locator-detail">seen ${pending.occurrences}× · last ${fmt(new Date(pending.lastSeen).getTime())}${entry.proposalExpired ? " · expired, reject it or let the matcher propose it again" : ""}</div>
+        <div class="locator-detail">${ageLabel(pending.firstSeen)} · last seen ${fmt(new Date(pending.lastSeen).getTime())}${entry.proposalExpired ? " · EXPIRED, reject it — a fresh proposal only follows a rejection or a changed candidate" : ""}</div>
         ${rejectedWarning}
       `
       : `<div class="locator-detail">no pending candidate</div>`;

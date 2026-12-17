@@ -373,7 +373,7 @@ test("confirmed: an approved/trusted selector is revalidated against the live DO
 
 function ageProposal(memory, key, days) {
   const entry = memory.entries.get(key);
-  entry.pendingCandidate.lastSeen = new Date(Date.now() - days * 86400000).toISOString();
+  entry.pendingCandidate.firstSeen = new Date(Date.now() - days * 86400000).toISOString();
 }
 
 test("84 expiry: a proposal older than the window cannot be approved, but can be rejected", async (t) => {
@@ -444,17 +444,17 @@ test("84 expiry boundaries: exactly at the window is still approvable, one milli
   const memory = track(new LocatorMemory({ memoryPath: makeMemoryPath(dir), env: { FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "2" } }));
   const day = 86400000;
   const now = Date.parse("2026-12-09T12:00:00.000Z");
-  const seenAt = (ms) => ({ lastSeen: new Date(ms).toISOString() });
+  const seenAt = (ms) => ({ firstSeen: new Date(ms).toISOString() });
   assert.equal(memory.proposalExpired(seenAt(now - 2 * day), now), false, "exactly at the window");
   assert.equal(memory.proposalExpired(seenAt(now - 2 * day - 1), now), true, "one millisecond past");
   assert.equal(memory.proposalExpired(seenAt(now + day), now), false, "a clock a day ahead is tolerated");
   assert.equal(memory.proposalExpired(seenAt(now + day + 1), now), true, "a time further ahead would never age out, so it counts as expired");
   assert.equal(memory.proposalExpired(seenAt(Date.parse("9999-12-31T00:00:00.000Z")), now), true);
-  assert.equal(memory.proposalExpired({ lastSeen: "not a date" }, now), true, "an unreadable time fails closed");
+  assert.equal(memory.proposalExpired({ firstSeen: "not a date" }, now), true, "an unreadable time fails closed");
   assert.equal(memory.proposalExpired({}, now), true, "a missing time fails closed");
   assert.equal(memory.proposalExpired(null, now), false, "no proposal, nothing to expire");
   const off = track(new LocatorMemory({ memoryPath: makeMemoryPath(dir), env: { FALCON_LOCATOR_PROPOSAL_TTL_DAYS: "0" } }));
-  assert.equal(off.proposalExpired({ lastSeen: "not a date" }, now), false, "with expiry off nothing expires");
+  assert.equal(off.proposalExpired({ firstSeen: "not a date" }, now), false, "with expiry off nothing expires");
   assert.equal(off.proposalExpired(seenAt(now - 400 * day), now), false);
 });
 
@@ -469,7 +469,7 @@ test("84 expiry display: the review CLI run for real marks an aged proposal EXPI
   const stored = JSON.parse(fs.readFileSync(memoryPath, "utf8"));
   const rows = Array.isArray(stored.entries) ? stored.entries : Object.values(stored.entries);
   const aged = rows.find((e) => e.key === old.key || LocatorIdentity.serialiseIdentity(e.identity) === old.key);
-  aged.pendingCandidate.lastSeen = new Date(Date.now() - 45 * 86400000).toISOString();
+  aged.pendingCandidate.firstSeen = new Date(Date.now() - 45 * 86400000).toISOString();
   fs.writeFileSync(memoryPath, JSON.stringify(stored));
   const run = (ttl) => spawnSync(process.execPath, [path.join(root, "scripts", "healing", "review.js"), "locator-list"], {
     encoding: "utf8",
@@ -477,8 +477,8 @@ test("84 expiry display: the review CLI run for real marks an aged proposal EXPI
   });
   const on = run("30");
   assert.equal(on.status, 0, on.stderr);
-  assert.match(on.stdout, /45d old, approvable for 30d: EXPIRED, cannot be approved/);
-  assert.match(on.stdout, /0d old, approvable for 30d\)/);
+  assert.match(on.stdout, /proposed 45d ago.*\(approvable for 30d: EXPIRED, cannot be approved\)/);
+  assert.match(on.stdout, /proposed 0d ago.*\(approvable for 30d\)/);
   assert.equal((on.stdout.match(/EXPIRED/g) || []).length, 1, "only the aged proposal is marked");
   const off = run("0");
   assert.doesNotMatch(off.stdout, /EXPIRED/, "with expiry off nothing is marked");
