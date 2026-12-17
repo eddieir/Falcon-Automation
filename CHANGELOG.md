@@ -8,21 +8,38 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ## 1.2.0: review accountability
 
-**Upgrading:** pending proposals first seen longer ago than the TTL (30 days by default) expire at once; `FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0` turns expiry off. Rejections now need a reason, approvals are limited to 20 per hour per actor (`FALCON_REVIEW_BULK_LIMIT=0` turns that off), and the dashboard enforces roles by default, so set `DASHBOARD_IDENTITIES` (see [Dashboard roles](docs/technical-reference.md#dashboard-roles)).
+Since 1.1.2, Falcon records who approved each repair, how long it waited and whether it was later undone, and no longer lets a healed pass look like a verified one.
 
-- **Breaking, review:** rejecting a proposal now needs a reason of 1 to 500 characters in the CLI, the dashboard and the API (400 without one). The reason is stored in the review ledger.
-- **Breaking, review:** the approval rate limit is on by default: with `FALCON_REVIEW_BULK_LIMIT` blank, one actor's 21st approval within 60 minutes is refused. Set `0` to turn it off. It fails open if the ledger cannot be read and is not a security control.
-- **Review:** opening a proposal's evidence (dashboard "Evidence", CLI `locator-show`) records the time, and `locator-report` shows median and p90 dwell per actor.
-- **Reports:** each unapproved heal in `test-report.json` carries `proposedAt` and `waitingMs`, and the summary, console line, run history and history CSV carry the oldest wait (`healedUnapprovedOldestWaitingMs`).
-- **Reports:** `locator-report --group-by=month|quarter` adds per-period approved, rejected and rolled-back counts and a wrong-repair rate (the share of that period's approvals later rolled back). Periods the data may not fully cover are marked incomplete.
-- **Breaking, review:** a pending proposal's age and expiry now run from when it was first proposed, not from when it was last seen, so a recurring heal expires. AI-fix (Tier 3) proposals now expire too, set by `FALCON_HEALING_PROPOSAL_TTL_DAYS` (blank falls back to `FALCON_LOCATOR_PROPOSAL_TTL_DAYS`, then 30). On upgrade, proposals first seen longer ago than the TTL expire at once and can only be rejected; `FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0` turns expiry off for both (unless the Tier 3 variable is set). AI-fix decisions that carry a proposal time now report time-to-decision.
-- **Breaking, dashboard:** role checks are on by default. With `DASHBOARD_RBAC_MODE` unset the dashboard enforces them, and with no `DASHBOARD_IDENTITIES` the approve, reject, roll back, delete and quarantine routes answer 401. Set `DASHBOARD_IDENTITIES`, or set `DASHBOARD_RBAC_MODE=off` to keep the old shared-token behaviour (logged as a warning). A mistyped mode value now enforces instead of turning RBAC off.
-- **Reports:** healed results are their own category. `test-report.json` has a `healing` block and `summary.healed` / `summary.healedUnapproved`, listing each heal with its evidence and approval state (a named person, shared-token, rejected, or none, read from the review stores with who and when), and the refusal rate, reasons, per-scenario outcomes and later decisions. Run history records `refusals` and `healReview` and `reviewed_pass_rate`; the history CSV has matching columns. `FALCON_REQUIRE_APPROVED_HEALS=1` makes an unapproved heal report PARTIAL. See `docs/healed-results-review.md`.
-- **Dashboard:** two new tiles, "Healed, unreviewed" and "Declined to guess", next to Healed, so a healed pass is not read as a verified one.
-- **CI:** the Dependabot CodeQL gate blocks on any finding that is not an accepted suppression.
-- **Reports:** `node scripts/healing/review.js locator-report` (also `npm run healing:report`) prints a read-only repair accountability summary per actor: decided, approved, rejected and reverted counts, median and p90 time-to-decision, and a warn-only signal for bursts of fast approvals. Decision history is capped at 50 rows per locator, so a long period can be incomplete; the report says so. Tier-3 decisions have no proposal time, so their time-to-decision is `n/a`. See `docs/technical-reference.md`.
-- **New:** approve, reject and rollback decisions made after this version are appended to `data/review_ledger.jsonl` (mode 0600, actor, kind, times and proposal ID only; retention via `FALCON_REVIEW_LEDGER_RETENTION_DAYS`, default 400). `locator-report` reads it for periods the 50-row history cannot cover, and `--anonymize-actors` pseudonymises actor names. Opt-in `FALCON_REVIEW_BULK_LIMIT=N/MINUTES` refuses further approvals by one actor (HTTP 429 in the dashboard, exit 1 in the CLI); it was off by default when added (now `20/60`), fails open if the ledger is unavailable, and is not a security boundary. `locator-report` now exits 1 for a corrupt store, a `schemaVersion` mismatch or an oversized store file.
-- **New:** `erase-actor <name> [--yes]` (dry run unless `--yes`) replaces a reviewer's name with `erased` in the review ledger, `healing_decisions.json` and `locator_memory.json`, keeping rows and counts. `ledger-prune` applies retention on demand, and `FALCON_REVIEW_LEDGER_RETENTION_DAYS` sets the window (default 400, max 3650). `--anonymize-actors` pseudonyms match across reports only with `FALCON_ANONYMIZE_KEY`. `erase-actor` refuses empty names, the reserved `erased`, names over 128 characters and, without `--yes`, the shared actors `dashboard` and `cli`; each `--yes` run appends a nameless `erase` audit row. `ledger-prune` appends a `prune` audit row and needs `--yes` when retention is under 30 days. `FALCON_ANONYMIZE_KEY` must be at least 16 characters (exit 2 otherwise), and pseudonyms are `approver-<12 hex>`. Known gaps: `healing_pending.json` keeps the cached rejecter name, backups and previously shared reports keep erased names, and a ledger over 64 MiB is refused by erase.
+### Before you upgrade
+
+- **Dashboard roles are on by default.** Without `DASHBOARD_IDENTITIES`, approve, reject, roll back, delete and quarantine answer 401. See [Dashboard roles](docs/technical-reference.md#dashboard-roles). `DASHBOARD_RBAC_MODE=off` keeps the old shared token.
+- **Old proposals expire.** A proposal's age now runs from when it was first proposed, so those older than the TTL (30 days) expire at once and can only be rejected. `FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0` turns expiry off.
+- **Rejecting needs a reason** of 1 to 500 characters (CLI, dashboard and API).
+- **Approvals are limited** to 20 per actor in 60 minutes. `FALCON_REVIEW_BULK_LIMIT=0` turns the limit off.
+
+### Added
+
+- **Healed results as their own category.** `test-report.json` gains a `healing` block and `summary.healed` / `summary.healedUnapproved`, listing each heal with its evidence and approval state, plus refusals and their reasons. Run history and the history CSV carry the same trends. `FALCON_REQUIRE_APPROVED_HEALS=1` turns a pass resting on unapproved heals into PARTIAL. See [healed results](docs/healed-results-review.md).
+- **Waiting time.** Each unapproved heal shows `proposedAt` and `waitingMs`; the summary, console, run history and CSV show the oldest wait.
+- **Repair accountability report** (`locator-report`, `npm run healing:report`): decided, approved, rejected and reverted counts, time-to-decision, dwell time and a warning on bursts of fast approvals, per actor. `--group-by=month|quarter` adds a wrong-repair rate; `--anonymize-actors` pseudonymises names.
+- **Decision ledger** (`data/review_ledger.jsonl`), with retention, `ledger-prune` and `erase-actor` to remove a reviewer's name and rejection reasons.
+- **Dashboard:** role-based access (viewer, reviewer, approver, admin) with each decision attributed to a person; "Healed, unreviewed" and "Declined to guess" tiles; an "Evidence" panel on pending proposals.
+- **Repository tools** (source checkout only, not in the npm package): ROI/TCO calculator, opt-in live provider check, external healing accuracy and cross-product benchmark harnesses. No live or external results are claimed.
+
+### Improved
+
+- AI-fix (Tier 3) proposals now expire like locator proposals (`FALCON_HEALING_PROPOSAL_TTL_DAYS`) and report time-to-decision.
+- A mistyped `DASHBOARD_RBAC_MODE` enforces roles instead of turning them off.
+- `locator-report` exits 1 on a corrupt, oversized or wrong-version store.
+- Dependabot PRs now get a CodeQL analysis, and any unsuppressed finding blocks them.
+- Playwright 1.66.0 and TypeScript 6.0.3.
+
+### Known limits
+
+- The approval limit and dwell time are guard rails, not security controls. The limit fails open if the ledger cannot be read, and dwell time is reported by the reviewer's client.
+- Decision history is capped at 50 rows per locator, and the ledger starts at this version, so older periods can be incomplete. The report says so.
+- Some decided locator heals lose their first-seen time and report time-to-decision as `n/a`.
+- `erase-actor` does not reach `healing_pending.json`, backups or reports already shared.
 
 ---
 
