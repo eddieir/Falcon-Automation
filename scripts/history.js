@@ -60,6 +60,9 @@ const CSV_COLUMNS = [
   "heals_t2", "heals_t25", "heals_t3", "healFailures_t25", "healFailures_t3", "healFailures_exhausted",
   "pass_rate", "heal_rate", "pendingDepth", "quarantineCount", "durationMs", "incomplete", "flags",
   "refused", "noCandidate", "refusalEscalated", "refusalFailed", "refusalUnresolved", "healed", "healedUnapproved", "reviewed_pass_rate",
+  // Phase 28, appended last so positional readers keep working. Blank when
+  // unknown (older record, or no unapproved heal had a known proposedAt).
+  "healedUnapprovedOldestWaitingMs",
 ];
 
 class CliError extends Error {
@@ -191,6 +194,7 @@ function exportCsv(runs, settings) {
       // Appended after the original columns so positional readers keep working. Blank on older records.
       rf ? rf.refused : "", rf ? rf.noCandidate : "", rf ? rf.escalated : "", rf ? rf.failed : "", rf ? rf.unresolved : "",
       hr ? hr.healed : "", hr ? hr.unapproved : "", hr ? rateCell(m.reviewed_pass_rate) : "",
+      typeof r.healedUnapprovedOldestWaitingMs === "number" ? r.healedUnapprovedOldestWaitingMs : "",
     ]);
   }
   return out;

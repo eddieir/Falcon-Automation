@@ -276,7 +276,7 @@ function parsePositiveInt(raw) {
  */
 function parseReportArgs(args, nowMs) {
     const options = { sinceMs: nowMs - 30 * 86400000, format: "md", out: null, bulkN: 10, bulkWindowMin: 60, bulkFastSec: 15, anonymizeActors: false };
-    const KNOWN = new Set(["since", "format", "out", "bulk-n", "bulk-window-min", "bulk-fast-sec"]);
+    const KNOWN = new Set(["since", "format", "out", "group-by", "bulk-n", "bulk-window-min", "bulk-fast-sec"]);
     for (const token of args) {
         // The only bare (valueless) flag; every other flag below is strictly `--name=value`.
         if (token === "--anonymize-actors") {
@@ -296,6 +296,10 @@ function parseReportArgs(args, nowMs) {
                 options.sinceMs = parsed.ms;
                 break;
             }
+            case "group-by":
+                if (value !== "month" && value !== "quarter") return { ok: false, error: `Bad --group-by value "${safeValue}": expected "month" or "quarter".` };
+                options.groupBy = value;
+                break;
             case "format":
                 if (value !== "json" && value !== "md") return { ok: false, error: `Bad --format value "${safeValue}": expected "json" or "md".` };
                 options.format = value;
@@ -411,6 +415,16 @@ function renderMarkdown(report) {
     lines.push(`- rollback_unmatched: ${report.counts.rollbackUnmatched}`);
     lines.push(`- skipped (unparseable timestamps or over the row cap): ${report.counts.skipped}`);
     lines.push(`- time-to-decision: median ${formatMs(report.timeToDecision.medianMs)}, p90 ${formatMs(report.timeToDecision.p90Ms)}`);
+    if (report.periods) {
+        lines.push("");
+        lines.push("## Per period (UTC)");
+        lines.push("| period | decided | approved | rejected | rolled back | wrong-repair rate (of the period's approvals) |");
+        lines.push("|---|---|---|---|---|---|");
+        for (const p of report.periods) {
+            const rate = p.wrongRepairRate === "n/a" ? "n/a" : `${Math.round(p.wrongRepairRate * 100)}%`;
+            lines.push(`| ${p.period}${p.incomplete ? " (incomplete)" : ""} | ${p.decided} | ${p.approved} | ${p.rejected} | ${p.rolledBack} | ${rate} |`);
+        }
+    }
     lines.push("");
     lines.push("## Per actor");
     if (report.actors.length === 0) {
@@ -571,6 +585,7 @@ async function runLocatorReport(args) {
         now: nowMs,
         thresholds: { bulkN: options.bulkN, bulkWindowMin: options.bulkWindowMin, bulkFastSec: options.bulkFastSec },
         ledger,
+        groupBy: options.groupBy,
     });
     if (options.anonymizeActors) {
         // An empty or whitespace-only value is "genuinely blank" (per
@@ -936,7 +951,7 @@ async function main() {
             console.error(
                 `Unknown command "${command}". Use: list | approve <selector> | reject <selector> | approve-all | `
                 + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note] | "
-                + "locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors] | "
+                + "locator-report [--since=<Nd|ISO>] [--group-by=month|quarter] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors] | "
                 + "erase-actor <name> [--yes] | ledger-prune [--yes]",
             );
             process.exitCode = 1;

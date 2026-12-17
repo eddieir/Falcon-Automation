@@ -362,3 +362,27 @@ test("ledger: one history row cancels one ledger row, so two close genuine decis
   const ledger = { present: true, firstAt: "2025-12-01T00:00:00.000Z", droppedByRetention: false, rows: [row("2026-01-05T00:00:00.100Z"), row("2026-01-05T00:00:01.000Z")] };
   assert.equal(buildAccountability({ entries, since: SINCE, now: NOW, ledger }).counts.approved, 2);
 });
+
+test("groupBy quarter: per-period counts, wrong-repair rate and incomplete labels from a fixed ledger", () => {
+  const row = (kind, at, proposalId) => ({ src: "t2", kind, actor: "amy", at, proposalId });
+  const ledgerRows = [
+    row("approve", "2026-02-01T00:00:00.000Z", "p1"),
+    row("approve", "2026-04-10T00:00:00.000Z", "p2"),
+    row("approve", "2026-04-11T00:00:00.000Z", "p3"),
+    row("rollback", "2026-05-01T00:00:00.000Z", "p2"),
+    row("reject", "2026-07-02T00:00:00.000Z", "p4"),
+    row("rollback", "2026-07-03T00:00:00.000Z", "p3"),
+  ];
+  const report = buildAccountability({
+    since: "2026-02-01T00:00:00.000Z",
+    now: "2026-08-01T00:00:00.000Z",
+    ledger: { present: true, firstAt: "2026-02-01T00:00:00.000Z", rows: ledgerRows },
+    groupBy: "quarter",
+  });
+  assert.deepEqual(report.periods, [
+    { period: "2026-Q1", decided: 1, approved: 1, rejected: 0, rolledBack: 0, approvalsRolledBack: 0, wrongRepairRate: 0, incomplete: true },
+    { period: "2026-Q2", decided: 2, approved: 2, rejected: 0, rolledBack: 1, approvalsRolledBack: 2, wrongRepairRate: 1, incomplete: false },
+    { period: "2026-Q3", decided: 1, approved: 0, rejected: 1, rolledBack: 1, approvalsRolledBack: 0, wrongRepairRate: "n/a", incomplete: false },
+  ]);
+  assert.equal(buildAccountability({ since: SINCE, now: NOW }).periods, undefined);
+});
