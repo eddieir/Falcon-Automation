@@ -228,6 +228,9 @@ DASHBOARD_IDENTITIES='[{"token":"<same value>","id":"alex","role":"approver"}]'
 | `approver` | approve, reject, roll back, quarantine |
 | `admin` | everything, including deleting legacy locator records |
 
+No one may roll back their own approval, except an `admin` who adds a note. With a single `approver`
+identity, add a second identity (or make yourself `admin`) so a decision can be undone.
+
 The browser dashboard signs in with `DASHBOARD_TOKEN` only (open `/?token=<value>` once), so give the identity
 of the person using the browser that same token. Other identities act through the API with
 `Authorization: Bearer <their token>`; when `DASHBOARD_TOKEN` is set, read routes still require that shared token.
