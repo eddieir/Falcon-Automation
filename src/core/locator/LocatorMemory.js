@@ -693,10 +693,15 @@ class LocatorMemory {
     return Number.isInteger(n) && n >= 0 && n <= 3650 ? n : 30;
   }
 
+  // Age and expiry run from `firstSeen` (when the proposal was first made),
+  // never `lastSeen` (when the matcher last saw it again) — a heal that
+  // keeps recurring must still age and eventually expire, not look
+  // perpetually fresh. `firstSeen` is kept across an unchanged proposal and
+  // reset only when the proposal itself changes (`recordPendingCandidate`).
   proposalExpired(pending, now = Date.now()) {
     const ttl = this.proposalTtlDays();
     if (!(ttl > 0) || !pending) return false;
-    const seen = Date.parse(pending.lastSeen);
+    const seen = Date.parse(pending.firstSeen);
     // Fail closed: a time that cannot be read, or one more than a day ahead of the clock (so it would never age out), counts as expired.
     return !Number.isFinite(seen) || seen - now > 86400000 || now - seen > ttl * 86400000;
   }
@@ -723,7 +728,12 @@ class LocatorMemory {
       // between the check above and this response.
       if(kind === "rollback" ? this._revision(current) !== expectedRevision : current.trust === "revoked" || !expected || expected.proposalId !== proposalId) return fail(409,"stale or revoked proposal",{currentRevision:this._revision(current)});
       if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) Logger.warning(`LocatorMemory: refused to approve an expired proposal (ref=${crypto.createHash("sha256").update(String(key)).digest("hex").slice(0, 12)}, ttlDays=${this.proposalTtlDays()}); reject it, or set FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0.`);
-      if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) return fail(409,"proposal expired; reject it or let the matcher propose it again",{currentRevision:this._revision(current),expired:true});
+      // An unchanged proposal does not get a fresh `firstSeen` just because
+      // the matcher saw it again, so "let the matcher propose it again"
+      // would be false here: a fresh proposal (new `firstSeen`) only
+      // follows a rejection or a changed candidate (see
+      // `recordPendingCandidate`'s `sameProposal` check).
+      if(kind === "approve" && this.proposalExpired(current.pendingCandidate)) return fail(409,"proposal expired; reject it — a fresh proposal only follows a rejection or a changed candidate",{currentRevision:this._revision(current),expired:true});
       if(kind === "approve" && ReviewLedger.bulkLimitExceeded(actor, path.dirname(this.memoryPath))) return fail(429,"approval rate limit exceeded");
       // Stage using the same pure state transformations as the low-level API.
       const oldEntries=this.entries,oldRejections=this.rejections,oldQueue=this._queue;

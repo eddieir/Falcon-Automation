@@ -644,7 +644,7 @@ test("healing trust records a pending fix and lists it, without touching Locator
   const { trust, added, emitted } = trustAt(t);
   const entry = trust.recordPending({ original: "#old", suggested: "#new", description: "Save" });
   assert.equal(entry.occurrences, 1);
-  assert.deepEqual(trust.list(), [entry]);
+  assert.deepEqual(trust.list(), [{ ...entry, proposalExpired: false }]);
   assert.equal(added.length, 0);
   assert.deepEqual(emitted, [["healingPending", entry]]);
 });
@@ -1837,4 +1837,14 @@ test("P13-20 FIX B: approve()/reject() write a freshly hydrated previouslyReject
   const decision = trust.approve("#old8");
   await trust._queue;
   assert.equal(decision.previouslyRejected.count, 1, "the decision row must reflect the live rejection count, not the stale cache");
+});
+
+test("a Tier 3 proposal ages from firstSeen, restarts on a changed suggestion and cannot be approved once expired", async (t) => {
+  const { trust } = trustAt(t);
+  const old = new Date(Date.now() - 40 * 86400000).toISOString();
+  trust.recordPending({ original: "#a", suggested: "#b" }).firstSeen = old;
+  assert.equal(trust.recordPending({ original: "#a", suggested: "#b" }).firstSeen, old);
+  assert.equal(trust.list()[0].proposalExpired, true);
+  assert.throws(() => trust.approve("#a", { approvedBy: "cli" }), { status: 409 });
+  assert.notEqual(trust.recordPending({ original: "#a", suggested: "#c" }).firstSeen, old);
 });

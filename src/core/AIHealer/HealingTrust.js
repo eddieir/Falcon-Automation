@@ -318,7 +318,8 @@ class HealingTrust {
             // A later sighting that arrives without a description must not wipe
             // the one a reviewer already has in front of them.
             description: description || existing?.description || "",
-            firstSeen:   existing?.firstSeen ?? new Date().toISOString(),
+            // A different suggestion is a new proposal, so its clock restarts.
+            firstSeen:   (existing?.suggested === suggested && existing.firstSeen) || new Date().toISOString(),
             lastSeen:    new Date().toISOString(),
             occurrences: (existing?.occurrences ?? 0) + 1,
             tier3Invocations,
@@ -400,9 +401,42 @@ class HealingTrust {
      * always reflected correctly here, in both directions, without ever
      * needing to touch the pending entry again. Every entry returned is a
      * fresh copy, never a reference into `this.pending`.
+     *
+     * Each entry also gets `proposalExpired`, mirroring LocatorMemory's
+     * `list()` — recomputed fresh from `firstSeen`, never cached.
      */
     list() {
-        return Object.values(this.pending).map((entry) => this._hydratePreviouslyRejected(entry));
+        return Object.values(this.pending).map((entry) => ({
+            ...this._hydratePreviouslyRejected(entry),
+            proposalExpired: this.proposalExpired(entry),
+        }));
+    }
+
+    /** Days a pending Tier 3 (AI-fix) proposal stays approvable after it was
+     * first proposed. FALCON_HEALING_PROPOSAL_TTL_DAYS: same parsing as
+     * LocatorMemory.proposalTtlDays() (integer 0-3650, "0" = never expires);
+     * blank falls back to FALCON_LOCATOR_PROPOSAL_TTL_DAYS, then to 30. */
+    healingProposalTtlDays() {
+        const parse = (raw) => {
+            const n = Number(raw);
+            return Number.isInteger(n) && n >= 0 && n <= 3650 ? n : 30;
+        };
+        const raw = String(process.env.FALCON_HEALING_PROPOSAL_TTL_DAYS ?? "").trim();
+        if (raw !== "") return parse(raw);
+        const fallback = String(process.env.FALCON_LOCATOR_PROPOSAL_TTL_DAYS ?? "").trim();
+        if (fallback !== "") return parse(fallback);
+        return 30;
+    }
+
+    // Age and expiry run from `firstSeen`, never `lastSeen` — a Tier 3 fix
+    // that keeps recurring must still age and eventually expire. Same
+    // fail-closed rule as LocatorMemory.proposalExpired(): an unreadable or
+    // future `firstSeen` counts as expired.
+    proposalExpired(entry, now = Date.now()) {
+        const ttl = this.healingProposalTtlDays();
+        if (!(ttl > 0) || !entry) return false;
+        const seen = Date.parse(entry.firstSeen);
+        return !Number.isFinite(seen) || seen - now > 86400000 || now - seen > ttl * 86400000;
     }
 
     /**
@@ -453,6 +487,15 @@ class HealingTrust {
         // When the caller names the proposal it reviewed, refuse if the
         // pending suggestion has since changed. No state is touched.
         if (suggested !== undefined && suggested !== raw.suggested) return null;
+        if (this.proposalExpired(raw)) {
+            // Same 409 semantics as LocatorMemory.decide(): throw, never
+            // return a truthy object, so callers can't mistake this for an
+            // approval. Rejecting still works — only approve is refused.
+            throw Object.assign(
+                new Error("proposal expired; reject it — a fresh proposal only follows a rejection or a changed candidate"),
+                { status: 409 },
+            );
+        }
         const entry = this._hydratePreviouslyRejected(raw);
 
         LocatorStore.addLocator(entry.original, entry.suggested);

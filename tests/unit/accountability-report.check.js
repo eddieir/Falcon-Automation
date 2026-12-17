@@ -40,6 +40,20 @@ test("AC-1: counts approved/rejected across both LocatorMemory and HealingTrust 
   assert.equal(report.counts.decided, 4);
 });
 
+test("Phase 27/W2: Tier 3 decision with proposedAt gets a real time-to-decision, never n/a; absent proposedAt stays n/a (fails on 9cede7c, where this field was ignored)", () => {
+  const trustDecisions = [
+    // Has a proposedAt (set from HealingTrust's firstSeen since fa7ffad) — must count toward ttd, not be treated as n/a.
+    { decision: "approved", decidedBy: "carol", decidedAt: "2026-01-05T00:00:30.000Z", proposedAt: "2026-01-05T00:00:00.000Z" }, // 30000ms
+    // Legacy row recorded before proposedAt existed — stays n/a, never invented.
+    { decision: "rejected", decidedBy: "dana", decidedAt: "2026-01-06T00:00:00.000Z" },
+  ];
+  const report = buildAccountability({ entries: [], trustDecisions, since: SINCE, now: NOW });
+  const carol = report.actors.find((a) => a.actor === "carol");
+  const dana = report.actors.find((a) => a.actor === "dana");
+  assert.equal(carol.medianMs, 30000);
+  assert.equal(dana.medianMs, "n/a");
+});
+
 test("AC-2: reverted needs a matching earlier approve; unmatched rollback is rollback_unmatched", () => {
   const entries = [
     entry("e1", [

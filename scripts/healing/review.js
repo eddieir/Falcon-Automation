@@ -65,14 +65,23 @@ function getLocatorMemory() {
     return _locatorMemory;
 }
 
-function ageNote(lastSeen) {
-    const seen = Date.parse(lastSeen);
+// Age and expiry run from `firstSeen` (when the proposal was first made),
+// never `lastSeen` (when the matcher most recently re-sighted it) — a
+// recurring heal must still age and eventually expire.
+function ageNote(firstSeen) {
+    const seen = Date.parse(firstSeen);
     const ttl = getLocatorMemory().proposalTtlDays();
-    const expired = getLocatorMemory().proposalExpired({ lastSeen });
+    const expired = getLocatorMemory().proposalExpired({ firstSeen });
     // An unreadable time is stored as the epoch, and a time well in the future is not an age either.
     if (!Number.isFinite(seen) || seen < 86400000 || seen - Date.now() > 86400000) return ttl > 0 ? " (age unknown: EXPIRED, cannot be approved)" : "";
+    return ttl > 0 ? ` (approvable for ${ttl}d${expired ? ": EXPIRED, cannot be approved" : ""})` : "";
+}
+
+function proposedAgo(firstSeen) {
+    const seen = Date.parse(firstSeen);
+    if (!Number.isFinite(seen) || seen < 86400000 || seen - Date.now() > 86400000) return "proposed age unknown";
     const days = Math.floor((Date.now() - seen) / 86400000);
-    return ` (${days}d old${ttl > 0 ? `, approvable for ${ttl}d${expired ? ": EXPIRED, cannot be approved" : ""}` : ""})`;
+    return `proposed ${days}d ago`;
 }
 
 function printList(entries) {
@@ -169,7 +178,7 @@ function printLocatorList(entries) {
     console.log(`    runner-up: ${sanitizeField(entry.pendingCandidate.runnerUp?.selector ?? "none")}`);
     console.log(`    evidence: ${sanitizeField(JSON.stringify(entry.pendingCandidate.evidence || {}))}`);
     console.log(`    alternatives: ${sanitizeField(JSON.stringify(entry.pendingCandidate.alternativesConsidered || []))}`);
-    console.log(`    seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}${ageNote(entry.pendingCandidate.lastSeen)}`);
+    console.log(`    seen ${entry.pendingCandidate.occurrences}x, ${proposedAgo(entry.pendingCandidate.firstSeen)}, last seen ${sanitizeField(entry.pendingCandidate.lastSeen)}${ageNote(entry.pendingCandidate.firstSeen)}`);
     const previouslyRejected = entry.pendingCandidate.previouslyRejected;
     if (previouslyRejected && previouslyRejected.count > 0) {
       const lastBy = sanitizeField(previouslyRejected.lastRejectedBy ?? "(unknown)");
@@ -425,7 +434,7 @@ function renderMarkdown(report) {
     lines.push("");
     lines.push(`## Limits`);
     lines.push(`- decision history is bounded to ${report.limits.historyMaxRows} rows per entry; older rows are evicted.`);
-    lines.push(`- tier-3 (legacy HealingTrust) decisions carry no proposal time at all, so their time-to-decision is always "n/a", never invented.`);
+    lines.push(`- tier-3 (legacy HealingTrust) decisions recorded before proposal time was captured carry no proposal time at all, so their time-to-decision is "n/a", never invented.`);
     if (report.truncatedEntries.length) {
         lines.push(`- ${report.truncatedEntries.length} entr${report.truncatedEntries.length === 1 ? "y" : "ies"} may be missing decisions inside this window because of that bound.`);
     }
@@ -804,8 +813,10 @@ async function main() {
             try {
                 decision = getHealingTrust().approve(arg, { approvedBy: "cli", suggested: shown?.suggested });
             } catch (error) {
-                if (!error || error.status !== 429) throw error;
-                console.error("Approval rate limit reached; nothing was approved.");
+                if (!error || (error.status !== 429 && error.status !== 409)) throw error;
+                console.error(error.status === 429
+                    ? "Approval rate limit reached; nothing was approved."
+                    : `Approval failed (409): ${sanitizeField(error.message)}.`);
                 process.exitCode = 1;
                 return;
             }
@@ -843,10 +854,15 @@ async function main() {
                 try {
                     if (getHealingTrust().approve(entry.original, { approvedBy: "cli", suggested: entry.suggested })) approved++;
                 } catch (error) {
-                    if (!error || error.status !== 429) throw error;
-                    console.error("Approval rate limit reached; the remaining fixes stay pending.");
+                    if (!error || (error.status !== 429 && error.status !== 409)) throw error;
+                    if (error.status === 429) {
+                        console.error("Approval rate limit reached; the remaining fixes stay pending.");
+                        process.exitCode = 1;
+                        break;
+                    }
+                    // Expired entry: skip it and keep approving the rest.
+                    console.error(`Skipped expired proposal for "${sanitizeField(entry.original)}" (409): ${sanitizeField(error.message)}.`);
                     process.exitCode = 1;
-                    break;
                 }
             }
             await getHealingTrust()._queue;
@@ -928,4 +944,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-else module.exports = { ageNote, parseReportArgs, parseSince, renderMarkdown, resolveReportOutPath, REPORTS_DIR };
+else module.exports = { ageNote, proposedAgo, parseReportArgs, parseSince, renderMarkdown, resolveReportOutPath, REPORTS_DIR };
