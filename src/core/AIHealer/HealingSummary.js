@@ -78,8 +78,8 @@ function summarizeHealing(events, opts = {}) {
         if (!key) continue;
         const found = safeLookup(lookup, e, key);
         const a = approvalOf(key, e, found);
-        const notApproved = a.state !== "approved";
-        const proposedAt = notApproved && found && typeof found.proposedAt === "string" ? found.proposedAt : null;
+        const waiting = a.state === "unapproved"; // rejected and rolled-back heals are decided
+        const proposedAt = waiting && found && typeof found.proposedAt === "string" ? found.proposedAt : null;
         healed.push({
             original: e.original,
             resolved: e.resolved,
@@ -90,12 +90,12 @@ function summarizeHealing(events, opts = {}) {
             decidedBy: a.by,
             decidedAt: a.at,
             evidence: evidenceFor(key, e),
-            ...(notApproved ? { proposedAt, waitingMs: waitingMsFor(proposedAt, now) } : {}),
+            ...(waiting ? { proposedAt, waitingMs: waitingMsFor(proposedAt, now) } : {}),
         });
     }
     const unapproved = healed.filter((h) => h.approvalState !== "approved").length;
     const unapprovedWaits = healed
-        .filter((h) => h.approvalState !== "approved" && typeof h.waitingMs === "number")
+        .filter((h) => h.approvalState === "unapproved" && typeof h.waitingMs === "number")
         .map((h) => h.waitingMs);
     const healedUnapprovedOldestWaitingMs = unapprovedWaits.length > 0 ? Math.max(...unapprovedWaits) : null;
 

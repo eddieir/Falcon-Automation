@@ -235,6 +235,7 @@ function buildRunRecord(input = {}) {
   const git = i.git && typeof i.git === "object" ? i.git : {};
   const { heals, healFailures } = countHealEvents(i.healLog);
   const healing = summarizeHealing(i.healLog);
+  const oldestWait = boundedWaitOrNull(report.summary?.healedUnapprovedOldestWaitingMs);
   const refusals = {
     refused: healing.refusals.refused,
     noCandidate: healing.refusals.noCandidate,
@@ -259,7 +260,8 @@ function buildRunRecord(input = {}) {
     healFailures,
     refusals: pick(refusals, REFUSAL_KEYS),
     healReview: pick({ healed: healing.healedCount, unapproved: healing.unapprovedCount }, REVIEW_KEYS),
-    ...(boundedWaitOrNull(healing.healedUnapprovedOldestWaitingMs) === null ? {} : { healedUnapprovedOldestWaitingMs: boundedWaitOrNull(healing.healedUnapprovedOldestWaitingMs) }),
+    // From the report: only it was built with the review-store lookup.
+    ...(oldestWait === null ? {} : { healedUnapprovedOldestWaitingMs: oldestWait }),
     pendingDepth: boundedCount(i.pendingDepth),
     quarantineCount: boundedCount(i.quarantineCount),
     durationMs: boundedDuration(i.durationMs),

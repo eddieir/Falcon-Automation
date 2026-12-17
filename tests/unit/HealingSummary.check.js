@@ -168,3 +168,16 @@ process.stdout.write(`${n} passed\n`);
     const unknown = summarizeHealing(ev, { now, lookup: () => ({ state: "pending" }) });
     assert.deepStrictEqual([unknown.healed[0].proposedAt, unknown.healed[0].waitingMs, unknown.healedUnapprovedOldestWaitingMs], [null, null, null]);
 }
+{
+    const RunRecord = require("../../src/core/history/RunRecord");
+    const ev = [{ original: "#a", resolved: "[x]", tier: "LLM", trust: "pending" }];
+    const lookup = () => ({ state: "pending", proposedAt: "2026-12-09T00:00:00.000Z" });
+    const report = ReportManager.buildReport({ tests: [], healingEvents: ev, runId: "2026-12-10T00:00:00.000Z", duration: 1, healingLookup: lookup });
+    assert.strictEqual(RunRecord.buildRunRecord({ report, healLog: ev }).healedUnapprovedOldestWaitingMs, 86400000);
+    assert.ok(!("healedUnapprovedOldestWaitingMs" in RunRecord.buildRunRecord({ healLog: ev })));
+    for (const state of ["rejected", "rolled_back"]) {
+        const decided = summarizeHealing(ev, { now: Date.parse("2026-12-10T00:00:00.000Z"), lookup: () => ({ state, by: "a", proposedAt: "2026-12-09T00:00:00.000Z" }) });
+        assert.ok(!("waitingMs" in decided.healed[0]), state);
+        assert.strictEqual(decided.healedUnapprovedOldestWaitingMs, null, state);
+    }
+}
