@@ -149,7 +149,43 @@ function rowKey(src, kind, actor, proposalId) {
 // so they match on everything else and a time within this tolerance.
 const DEDUP_TOLERANCE_MS = 5000;
 
-function buildAccountability({ entries = [], trustDecisions = [], since, now, thresholds = {}, ledger = null } = {}) {
+/**
+ * Calendar months or quarters (UTC) covering [sinceMs, nowMs). A period is
+ * incomplete when it starts before the window or before the oldest ledger row.
+ * wrongRepairRate is rolled back / approved within the period.
+ */
+function buildPeriods(events, { groupBy, sinceMs, nowMs, ledgerFirstAtMs }) {
+  const size = groupBy === "quarter" ? 3 : 1;
+  const first = new Date(sinceMs);
+  let year = first.getUTCFullYear();
+  let month = first.getUTCMonth() - (first.getUTCMonth() % size);
+  const periods = [];
+  for (let start = Date.UTC(year, month, 1); start < nowMs; start = Date.UTC(year, month, 1)) {
+    const label = groupBy === "quarter" ? `${year}-Q${month / 3 + 1}` : `${year}-${String(month + 1).padStart(2, "0")}`;
+    month += size;
+    if (month >= 12) {
+      month -= 12;
+      year++;
+    }
+    const end = Date.UTC(year, month, 1);
+    const count = (kind) => events.filter((e) => e.kind === kind && e.atMs >= start && e.atMs < end).length;
+    const approved = count("approved");
+    const rejected = count("rejected");
+    const rolledBack = count("reverted");
+    periods.push({
+      period: label,
+      decided: approved + rejected,
+      approved,
+      rejected,
+      rolledBack,
+      wrongRepairRate: approved ? rolledBack / approved : "n/a",
+      incomplete: start < sinceMs || !Number.isFinite(ledgerFirstAtMs) || start < ledgerFirstAtMs,
+    });
+  }
+  return periods;
+}
+
+function buildAccountability({ entries = [], trustDecisions = [], since, now, thresholds = {}, ledger = null, groupBy = null } = {}) {
   const sinceMs = toMs(since);
   const nowMs = toMs(now);
   const windowValid = Number.isFinite(sinceMs) && Number.isFinite(nowMs);
@@ -166,6 +202,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
   let skipped = 0;
   let complete = true;
   const truncatedEntries = [];
+  const periodEvents = []; // every counted decision and rollback, after dedup
   const decidedRows = []; // { actor, atMs, ttdMs: number|null }
   const byActor = new Map();
 
@@ -231,6 +268,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       const pid = row.proposal && typeof row.proposal.proposalId === "string" ? row.proposal.proposalId : null;
       if (row.kind === "approve") {
         approved++;
+        periodEvents.push({ kind: "approved", atMs });
         const ttd = timeToDecisionMs(row, atMs);
         decidedRows.push({ actor, atMs, ttdMs: ttd });
         const stats = actorEntry(byActor, actor);
@@ -240,6 +278,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
         markSeen(rowKey("t2", "approve", actor, pid), row.at);
       } else if (row.kind === "reject") {
         rejected++;
+        periodEvents.push({ kind: "rejected", atMs });
         const ttd = timeToDecisionMs(row, atMs);
         decidedRows.push({ actor, atMs, ttdMs: ttd });
         const stats = actorEntry(byActor, actor);
@@ -250,6 +289,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       } else if (row.kind === "rollback") {
         if (pid && approvedIds.has(pid)) {
           reverted++;
+          periodEvents.push({ kind: "reverted", atMs });
           actorEntry(byActor, actor).reverted++;
         } else {
           rollbackUnmatched++;
@@ -284,6 +324,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
     const ttd = Number.isFinite(proposedAtMs) && proposedAtMs <= atMs ? atMs - proposedAtMs : null;
     if (row.decision === "approved") {
       approved++;
+      periodEvents.push({ kind: "approved", atMs });
       decidedRows.push({ actor, atMs, ttdMs: ttd });
       const stats = actorEntry(byActor, actor);
       stats.decided++;
@@ -292,6 +333,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       markSeen(rowKey("t3", "approve", actor, null), row.decidedAt);
     } else if (row.decision === "rejected") {
       rejected++;
+      periodEvents.push({ kind: "rejected", atMs });
       decidedRows.push({ actor, atMs, ttdMs: ttd });
       const stats = actorEntry(byActor, actor);
       stats.decided++;
@@ -348,6 +390,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
 
     if (row.kind === "approve") {
       approved++;
+      periodEvents.push({ kind: "approved", atMs });
       decidedRows.push({ actor, atMs, ttdMs: ttd });
       const stats = actorEntry(byActor, actor);
       stats.decided++;
@@ -355,6 +398,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       if (typeof ttd === "number") stats.ttd.push(ttd);
     } else if (row.kind === "reject") {
       rejected++;
+      periodEvents.push({ kind: "rejected", atMs });
       decidedRows.push({ actor, atMs, ttdMs: ttd });
       const stats = actorEntry(byActor, actor);
       stats.decided++;
@@ -363,6 +407,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
     } else if (row.kind === "rollback") {
       if (pid && allApprovedIds.has(pid)) {
         reverted++;
+        periodEvents.push({ kind: "reverted", atMs });
         actorEntry(byActor, actor).reverted++;
       } else {
         rollbackUnmatched++;
@@ -496,6 +541,7 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
     bulkWarnings,
     truncatedEntries,
     limits: { historyMaxRows: HISTORY_MAX },
+    ...(groupBy && windowValid ? { periods: buildPeriods(periodEvents, { groupBy, sinceMs, nowMs, ledgerFirstAtMs }) } : {}),
   };
 }
 

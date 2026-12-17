@@ -287,7 +287,10 @@ class ReportManager {
         // Healed passes are their own category: a scenario that only passed
         // because a selector was repaired is not the same as a verified pass.
         // Additive: the block is absent when nothing healed and nothing was refused.
-        const rawHealing = healingEvents.length > 0 ? summarizeHealing(healingEvents, { lookup: healingLookup }) : null;
+        const healingNow = Date.parse(runId);
+        const rawHealing = healingEvents.length > 0
+            ? summarizeHealing(healingEvents, { lookup: healingLookup, now: Number.isFinite(healingNow) ? healingNow : Date.now() })
+            : null;
         const healing = rawHealing && (rawHealing.healedCount > 0 || rawHealing.refusals.refused + rawHealing.refusals.noCandidate > 0) ? rawHealing : null;
         // Opt-in gate (FALCON_REQUIRE_APPROVED_HEALS=1): a run that relies on
         // a heal nobody named as approved cannot report PASSED.
@@ -298,7 +301,11 @@ class ReportManager {
             duration,
             summary: {
                 total, passed, failed, skipped, quarantined, deduped, unavailable,
-                ...(healing && healing.healedCount > 0 ? { healed: healing.healedCount, healedUnapproved: healing.unapprovedCount } : {}),
+                ...(healing && healing.healedCount > 0 ? {
+                    healed: healing.healedCount,
+                    healedUnapproved: healing.unapprovedCount,
+                    ...(Number.isFinite(healing.healedUnapprovedOldestWaitingMs) ? { healedUnapprovedOldestWaitingMs: healing.healedUnapprovedOldestWaitingMs } : {}),
+                } : {}),
                 ...(optionalNotPassed > 0 ? { optionalNotPassed } : {}),
                 ...(gatingQuarantine > 0 ? { quarantineGating: gatingQuarantine } : {}),
                 ...(integrityBreaches > 0 ? { integrityBreaches } : {}),
@@ -351,6 +358,7 @@ class ReportManager {
      * when. Never throws: a store that cannot be read means "not reviewed".
      */
     static reviewLookup() {
+        const since = (v) => (typeof v === "string" ? { proposedAt: v } : {});
         return (event, tier) => {
             try {
                 if (tier === "t3") {
@@ -359,10 +367,16 @@ class ReportManager {
                     for (let i = rows.length - 1; i >= 0; i--) {
                         const r = rows[i];
                         if (r && r.original === event.original && r.suggested === event.resolved) {
-                            return { state: r.decision === "approved" ? "approved" : "rejected", by: r.decidedBy, at: r.decidedAt };
+                            return {
+                                state: r.decision === "approved" ? "approved" : "rejected",
+                                by: r.decidedBy, at: r.decidedAt,
+                                ...since(r.proposedAt),
+                            };
                         }
                     }
-                    return { state: "pending" };
+                    const pending = (typeof HealingTrust.list === "function" ? HealingTrust.list() : [])
+                        .find((p) => p && p.original === event.original && p.suggested === event.resolved);
+                    return { state: "pending", ...since(pending?.firstSeen) };
                 }
                 const mem = require("./locator/sharedLocatorMemory").shared();
                 for (const entry of Object.values(mem.list())) {
@@ -372,10 +386,12 @@ class ReportManager {
                         const h = hist[i];
                         if (h && h.proposal && h.proposal.selector === event.resolved) {
                             const state = h.kind === "approve" ? "approved" : h.kind === "reject" ? "rejected" : "rolled_back";
-                            return { state, by: h.actor, at: h.at };
+                            return { state, by: h.actor, at: h.at, ...since(h.proposal.firstSeen) };
                         }
                     }
-                    if (entry.pendingCandidate && entry.pendingCandidate.selector === event.resolved) return { state: "pending" };
+                    if (entry.pendingCandidate && entry.pendingCandidate.selector === event.resolved) {
+                        return { state: "pending", ...since(entry.pendingCandidate.firstSeen) };
+                    }
                 }
             } catch { /* store unreadable: leave unreviewed */ }
             return null;
@@ -445,7 +461,10 @@ class ReportManager {
         if (report.healing) {
             const h = report.healing, rf = h.refusals;
             if (h.healedCount > 0) {
-                console.log(`   Healed (not verified as authored): ${h.healedCount}, of which ${h.unapprovedCount} without a named approver. Review before go/no-go.`);
+                const oldest = Number.isFinite(h.healedUnapprovedOldestWaitingMs)
+                    ? `, oldest waiting ${Math.round(h.healedUnapprovedOldestWaitingMs / 3600000)}h`
+                    : "";
+                console.log(`   Healed (not verified as authored): ${h.healedCount}, of which ${h.unapprovedCount} without a named approver${oldest}. Review before go/no-go.`);
             }
             if (rf.refused + rf.noCandidate > 0) {
                 const rate = rf.refusalRate === null ? "n/a" : `${Math.round(rf.refusalRate * 100)}%`;
