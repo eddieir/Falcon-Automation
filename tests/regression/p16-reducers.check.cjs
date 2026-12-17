@@ -282,3 +282,9 @@ test("healingLog: union by id in global order, HealingReport entry shape, byte-s
     assert.strictEqual(J(R.buildHealingLog([...evs].reverse())), J(log));
     assert.strictEqual(J(R.buildHealingLog(evs)), J(log));
 });
+
+test("pending: a missing firstSeen on an unchanged suggestion is not revived by a merge", () => {
+    const existing = { "#a": { original: "#a", suggested: "#b", lastSeen: at(1), occurrences: 1 } };
+    const { pending } = R.reduceHealingPending(existing, [], [pev(1, "#a", "#b", "", { at: at(20) })], T0, RUN);
+    assert.strictEqual(pending["#a"].firstSeen, null);
+});

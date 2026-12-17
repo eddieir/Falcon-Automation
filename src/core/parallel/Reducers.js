@@ -278,7 +278,8 @@ function reduceHealingPending(canonicalPending, decisionsLedger, events, snapsho
             original,
             suggested,
             description: description || existing?.description || "",
-            firstSeen: minIso(seenAts.filter((v) => typeof v === "string")),
+            // A missing time on an unchanged proposal stays missing (expired), never revived.
+            firstSeen: unchanged && typeof existing.firstSeen !== "string" ? null : minIso(seenAts.filter((v) => typeof v === "string")),
             lastSeen: existing ? maxIso([existing.lastSeen, ...ats].filter((v) => typeof v === "string")) : maxIso(ats),
             occurrences: (existing?.occurrences ?? 0) + pendingIds.size,
             tier3Invocations: (existing ? (existing.tier3Invocations ?? 0) : 1) + tier3Ids.size,
