@@ -1085,8 +1085,8 @@
   for (const id of ["healing-pending-list", "locator-entries-list"]) $(id).addEventListener("toggle", noteEvidenceOpened, true);
 
   function askRejectReason() {
-    const reason = (prompt("Why are you rejecting this? (required, 1-500 characters)") || "").trim();
-    return reason.slice(0, 500);
+    // An over-long reason is refused by the server, never silently cut.
+    return (prompt("Why are you rejecting this? (required, 1-500 characters)") || "").trim();
   }
 
   $("healing-pending-list").addEventListener("click", async (event) => {

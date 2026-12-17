@@ -906,7 +906,7 @@ async function main() {
         case "locator-reject":
         case "locator-rollback": {
             const kind = command.slice("locator-".length);
-            if (!arg || !secondArg) {
+            if (!arg || !secondArg || (kind === "reject" && !thirdArg)) {
                 console.error(`Usage: node scripts/healing/review.js ${command} "<identity-key>" "<${kind === "rollback" ? "expected-revision" : "proposal-id"}>" ${kind === "reject" ? '"<reason>"' : '["note"]'}`);
                 process.exitCode = 1;
                 return;

@@ -237,3 +237,19 @@ test("HealingTrust.reject refuses a missing reason and records dwell from an ope
   assert.ok(Number.isInteger(last.dwellMs) && last.dwellMs >= 0);
   await HealingTrust._queue;
 });
+
+test("erase-actor removes the actor's reasons, and reopening the same evidence adds one row", async (t) => {
+  const { memory, identity, signature, ledgerPath } = setup(t);
+  const key = LocatorIdentity.serialiseIdentity(identity);
+  const { pendingCandidate } = memory.recordPendingCandidate(identity, { selector: "#e1", signature });
+  await memory._queue;
+  const { proposalId } = pendingCandidate;
+  for (let i = 0; i < 5; i++) assert.equal(memory.recordOpen(key, proposalId, "dana"), true);
+  assert.equal((await memory.decide("reject", key, { actor: "dana", proposalId, note: "ask Dana Smith" })).ok, true);
+  assert.equal(fs.readFileSync(ledgerPath, "utf8").trim().split("\n").length, 2);
+  require(path.join(root, "src/core/locator/ReviewLedger.js")).eraseActor("dana", path.dirname(ledgerPath));
+  memory.eraseActor("dana");
+  await memory._queue;
+  assert.ok(!fs.readFileSync(ledgerPath, "utf8").includes("Dana Smith"));
+  assert.ok(!JSON.stringify(memory.list()).includes("Dana Smith"));
+});

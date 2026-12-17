@@ -636,6 +636,7 @@ class HealingTrust {
                 const out = { ...row };
                 if (out.decidedBy === name) {
                     out.decidedBy = "erased";
+                    delete out.reason;
                     touched = true;
                 }
                 if (out.previouslyRejected && typeof out.previouslyRejected === "object" && out.previouslyRejected.lastRejectedBy === name) {

@@ -35,11 +35,17 @@ const ALLOWED_SRC = new Set(["t2", "t3"]);
 const ALLOWED_KIND = new Set(["approve", "reject", "rollback", "erase", "prune", "open"]);
 const REASON_MAX_LEN = 500;
 const DEFAULT_BULK_LIMIT = "20/60";
+// Re-opening the same evidence inside this window adds no row, and each actor
+// is capped per hour, so toggling cannot push decisions out of the ledger.
+const OPEN_DEDUPE_MS = 60000;
+const OPENS_PER_HOUR = 200;
+let _bulkLimitWarned = false;
 
 /** The trimmed rejection reason, or null unless it is 1-500 characters. */
 function cleanReason(value) {
     if (typeof value !== "string") return null;
-    const reason = value.trim();
+    // Control and format characters (ANSI, bidi overrides) are never stored.
+    const reason = value.replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim();
     return reason.length >= 1 && reason.length <= REASON_MAX_LEN ? reason : null;
 }
 
@@ -276,7 +282,10 @@ function bulkLimitExceeded(actor, storeDir) {
         return m && Number(m[1]) > 0 && Number(m[2]) > 0 ? [Number(m[1]), Number(m[2])] : null;
     };
     let limit = raw === "" ? null : parse(raw);
-    if (raw !== "" && !limit) Logger.warning(`ReviewLedger: invalid FALCON_REVIEW_BULK_LIMIT (expected 'N/MINUTES' or 0); using ${DEFAULT_BULK_LIMIT}`);
+    if (raw !== "" && !limit && !_bulkLimitWarned) {
+        _bulkLimitWarned = true;
+        Logger.warning(`ReviewLedger: invalid FALCON_REVIEW_BULK_LIMIT (expected 'N/MINUTES' or 0); using ${DEFAULT_BULK_LIMIT}`);
+    }
     const [limitN, minutes] = limit || parse(DEFAULT_BULK_LIMIT);
     const cutoff = Date.now() - minutes * 60000;
     const count = readRows(ledgerPath(storeDir)).rows.filter((r) => r.kind === "approve" && r.actor === actor && Date.parse(r.at) >= cutoff && Date.parse(r.at) <= Date.now() + FUTURE_SKEW_MS).length;
@@ -285,6 +294,10 @@ function bulkLimitExceeded(actor, storeDir) {
 
 /** Note that `actor` opened the evidence for proposal `ref`. */
 function recordOpen({ src, actor, ref }, storeDir) {
+    const now = Date.now();
+    const opens = readRows(ledgerPath(storeDir)).rows.filter((r) => r.kind === "open" && r.actor === actor && now - Date.parse(r.at) < 3600000);
+    if (opens.some((r) => r.src === src && r.proposalId === ref && now - Date.parse(r.at) < OPEN_DEDUPE_MS)) return true;
+    if (opens.length >= OPENS_PER_HOUR) return false;
     return append({ src, kind: "open", actor, at: new Date().toISOString(), proposalId: ref }, storeDir);
 }
 
@@ -360,7 +373,11 @@ function _scanForActor(name) {
         if (!line.trim()) return { match: false, line };
         try {
             const row = JSON.parse(line);
-            if (row && row.actor === name) return { match: true, line: JSON.stringify({ ...row, actor: ERASED_ACTOR_TOKEN }) };
+            if (row && row.actor === name) {
+                // The free-text reason is the actor's own words, so it goes too.
+                const { reason: _reason, ...rest } = row;
+                return { match: true, line: JSON.stringify({ ...rest, actor: ERASED_ACTOR_TOKEN }) };
+            }
         } catch (_) { /* keep as-is */ }
         return { match: false, line };
     };

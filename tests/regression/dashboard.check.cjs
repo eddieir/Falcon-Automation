@@ -993,6 +993,7 @@ test("approving an expired Tier 3 proposal returns 409 and leaves it pending", a
 });
 
 test("reject without a reason gets 400, and opening evidence is recorded for a pending entry only", async (t) => {
+  isolateHealingSingletons(t);
   const d = setup(t, "fixture-token");
   await d.start();
   const auth = { "X-Dashboard-Token": "fixture-token" };
@@ -1006,5 +1007,5 @@ test("reject without a reason gets 400, and opening evidence is recorded for a p
   assert.equal((await open({ kind: "healing", original: "#absent" })).statusCode, 404);
   assert.equal((await open({ kind: "other" })).statusCode, 400);
   assert.equal((await open({ kind: "healing", original: "#why" }, {})).statusCode, 401);
-  HealingTrust.reject("#why", { reason: "test cleanup" });
+  await HealingTrust._queue;
 });

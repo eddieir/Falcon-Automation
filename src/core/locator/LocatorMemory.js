@@ -709,7 +709,7 @@ class LocatorMemory {
   decide(kind,key,{proposalId,expectedRevision,actor="dashboard",note}={}) {
     const operation=async () => {
       const fail=(status,error,extra)=>({ok:false,status,entry:null,error,...extra});
-      if(!["approve","reject","rollback"].includes(kind) || !V.string(actor,128) || (note!==undefined && (typeof note!=="string" || note.length>500))) return fail(400,"invalid decision");
+      if(!["approve","reject","rollback"].includes(kind) || !V.string(actor,128) || (kind !== "reject" && note!==undefined && (typeof note!=="string" || note.length>500))) return fail(400,"invalid decision");
       if(kind !== "rollback" && !V.string(proposalId,64)) return fail(400,"proposalId required");
       if(kind === "reject" && !ReviewLedger.cleanReason(note)) return fail(400,"a rejection reason of 1 to 500 characters is required");
       // Rollback is pinned to the whole-entry revision, never to a proposal
@@ -883,7 +883,8 @@ class LocatorMemory {
     const eraseRow = (row) => {
       if (row && row.actor === name) {
         changed += 1;
-        return { ...row, actor: "erased" };
+        const { note: _note, ...rest } = row;
+        return { ...rest, actor: "erased" };
       }
       return row;
     };
