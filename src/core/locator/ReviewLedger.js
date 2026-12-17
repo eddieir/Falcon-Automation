@@ -31,7 +31,17 @@ const ALLOWED_SRC = new Set(["t2", "t3"]);
 // never a review decision: AccountabilityReport and bulkLimitExceeded both
 // only ever match the original three decision kinds, so adding these here
 // cannot affect approvals or decided/approved/rejected counts.
-const ALLOWED_KIND = new Set(["approve", "reject", "rollback", "erase", "prune"]);
+// "open" records that a reviewer opened a proposal's evidence; it is not a decision.
+const ALLOWED_KIND = new Set(["approve", "reject", "rollback", "erase", "prune", "open"]);
+const REASON_MAX_LEN = 500;
+const DEFAULT_BULK_LIMIT = "20/60";
+
+/** The trimmed rejection reason, or null unless it is 1-500 characters. */
+function cleanReason(value) {
+    if (typeof value !== "string") return null;
+    const reason = value.trim();
+    return reason.length >= 1 && reason.length <= REASON_MAX_LEN ? reason : null;
+}
 
 // Test-only path overrides are honoured only under an explicit test seam
 // (NODE_ENV=test or FALCON_TEST_MODE=1) — never in a normal run, so a stray
@@ -97,6 +107,8 @@ function _sanitize(row) {
         proposedAt: _isoOrNull(row.proposedAt),
         proposalId,
         ...(count === null ? {} : { count }),
+        ...(cleanReason(row.reason) ? { reason: cleanReason(row.reason) } : {}),
+        ...(Number.isInteger(row.dwellMs) && row.dwellMs >= 0 ? { dwellMs: row.dwellMs } : {}),
     };
 }
 
@@ -251,24 +263,44 @@ function applyRetention(filePath = ledgerPath(), { force = false } = {}) {
 }
 
 /**
- * Opt-in approval rate limit (`FALCON_REVIEW_BULK_LIMIT='N/MINUTES'`). Unset is a
- * no-op; an invalid value is ignored with one warning, never thrown. Only
- * approvals count, and only approvals are refused.
+ * Approval rate limit (`FALCON_REVIEW_BULK_LIMIT='N/MINUTES'`). Blank uses 20/60
+ * and `0` turns it off. An invalid value falls back to the default with a warning.
+ * Only approvals count, and only approvals are refused. It fails open when the
+ * ledger cannot be read, so it is a guard rail and not a security boundary.
  */
 function bulkLimitExceeded(actor, storeDir) {
-    const raw = process.env.FALCON_REVIEW_BULK_LIMIT;
-    // Genuinely blank (unset, or whitespace-only) is "no limit", never "invalid" — no warning either.
-    if (!raw || raw.trim() === "") return false;
-    const m = /^(\d+)\/(\d+)$/.exec(String(raw).trim());
-    const limitN = m && Number(m[1]);
-    const minutes = m && Number(m[2]);
-    if (!(limitN > 0) || !(minutes > 0)) {
-        Logger.warning("ReviewLedger: ignoring invalid FALCON_REVIEW_BULK_LIMIT (expected 'N/MINUTES')");
-        return false;
-    }
+    const raw = String(process.env.FALCON_REVIEW_BULK_LIMIT ?? "").trim();
+    if (raw === "0") return false;
+    const parse = (value) => {
+        const m = /^(\d+)\/(\d+)$/.exec(value);
+        return m && Number(m[1]) > 0 && Number(m[2]) > 0 ? [Number(m[1]), Number(m[2])] : null;
+    };
+    let limit = raw === "" ? null : parse(raw);
+    if (raw !== "" && !limit) Logger.warning(`ReviewLedger: invalid FALCON_REVIEW_BULK_LIMIT (expected 'N/MINUTES' or 0); using ${DEFAULT_BULK_LIMIT}`);
+    const [limitN, minutes] = limit || parse(DEFAULT_BULK_LIMIT);
     const cutoff = Date.now() - minutes * 60000;
     const count = readRows(ledgerPath(storeDir)).rows.filter((r) => r.kind === "approve" && r.actor === actor && Date.parse(r.at) >= cutoff && Date.parse(r.at) <= Date.now() + FUTURE_SKEW_MS).length;
     return count >= limitN;
+}
+
+/** Note that `actor` opened the evidence for proposal `ref`. */
+function recordOpen({ src, actor, ref }, storeDir) {
+    return append({ src, kind: "open", actor, at: new Date().toISOString(), proposalId: ref }, storeDir);
+}
+
+/**
+ * Milliseconds since `actor` last opened `ref`, or null when there is no open
+ * on record since the proposal was made (`since`).
+ */
+function dwellFor({ src, actor, ref, since }, storeDir) {
+    const floor = Date.parse(since);
+    let opened = null;
+    for (const r of readRows(ledgerPath(storeDir)).rows) {
+        if (r.kind !== "open" || r.src !== src || r.actor !== actor || r.proposalId !== ref) continue;
+        const at = Date.parse(r.at);
+        if (at >= (Number.isFinite(floor) ? floor : -Infinity) && at <= Date.now() && (opened === null || at > opened)) opened = at;
+    }
+    return opened === null ? null : Date.now() - opened;
 }
 
 /**
@@ -390,4 +422,4 @@ function countActor(name, storeDir) {
     return count;
 }
 
-module.exports = { ledgerPath, append, readRows, applyRetention, bulkLimitExceeded, eraseActor, countActor, ERASED_ACTOR_TOKEN };
+module.exports = { ledgerPath, append, readRows, applyRetention, bulkLimitExceeded, eraseActor, countActor, cleanReason, recordOpen, dwellFor, ERASED_ACTOR_TOKEN };

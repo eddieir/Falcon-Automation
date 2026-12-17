@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { projectRoot } = require("../util/projectRoot");
 const LocatorStore = require("./LocatorStore");
 const Middleware   = require("../Middleware");
@@ -49,6 +50,11 @@ const ReviewLedger = require("../locator/ReviewLedger");
  */
 const PENDING_MAX_ENTRIES        = 200;
 const HEALING_DECISIONS_MAX_ROWS = 500;
+
+/** Ledger reference for one (selector, suggestion) pair; reveals neither. */
+function _openRef(entry) {
+    return crypto.createHash("sha256").update(`${entry.original}\0${entry.suggested}`).digest("hex");
+}
 
 class HealingTrust {
     constructor() {
@@ -467,6 +473,17 @@ class HealingTrust {
             .then((result) => this._writeFailures.record(this.decisionsPath, result));
     }
 
+    /** Note that `actor` opened the pending fix's evidence. */
+    recordOpen(original, actor) {
+        const raw = this._getPending(original);
+        if (!raw) return false;
+        return ReviewLedger.recordOpen({ src: "t3", actor, ref: _openRef(raw) }, path.dirname(this.decisionsPath));
+    }
+
+    _dwell(entry, actor) {
+        return ReviewLedger.dwellFor({ src: "t3", actor, ref: _openRef(entry), since: entry.firstSeen }, path.dirname(this.decisionsPath));
+    }
+
     /**
      * Approve a pending fix. It becomes a trusted Tier 2 alternative
      * (written into LocatorStore) and is removed from the pending queue.
@@ -515,6 +532,7 @@ class HealingTrust {
         this._pushDecision(decision);
         ReviewLedger.append({
             src: "t3", kind: "approve", actor: approvedBy, at: decision.decidedAt,
+            dwellMs: this._dwell(entry, approvedBy),
             proposedAt: decision.proposedAt, proposalId: null,
         }, path.dirname(this.decisionsPath));
         Middleware.emit("healingApproved", decision);
@@ -531,7 +549,9 @@ class HealingTrust {
      * a stale cached `previouslyRejected` on the raw pending entry never
      * leaks into the ledger.
      */
-    reject(original, { rejectedBy = "dashboard" } = {}) {
+    reject(original, { rejectedBy = "dashboard", reason } = {}) {
+        const why = ReviewLedger.cleanReason(reason);
+        if (!why) throw Object.assign(new Error("a rejection reason of 1 to 500 characters is required"), { status: 400 });
         const raw = this._getPending(original);
         if (!raw) return null;
         const entry = this._hydratePreviouslyRejected(raw);
@@ -544,13 +564,15 @@ class HealingTrust {
         const decision = {
             ...entry,
             decision: "rejected",
+            reason: why,
             decidedAt: new Date().toISOString(),
             decidedBy: rejectedBy,
             proposedAt: entry.firstSeen ?? null,
         };
         this._pushDecision(decision);
         ReviewLedger.append({
-            src: "t3", kind: "reject", actor: rejectedBy, at: decision.decidedAt,
+            src: "t3", kind: "reject", actor: rejectedBy, at: decision.decidedAt, reason: why,
+            dwellMs: this._dwell(entry, rejectedBy),
             proposedAt: decision.proposedAt, proposalId: null,
         }, path.dirname(this.decisionsPath));
         Middleware.emit("healingRejected", decision);

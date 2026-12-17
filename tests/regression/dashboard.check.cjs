@@ -243,7 +243,7 @@ test("healing trust: rejecting over HTTP discards the fix and it never reaches L
   const before = LocatorStore.getAlternatives("#reject-me").length;
 
   HealingTrust.recordPending({ original: "#reject-me", suggested: "#nope" });
-  const reject = await httpJSON(d.port, "POST", "/healing/reject", auth, { original: "#reject-me" });
+  const reject = await httpJSON(d.port, "POST", "/healing/reject", auth, { original: "#reject-me", reason: "wrong element" });
   assert.equal(reject.statusCode, 200);
   assert.equal(reject.body.decision, "rejected");
   assert.equal(LocatorStore.getAlternatives("#reject-me").length, before);
@@ -274,7 +274,7 @@ test("healing trust: approving/rejecting a selector with no pending entry return
 
   const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "#never-existed" });
   assert.equal(approve.statusCode, 404);
-  const reject = await httpJSON(d.port, "POST", "/healing/reject", auth, { original: "#never-existed" });
+  const reject = await httpJSON(d.port, "POST", "/healing/reject", auth, { original: "#never-existed", reason: "wrong element" });
   assert.equal(reject.statusCode, 404);
 });
 
@@ -990,4 +990,21 @@ test("approving an expired Tier 3 proposal returns 409 and leaves it pending", a
   const res = await httpJSON(d.port, "POST", "/healing/approve", {}, { original: "#a", suggested: "#b" });
   assert.equal(res.statusCode, 409);
   assert.equal(HealingTrust.list().length, 1);
+});
+
+test("reject without a reason gets 400, and opening evidence is recorded for a pending entry only", async (t) => {
+  const d = setup(t, "fixture-token");
+  await d.start();
+  const auth = { "X-Dashboard-Token": "fixture-token" };
+  HealingTrust.recordPending({ original: "#why", suggested: "#because" });
+  for (const route of ["/healing/reject", "/locator/reject"]) {
+    const res = await httpJSON(d.port, "POST", route, auth, { original: "#why", key: "any", proposalId: "any" });
+    assert.equal(res.statusCode, 400, route);
+  }
+  const open = (body, headers = auth) => httpJSON(d.port, "POST", "/review/open", headers, body);
+  assert.equal((await open({ kind: "healing", original: "#why" })).statusCode, 200);
+  assert.equal((await open({ kind: "healing", original: "#absent" })).statusCode, 404);
+  assert.equal((await open({ kind: "other" })).statusCode, 400);
+  assert.equal((await open({ kind: "healing", original: "#why" }, {})).statusCode, 401);
+  HealingTrust.reject("#why", { reason: "test cleanup" });
 });

@@ -1049,7 +1049,10 @@
           <div class="pending-selector">${escapeHtml(entry.original)}</div>
           <div class="pending-detail">→ ${escapeHtml(entry.suggested)}${entry.description ? ` — ${escapeHtml(entry.description)}` : ""}</div>
           <div class="pending-detail">${ageLabel(entry.firstSeen)} · last seen ${fmt(new Date(entry.lastSeen).getTime())}${entry.proposalExpired ? " · EXPIRED, reject it — a fresh proposal only follows a rejection or a changed candidate" : ""}</div>
-          <div class="pending-detail">seen ${entry.occurrences}× · Tier 3 invocations: ${entry.tier3Invocations ?? 0}</div>
+          <details class="review-evidence" data-kind="healing" data-selector="${escapeHtml(entry.original)}">
+            <summary>Evidence</summary>
+            <div class="pending-detail">seen ${entry.occurrences}× · Tier 3 invocations: ${entry.tier3Invocations ?? 0}</div>
+          </details>
           ${rejectedWarning}
         </div>
         <div class="pending-actions">
@@ -1068,24 +1071,44 @@
     return div;
   }
 
+  // "toggle" does not bubble, hence the capture listeners below.
+  const noteEvidenceOpened = (event) => {
+    const el = event.target;
+    if (!el.classList || !el.classList.contains("review-evidence") || !el.open) return;
+    const { kind, key, proposalId, selector } = el.dataset;
+    fetch("/review/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify(kind === "locator" ? { kind, key, proposalId } : { kind, original: selector }),
+    }).catch(() => {});
+  };
+  for (const id of ["healing-pending-list", "locator-entries-list"]) $(id).addEventListener("toggle", noteEvidenceOpened, true);
+
+  function askRejectReason() {
+    const reason = (prompt("Why are you rejecting this? (required, 1-500 characters)") || "").trim();
+    return reason.slice(0, 500);
+  }
+
   $("healing-pending-list").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     const { action, selector, suggested } = button.dataset;
+    const reason = action === "reject" ? askRejectReason() : undefined;
+    if (action === "reject" && !reason) return;
     button.disabled = true;
     try {
-      await healingDecision(action, selector, suggested);
+      await healingDecision(action, selector, suggested, reason);
     } catch (err) {
       button.disabled = false;
       alert(`Failed to ${action}: ${err.message}`);
     }
   });
 
-  async function healingDecision(action, original, suggested) {
+  async function healingDecision(action, original, suggested, reason) {
     const res = await fetch(`/healing/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify(action === "approve" ? { original, suggested } : { original }),
+      body: JSON.stringify(action === "approve" ? { original, suggested } : { original, reason }),
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     // The socket "healingApproved"/"healingRejected" event that follows
@@ -1301,10 +1324,13 @@
       ? `
         <div class="locator-detail">pending candidate: ${escapeHtml(pending.selector)}</div>
         <div class="locator-detail">proposal: ${escapeHtml(pending.proposalId)}</div>
+        <details class="review-evidence" data-kind="locator" data-key="${escapeHtml(entry.key)}" data-proposal-id="${escapeHtml(pending.proposalId)}">
+        <summary>Evidence</summary>
         <div class="locator-detail">margin: ${escapeHtml(pending.margin ?? "unavailable")} · runner-up: ${escapeHtml(pending.runnerUp?.selector ?? "none")}</div>
         <div class="locator-detail">evidence: ${escapeHtml(JSON.stringify(pending.evidence || {}))}</div>
         <div class="locator-detail">alternatives: ${escapeHtml(JSON.stringify(pending.alternativesConsidered || []))}</div>
         <div class="locator-detail">scores: ${escapeHtml(locatorContributionsLabel(pending.contributions))}</div>
+        </details>
         <div class="locator-detail">${ageLabel(pending.firstSeen)} · last seen ${fmt(new Date(pending.lastSeen).getTime())}${entry.proposalExpired ? " · EXPIRED, reject it — a fresh proposal only follows a rejection or a changed candidate" : ""}</div>
         ${rejectedWarning}
       `
@@ -1431,11 +1457,13 @@
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     const { action, key } = button.dataset;
+    const reason = action === "reject" ? askRejectReason() : undefined;
+    if (action === "reject" && !reason) return;
     button.disabled = true;
     try {
       const extra = action === "rollback"
         ? { expectedRevision: button.dataset.revision, note: prompt("Optional note for this rollback:") || undefined }
-        : { proposalId: button.dataset.proposalId };
+        : { proposalId: button.dataset.proposalId, reason };
       await locatorDecision(action, key, extra);
       announceLocatorStatus(`${action} succeeded for ${key}.`);
     } catch (err) {

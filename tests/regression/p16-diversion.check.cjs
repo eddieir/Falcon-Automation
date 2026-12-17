@@ -151,7 +151,7 @@ test("HealingTrust.recordPending / recordTier3Invocation divert; approve/reject 
 
   const decisionEvents = await inTask(async () => {
     try { h.approve("#a", { suggested: "#b" }); } catch { /* outcome irrelevant */ }
-    try { h.reject("#a"); } catch { /* outcome irrelevant */ }
+    try { h.reject("#a", { reason: "wrong element" }); } catch { /* outcome irrelevant */ }
   });
   assert.deepEqual(decisionEvents, []);
 });
