@@ -25,7 +25,7 @@ Falcon skips controls that look destructive (delete, pay, submit, sign out and t
 - A crawl with generated scenarios, and the reason for every page left untested
 - Locator recovery for clicks, text entry and dropdowns, with approve, reject and rollback
 - Flaky-scenario tracking and run history
-- A live dashboard (`--dashboard`), JSON reports and CI-friendly exit codes
+- A live dashboard (`--dashboard`), JSON reports and CI-friendly exit codes. Approving or rejecting in the dashboard needs [`DASHBOARD_IDENTITIES`](https://github.com/eddieir/Falcon-Automation/blob/main/docs/technical-reference.md#dashboard-roles). The review command line and reports need a [repository checkout](https://github.com/eddieir/Falcon-Automation#readme)
 - Parallel workers and sharding
 
 Generated scenarios check that interactions work. You still define the business assertions that prove a journey is correct.

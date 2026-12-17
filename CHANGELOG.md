@@ -8,7 +8,7 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ## 1.2.0: review accountability
 
-**Upgrading:** pending proposals first seen longer ago than the TTL (30 days by default) expire at once; `FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0` turns expiry off. Rejections now need a reason, approvals are limited to 20 per hour per actor (`FALCON_REVIEW_BULK_LIMIT=0` turns that off), and the dashboard enforces roles by default.
+**Upgrading:** pending proposals first seen longer ago than the TTL (30 days by default) expire at once; `FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0` turns expiry off. Rejections now need a reason, approvals are limited to 20 per hour per actor (`FALCON_REVIEW_BULK_LIMIT=0` turns that off), and the dashboard enforces roles by default, so set `DASHBOARD_IDENTITIES` (see [Dashboard roles](docs/technical-reference.md#dashboard-roles)).
 
 - **Breaking, review:** rejecting a proposal now needs a reason of 1 to 500 characters in the CLI, the dashboard and the API (400 without one). The reason is stored in the review ledger.
 - **Breaking, review:** the approval rate limit is on by default: with `FALCON_REVIEW_BULK_LIMIT` blank, one actor's 21st approval within 60 minutes is refused. Set `0` to turn it off. It fails open if the ledger cannot be read and is not a security control.

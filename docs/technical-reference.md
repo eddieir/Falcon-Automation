@@ -211,6 +211,28 @@ Locator proposals expire after `FALCON_LOCATOR_PROPOSAL_TTL_DAYS` (default 30). 
 proposals use `FALCON_HEALING_PROPOSAL_TTL_DAYS`, falling back to the locator value when blank.
 An expired proposal can only be rejected. `0` turns expiry off.
 
+### Dashboard roles
+
+Role checks are on by default. Until `DASHBOARD_IDENTITIES` is set, the dashboard refuses every approve,
+reject, roll back, delete and quarantine request with `401`.
+
+```bash
+DASHBOARD_TOKEN=<long random value>
+DASHBOARD_IDENTITIES='[{"token":"<same value>","id":"alex","role":"approver"}]'
+```
+
+| Role | May |
+| --- | --- |
+| `viewer` | read only |
+| `reviewer` | reject, quarantine |
+| `approver` | approve, reject, roll back, quarantine |
+| `admin` | everything, including deleting legacy locator records |
+
+The browser dashboard signs in with `DASHBOARD_TOKEN` only (open `/?token=<value>` once), so give the identity
+of the person using the browser that same token. Other identities act through the API with
+`Authorization: Bearer <their token>`; when `DASHBOARD_TOKEN` is set, read routes still require that shared token.
+`DASHBOARD_RBAC_MODE=audit` logs would-be denials without blocking them, and `off` restores the single shared token.
+
 ### Repair accountability report
 
 ```sh

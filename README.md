@@ -91,7 +91,7 @@ Falcon tries recovery in order and stops when an action succeeds.
 
 **Human review controls trusted reuse.** Local matching and AI inference may execute a recovered action in the current run. A successful recovery creates a proposal; it does not automatically become an approved replacement. Approval is scoped to the current proposal and persisted before it takes effect.
 
-Use the dashboard's locator panel or inspect proposals from the CLI:
+Use the dashboard's locator panel (which needs [`DASHBOARD_IDENTITIES`](docs/technical-reference.md#dashboard-roles)) or inspect proposals from the CLI:
 
 ```bash
 node scripts/healing/review.js locator-list
