@@ -319,7 +319,8 @@ class HealingTrust {
             // the one a reviewer already has in front of them.
             description: description || existing?.description || "",
             // A different suggestion is a new proposal, so its clock restarts.
-            firstSeen:   (existing?.suggested === suggested && existing.firstSeen) || new Date().toISOString(),
+            // A missing time on an unchanged proposal stays missing (expired), never revived.
+            firstSeen:   existing?.suggested === suggested ? existing.firstSeen : new Date().toISOString(),
             lastSeen:    new Date().toISOString(),
             occurrences: (existing?.occurrences ?? 0) + 1,
             tier3Invocations,
@@ -334,7 +335,7 @@ class HealingTrust {
         this._queue = this._queue
             .then(() => AtomicJsonStore.writeJsonAtomic(this.pendingPath, this.pending))
             .then((result) => this._writeFailures.record(this.pendingPath, result));
-        Middleware.emit("healingPending", entry);
+        Middleware.emit("healingPending", { ...entry, proposalExpired: this.proposalExpired(entry) });
         return entry;
     }
 

@@ -23,3 +23,12 @@ test("a proposal first seen past the TTL is expired even when seen again today (
   const pending = { firstSeen: new Date(Date.now() - 40 * 86400000).toISOString(), lastSeen: new Date().toISOString() };
   assert.equal(new LocatorMemory({ memoryPath: path.join(require("node:os").tmpdir(), "falcon-absent-memory.json") }).proposalExpired(pending), true);
 });
+
+test("review CLI Tier 3 list shows the proposal age and marks an expired one", (t) => {
+  const { printList } = require(path.join(root, "scripts/healing/review.js"));
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(String(line)));
+  const old = new Date(Date.now() - 40 * 86400000).toISOString();
+  printList([{ original: "#a", suggested: "#b", firstSeen: old, lastSeen: new Date().toISOString(), occurrences: 2, proposalExpired: true }]);
+  assert.match(lines.join("\n"), /proposed 40d ago, last seen .*EXPIRED, cannot be approved/);
+});

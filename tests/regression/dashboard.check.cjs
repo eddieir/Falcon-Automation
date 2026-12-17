@@ -981,3 +981,13 @@ test("healing trust: with FALCON_REVIEW_BULK_LIMIT=1/60 the second POST /healing
   const pending = await httpJSON(d.port, "GET", "/healing/pending", auth);
   assert.deepEqual(pending.body.map((p) => p.original), ["#b"]);
 });
+
+test("approving an expired Tier 3 proposal returns 409 and leaves it pending", async (t) => {
+  isolateHealingSingletons(t);
+  const d = setup(t, undefined);
+  await d.start();
+  HealingTrust.recordPending({ original: "#a", suggested: "#b" }).firstSeen = "2000-01-01T00:00:00.000Z";
+  const res = await httpJSON(d.port, "POST", "/healing/approve", {}, { original: "#a", suggested: "#b" });
+  assert.equal(res.statusCode, 409);
+  assert.equal(HealingTrust.list().length, 1);
+});

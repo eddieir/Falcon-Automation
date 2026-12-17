@@ -155,7 +155,7 @@ test("pending: create sets firstSeen=min, lastSeen=max, occurrences=distinct ids
 test("pending: existing entry accumulates; empty description keeps the stored one; tier3 on existing counts", () => {
     const existing = { "#a": { original: "#a", suggested: "#old", description: "keep", firstSeen: at(1), lastSeen: at(2), occurrences: 4, tier3Invocations: 2, previouslyRejected: { count: 0, lastRejectedAt: null, lastRejectedBy: null } } };
     const { pending } = R.reduceHealingPending(existing, [], [pev(1, "#a", "#new", "", { at: at(20) }), tev(2, "#a")], T0, RUN);
-    assert.deepStrictEqual([pending["#a"].firstSeen, pending["#a"].lastSeen, pending["#a"].occurrences, pending["#a"].tier3Invocations, pending["#a"].description, pending["#a"].suggested], [at(1), at(20), 5, 3, "keep", "#new"]);
+    assert.deepStrictEqual([pending["#a"].firstSeen, pending["#a"].lastSeen, pending["#a"].occurrences, pending["#a"].tier3Invocations, pending["#a"].description, pending["#a"].suggested], [at(20), at(20), 5, 3, "keep", "#new"]);
 });
 
 test("pending: tier3 with no entry and no pending event is a no-op", () => {

@@ -684,7 +684,7 @@ class LocatorMemory {
     return trusted?.approvedAlternative ? [_clone(trusted.approvedAlternative)] : [];
   }
 
-  /** Days a pending proposal stays approvable after the matcher last saw it.
+  /** Days a pending proposal stays approvable after it was first proposed.
    * FALCON_LOCATOR_PROPOSAL_TTL_DAYS: blank = 30, "0" = never expires. */
   proposalTtlDays() {
     const raw = String((this._env || {}).FALCON_LOCATOR_PROPOSAL_TTL_DAYS ?? "").trim();

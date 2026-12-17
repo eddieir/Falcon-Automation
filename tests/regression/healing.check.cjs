@@ -646,7 +646,7 @@ test("healing trust records a pending fix and lists it, without touching Locator
   assert.equal(entry.occurrences, 1);
   assert.deepEqual(trust.list(), [{ ...entry, proposalExpired: false }]);
   assert.equal(added.length, 0);
-  assert.deepEqual(emitted, [["healingPending", entry]]);
+  assert.deepEqual(emitted, [["healingPending", { ...entry, proposalExpired: false }]]);
 });
 
 test("healing trust bumps occurrences and lastSeen on repeat sightings, keeping firstSeen", (t) => {
@@ -1847,4 +1847,11 @@ test("a Tier 3 proposal ages from firstSeen, restarts on a changed suggestion an
   assert.equal(trust.list()[0].proposalExpired, true);
   assert.throws(() => trust.approve("#a", { approvedBy: "cli" }), { status: 409 });
   assert.notEqual(trust.recordPending({ original: "#a", suggested: "#c" }).firstSeen, old);
+});
+
+test("healing trust treats an unreadable, future or missing firstSeen as expired", (t) => {
+  const { trust } = trustAt(t);
+  for (const firstSeen of ["not a date", undefined, new Date(Date.now() + 5 * 86400000).toISOString()]) {
+    assert.equal(trust.proposalExpired({ firstSeen }), true, String(firstSeen));
+  }
 });

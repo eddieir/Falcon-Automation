@@ -94,7 +94,7 @@ function printList(entries) {
         console.log(`  ${sanitizeField(entry.original)}`);
         console.log(`    -> ${sanitizeField(entry.suggested)}`);
         console.log(`    description: ${sanitizeField(entry.description || "(none)")}`);
-        console.log(`    seen ${entry.occurrences}x, last ${sanitizeField(entry.lastSeen)}`);
+        console.log(`    seen ${entry.occurrences}x, ${proposedAgo(entry.firstSeen)}, last seen ${sanitizeField(entry.lastSeen)}${entry.proposalExpired ? " (EXPIRED, cannot be approved)" : ""}`);
         console.log(`    Tier 3 invocations: ${entry.tier3Invocations ?? 0}`);
         // A legacy entry recorded before Phase 13 has no `previouslyRejected`
         // field at all — treat that the same as count 0, never crash on it.
@@ -944,4 +944,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-else module.exports = { ageNote, proposedAgo, parseReportArgs, parseSince, renderMarkdown, resolveReportOutPath, REPORTS_DIR };
+else module.exports = { ageNote, printList, proposedAgo, parseReportArgs, parseSince, renderMarkdown, resolveReportOutPath, REPORTS_DIR };
