@@ -297,3 +297,17 @@ test("ten consecutive runs give ten records, distinct runIds, no flags; a heal s
   const soft = historyCli(box, ["check"]);
   assert.equal(soft.status, 0);
 });
+
+test("CSV export keeps the oldest unapproved wait as the last column, blank on records without it", (t) => {
+  const box = sandbox(t);
+  const [older, newer] = baselineRecords(2, "wait");
+  fs.writeFileSync(box.ledger, JSON.stringify({ schemaVersion: 1, runs: [older, { ...newer, healedUnapprovedOldestWaitingMs: 7200000 }] }));
+  const child = historyCli(box, ["export", "--format=csv"]);
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.stdout.trim().split("\n").length, 3, child.stdout + child.stderr);
+  const [header, first, second] = child.stdout.trim().split(/\r?\n/).map((line) => line.split(","));
+  assert.equal(header.at(-1), "healedUnapprovedOldestWaitingMs");
+  assert.equal(header.indexOf("reviewed_pass_rate"), header.length - 2);
+  assert.equal(first.at(-1), "");
+  assert.equal(second.at(-1), "7200000");
+});

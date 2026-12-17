@@ -16,14 +16,14 @@ const ENV = { FALCON_LOCATOR_SALT: "fixture-salt" };
 
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), "p16m-")); }
 
-function pageFiles(ord, total, runId) {
+function pageFiles(ord, total, runId, heal = {}) {
     const idx = (ord % total) + 1;
     const j = new StateJournal({
         runId, shard: { index: idx, total }, pageOrdinal: ord, commit: "unknown", configFp: H("a"),
         planDigest: H("c"), snapshotAt: "2030-01-01T00:00:00.000Z", clock: () => new Date("2030-01-01T00:00:01.000Z"),
     });
     j.record("flakiness.outcome", 0, 0, { action: "click", locator: "#b" + ord, status: ord === 3 ? "failed" : "passed", outcome: null, errorType: null, durationMs: 5, description: "d" });
-    j.record("healing.log", 0, 0, { original: "#o" + ord, resolved: "#r" + ord, tier: "LLM", description: "h" });
+    j.record("healing.log", 0, 0, { original: "#o" + ord, resolved: "#r" + ord, tier: "LLM", description: "h", ...heal });
     const journal = j.finish("ok");
     const fragment = {
         schema: "falcon.fragment", v: 1, runId, shard: { index: idx, total }, pageOrdinal: ord, status: "ok",
@@ -37,7 +37,7 @@ function pageFiles(ord, total, runId) {
 }
 
 /** Writes shard dirs under <root>/<runId>. order: creation order of shards. */
-function build(root, { runId = RUN, total = 2, pages = 4, order } = {}) {
+function build(root, { runId = RUN, total = 2, pages = 4, order, heal } = {}) {
     const dir = path.join(root, runId);
     const idxs = order || Array.from({ length: total }, (_, i) => i + 1);
     for (const idx of idxs) {
@@ -49,7 +49,7 @@ function build(root, { runId = RUN, total = 2, pages = 4, order } = {}) {
             const mine = (o % total) + 1 === idx;
             const e = { ordinal: o, url: `https://example.test/p${o}`, assigned: mine, disposition: "completed", fragment: null, journal: null };
             if (mine) {
-                const { journal, fragment } = pageFiles(o, total, runId);
+                const { journal, fragment } = pageFiles(o, total, runId, heal);
                 const ft = JSON.stringify(fragment); const jt = JSON.stringify(journal);
                 fs.writeFileSync(path.join(sd, "fragments", `page-${o}.json`), ft);
                 fs.writeFileSync(path.join(sd, "journals", `page-${o}.json`), jt);
@@ -155,4 +155,19 @@ test("persist failure gives code 3, bundle files kept, no report", async () => {
     assert.ok(fs.existsSync(path.join(dir, "shard-1-of-2", "journals", "page-0.json")));
     assert.ok(fs.statSync(path.join(e.paths.reportsDir, "test-report.json")).isDirectory());
     assert.ok(!fs.existsSync(path.join(e.paths.reportsDir, "merge", "receipts", RUN + ".json")));
+});
+
+test("merged report: waiting time and approval come from the merged review stores", async () => {
+    const e = env(); const dir = build(e.inputs, { heal: { trust: "pending" } });
+    fs.mkdirSync(e.paths.dataDir, { recursive: true });
+    fs.writeFileSync(path.join(e.paths.dataDir, "healing_pending.json"), JSON.stringify({ "#o0": { original: "#o0", suggested: "#r0", firstSeen: "2029-12-31T00:00:10.000Z" } }));
+    fs.writeFileSync(path.join(e.paths.dataDir, "healing_decisions.json"), JSON.stringify([{ original: "#o1", suggested: "#r1", decision: "approved", decidedBy: "amy", decidedAt: "2030-01-01T00:00:00.000Z" }]));
+    const rep = JSON.parse(fs.readFileSync((await run(e, dir)).reportPath, "utf8"));
+    const healed = (o) => rep.healing.healed.find((h) => h.original === o);
+    assert.strictEqual(healed("#o0").waitingMs, 86400000);
+    assert.strictEqual(healed("#o1").approvedBy, "amy");
+    assert.strictEqual(rep.summary.healedUnapprovedOldestWaitingMs, 86400000);
+    const [record] = JSON.parse(fs.readFileSync(path.join(e.paths.dataDir, "run_history.json"), "utf8")).runs;
+    assert.deepStrictEqual([record.healReview.healed, record.healReview.unapproved], [4, 3]);
+    assert.strictEqual(record.healedUnapprovedOldestWaitingMs, 86400000);
 });

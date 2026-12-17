@@ -47,7 +47,8 @@ const RECORD_KEYS = Object.freeze([
 // all of them or none, so history written by an older Falcon still loads.
 const REFUSAL_KEYS = Object.freeze(["refused", "noCandidate", "escalated", "failed", "unresolved"]);
 const REVIEW_KEYS = Object.freeze(["healed", "unapproved"]);
-const OPTIONAL_KEYS = Object.freeze(["refusals", "healReview"]);
+const OPTIONAL_KEYS = Object.freeze(["refusals", "healReview", "healedUnapprovedOldestWaitingMs"]);
+const MAX_WAIT_MS = 10 * 365 * 24 * 60 * 60 * 1000; // 10 years: a generous, bounded sentinel ceiling, never a real wait
 const FORBIDDEN_KEYS = Object.freeze(["__proto__", "constructor", "prototype"]);
 
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/;
@@ -191,6 +192,13 @@ function boundedDuration(value) {
   return Math.min(value, MAX_DURATION_MS);
 }
 
+/** Non-negative integer clamped to MAX_WAIT_MS, or null when the wait is unknown. Never invents a value. */
+function boundedWaitOrNull(value) {
+  if (value === null || value === undefined) return null;
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.min(Math.round(value), MAX_WAIT_MS);
+}
+
 function pick(source, keys) {
   const out = {};
   const from = source && typeof source === "object" ? source : {};
@@ -227,6 +235,8 @@ function buildRunRecord(input = {}) {
   const git = i.git && typeof i.git === "object" ? i.git : {};
   const { heals, healFailures } = countHealEvents(i.healLog);
   const healing = summarizeHealing(i.healLog);
+  const reviewed = report.healing || healing;
+  const oldestWait = boundedWaitOrNull(report.summary?.healedUnapprovedOldestWaitingMs);
   const refusals = {
     refused: healing.refusals.refused,
     noCandidate: healing.refusals.noCandidate,
@@ -250,7 +260,9 @@ function buildRunRecord(input = {}) {
     heals,
     healFailures,
     refusals: pick(refusals, REFUSAL_KEYS),
-    healReview: pick({ healed: healing.healedCount, unapproved: healing.unapprovedCount }, REVIEW_KEYS),
+    healReview: pick({ healed: reviewed.healedCount, unapproved: reviewed.unapprovedCount }, REVIEW_KEYS),
+    // From the report: only it was built with the review-store lookup.
+    ...(oldestWait === null ? {} : { healedUnapprovedOldestWaitingMs: oldestWait }),
     pendingDepth: boundedCount(i.pendingDepth),
     quarantineCount: boundedCount(i.quarantineCount),
     durationMs: boundedDuration(i.durationMs),
@@ -314,7 +326,7 @@ function validateRecord(input) {
     // reported by the missing key's own check below, not as "unexpected_keys".
     const present = OPTIONAL_KEYS.filter((k) => Object.hasOwn(input, k));
     if (!hasExactKeys(input, [...RECORD_KEYS, ...present])) return { ok: false, reason: "unexpected_keys" };
-    const withTrend = present.length > 0;
+    const withTrend = present.includes("refusals") || present.includes("healReview");
 
     const raw = {};
     for (const key of RECORD_KEYS) raw[key] = input[key];
@@ -322,6 +334,10 @@ function validateRecord(input) {
       raw.refusals = Object.hasOwn(input, "refusals") ? snapshotCounts(input.refusals, REFUSAL_KEYS) : undefined;
       raw.healReview = Object.hasOwn(input, "healReview") ? snapshotCounts(input.healReview, REVIEW_KEYS) : undefined;
     }
+    // Independently optional (Phase 28): a record from before this field was
+    // tracked has `refusals`/`healReview` but not this, and stays valid.
+    const hasOldestWait = Object.hasOwn(input, "healedUnapprovedOldestWaitingMs");
+    raw.healedUnapprovedOldestWaitingMs = hasOldestWait ? input.healedUnapprovedOldestWaitingMs : undefined;
     raw.schemaVersion = version;
     raw.counts = snapshotCounts(raw.counts, COUNT_KEYS);
     raw.coverage = raw.coverage === null ? null : snapshotCounts(raw.coverage, COVERAGE_KEYS);
@@ -343,6 +359,9 @@ function validateRecord(input) {
       ["healFailures", countsObject(raw.healFailures, FAILURE_KEYS)],
       ["refusals", !withTrend || countsObject(raw.refusals, REFUSAL_KEYS)],
       ["healReview", !withTrend || countsObject(raw.healReview, REVIEW_KEYS)],
+      ["healedUnapprovedOldestWaitingMs", !hasOldestWait || raw.healedUnapprovedOldestWaitingMs === null
+        || (Number.isInteger(raw.healedUnapprovedOldestWaitingMs) && raw.healedUnapprovedOldestWaitingMs >= 0
+          && raw.healedUnapprovedOldestWaitingMs <= MAX_WAIT_MS)],
       ["pendingDepth", isCount(raw.pendingDepth)],
       ["quarantineCount", isCount(raw.quarantineCount)],
       ["durationMs", typeof raw.durationMs === "number" && Number.isFinite(raw.durationMs)
@@ -369,6 +388,7 @@ function validateRecord(input) {
         heals: pick(raw.heals, HEAL_KEYS),
         healFailures: pick(raw.healFailures, FAILURE_KEYS),
         ...(withTrend ? { refusals: pick(raw.refusals, REFUSAL_KEYS), healReview: pick(raw.healReview, REVIEW_KEYS) } : {}),
+        ...(hasOldestWait ? { healedUnapprovedOldestWaitingMs: raw.healedUnapprovedOldestWaitingMs } : {}),
         pendingDepth: raw.pendingDepth,
         quarantineCount: raw.quarantineCount,
         durationMs: raw.durationMs,

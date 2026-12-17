@@ -55,15 +55,31 @@ function sameScenario(a, b) {
     return a.original === b.original && (a.description || "") === (b.description || "");
 }
 
+// Phase 28: how long an unapproved heal has been waiting. `proposedAt` is
+// never invented — it is only ever the store's own `firstSeen` for that
+// proposal, passed through by the lookup. `waitingMs` is derived from it and
+// the run's own clock; either is null when the time is unknown or the clock
+// is before the proposal (never a negative wait).
+function waitingMsFor(proposedAt, now) {
+    if (typeof proposedAt !== "string") return null;
+    const t = Date.parse(proposedAt);
+    if (!Number.isFinite(t) || !Number.isFinite(now) || now < t) return null;
+    return now - t;
+}
+
 function summarizeHealing(events, opts = {}) {
     const lookup = opts && opts.lookup;
+    const now = typeof opts.now === "number" && Number.isFinite(opts.now) ? opts.now : Date.now();
     const list = Array.isArray(events) ? events.filter((e) => e && typeof e === "object") : [];
 
     const healed = [];
     for (const e of list) {
         const key = healKey(e);
         if (!key) continue;
-        const a = approvalOf(key, e, safeLookup(lookup, e, key));
+        const found = safeLookup(lookup, e, key);
+        const a = approvalOf(key, e, found);
+        const waiting = a.state === "unapproved"; // rejected and rolled-back heals are decided
+        const proposedAt = waiting && found && typeof found.proposedAt === "string" ? found.proposedAt : null;
         healed.push({
             original: e.original,
             resolved: e.resolved,
@@ -74,9 +90,14 @@ function summarizeHealing(events, opts = {}) {
             decidedBy: a.by,
             decidedAt: a.at,
             evidence: evidenceFor(key, e),
+            ...(waiting ? { proposedAt, waitingMs: waitingMsFor(proposedAt, now) } : {}),
         });
     }
     const unapproved = healed.filter((h) => h.approvalState !== "approved").length;
+    const unapprovedWaits = healed
+        .filter((h) => h.approvalState === "unapproved" && typeof h.waitingMs === "number")
+        .map((h) => h.waitingMs);
+    const healedUnapprovedOldestWaitingMs = unapprovedWaits.length > 0 ? Math.max(...unapprovedWaits) : null;
 
     const byReason = {};
     const outcomes = { escalated_unapproved: 0, test_failed: 0, unresolved: 0 };
@@ -110,6 +131,7 @@ function summarizeHealing(events, opts = {}) {
     return {
         healedCount: healed.length,
         unapprovedCount: unapproved,
+        healedUnapprovedOldestWaitingMs,
         healed,
         refusals: {
             refused,

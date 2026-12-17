@@ -550,3 +550,14 @@ test("AC-8: --out refuses a symlinked reports directory", (t) => {
   assert.equal(run.status, 2, run.stderr);
   assert.deepEqual(fs.readdirSync(target), [], "nothing is written through the symlink");
 });
+
+test("--group-by: unknown value exits 2, quarter adds periods", () => {
+  const run = (value) => spawnSync(process.execPath, [SCRIPT, "locator-report", "--since=90d", "--format=json", `--group-by=${value}`], {
+    encoding: "utf8",
+    env: { ...process.env, FALCON_TEST_LOCATOR_MEMORY_PATH: path.join(temp(), "absent.json") },
+  });
+  assert.equal(run("week").status, 2);
+  const ok = run("quarter");
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.ok(JSON.parse(ok.stdout).periods.length >= 1);
+});
