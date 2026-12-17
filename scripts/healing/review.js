@@ -418,7 +418,7 @@ function renderMarkdown(report) {
     if (report.periods) {
         lines.push("");
         lines.push("## Per period (UTC)");
-        lines.push("| period | decided | approved | rejected | rolled back | wrong-repair rate |");
+        lines.push("| period | decided | approved | rejected | rolled back | wrong-repair rate (of the period's approvals) |");
         lines.push("|---|---|---|---|---|---|");
         for (const p of report.periods) {
             const rate = p.wrongRepairRate === "n/a" ? "n/a" : `${Math.round(p.wrongRepairRate * 100)}%`;

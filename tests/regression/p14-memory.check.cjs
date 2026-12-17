@@ -1051,3 +1051,22 @@ test("AC-15: reloading the SAME already-open instance via _reload() reproduces t
   assert.deepEqual([...memory.entries.keys()].sort(), [...freshInstance.entries.keys()].sort());
   assert.equal(memory.legacy.size, freshInstance.legacy.size);
 });
+
+test("report lookup reads proposal times from a real locator store, pending and rolled back", async (t) => {
+  const { dir, track } = tempWithDrain(t);
+  const LocatorMemory = loadLocatorMemory();
+  const memory = track(new LocatorMemory({ memoryPath: makeMemoryPath(dir), env: {} }));
+  const identity = identityFor("#checkout-button");
+  memory.recordPendingCandidate(identity, candidateFor("#new-checkout-button", "Checkout Now"));
+  const key = LocatorIdentity.serialiseIdentity(identity);
+  const { firstSeen, proposalId } = memory.getEntry(key).pendingCandidate;
+
+  const look = require("../../src/core/ReportManager").reviewLookup({ memory });
+  const event = { original: "#checkout-button", resolved: "#new-checkout-button" };
+  assert.deepEqual(look(event, "t25"), { state: "pending", proposedAt: firstSeen });
+
+  await memory.approve(key, { approvedBy: "qa-lead", proposalId });
+  assert.equal(look(event, "t25").state, "approved");
+  await memory.rollback(key, { expectedRevision: memory.getEntry(key)?.revision, actor: "qa-lead" });
+  assert.equal(look(event, "t25").state, "rolled_back");
+});

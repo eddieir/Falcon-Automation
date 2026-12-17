@@ -371,6 +371,7 @@ test("groupBy quarter: per-period counts, wrong-repair rate and incomplete label
     row("approve", "2026-04-11T00:00:00.000Z", "p3"),
     row("rollback", "2026-05-01T00:00:00.000Z", "p2"),
     row("reject", "2026-07-02T00:00:00.000Z", "p4"),
+    row("rollback", "2026-07-03T00:00:00.000Z", "p3"),
   ];
   const report = buildAccountability({
     since: "2026-02-01T00:00:00.000Z",
@@ -379,9 +380,9 @@ test("groupBy quarter: per-period counts, wrong-repair rate and incomplete label
     groupBy: "quarter",
   });
   assert.deepEqual(report.periods, [
-    { period: "2026-Q1", decided: 1, approved: 1, rejected: 0, rolledBack: 0, wrongRepairRate: 0, incomplete: true },
-    { period: "2026-Q2", decided: 2, approved: 2, rejected: 0, rolledBack: 1, wrongRepairRate: 0.5, incomplete: false },
-    { period: "2026-Q3", decided: 1, approved: 0, rejected: 1, rolledBack: 0, wrongRepairRate: "n/a", incomplete: false },
+    { period: "2026-Q1", decided: 1, approved: 1, rejected: 0, rolledBack: 0, approvalsRolledBack: 0, wrongRepairRate: 0, incomplete: true },
+    { period: "2026-Q2", decided: 2, approved: 2, rejected: 0, rolledBack: 1, approvalsRolledBack: 2, wrongRepairRate: 1, incomplete: false },
+    { period: "2026-Q3", decided: 1, approved: 0, rejected: 1, rolledBack: 1, approvalsRolledBack: 0, wrongRepairRate: "n/a", incomplete: false },
   ]);
   assert.equal(buildAccountability({ since: SINCE, now: NOW }).periods, undefined);
 });

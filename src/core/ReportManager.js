@@ -177,7 +177,7 @@ class ReportManager {
      * `required` claim into this path. Callers that need contract-derived
      * `required` for untrusted/merged rows MUST use `journeyEntries`.
      */
-    static buildReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], runId, duration, timings = null, verificationProvenance, journeyEntries, requireRevalidation, runSummary = null, requireApprovedHeals = false, healingLookup = null } = {}) {
+    static buildReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], runId, duration, timings = null, verificationProvenance, journeyEntries, requireRevalidation, runSummary = null, requireApprovedHeals = false, healingLookup = null, now = null } = {}) {
         if (!Array.isArray(tests) || !Array.isArray(uiIssues) || !Array.isArray(healingEvents) || !Array.isArray(pages)) {
             throw new TypeError("Report results, issues, healing events and pages must be arrays");
         }
@@ -287,7 +287,7 @@ class ReportManager {
         // Healed passes are their own category: a scenario that only passed
         // because a selector was repaired is not the same as a verified pass.
         // Additive: the block is absent when nothing healed and nothing was refused.
-        const healingNow = Date.parse(runId);
+        const healingNow = now ?? Date.parse(runId);
         const rawHealing = healingEvents.length > 0
             ? summarizeHealing(healingEvents, { lookup: healingLookup, now: Number.isFinite(healingNow) ? healingNow : Date.now() })
             : null;
@@ -357,13 +357,14 @@ class ReportManager {
      * was made (even while the run was still going) is reported with who and
      * when. Never throws: a store that cannot be read means "not reviewed".
      */
-    static reviewLookup() {
+    static reviewLookup(stores = {}) {
         const since = (v) => (typeof v === "string" ? { proposedAt: v } : {});
         return (event, tier) => {
             try {
                 if (tier === "t3") {
                     const HealingTrust = require("./AIHealer/HealingTrust");
-                    const rows = Array.isArray(HealingTrust.decisions) ? HealingTrust.decisions : [];
+                    const source = stores.decisions || HealingTrust.decisions;
+                    const rows = Array.isArray(source) ? source : [];
                     for (let i = rows.length - 1; i >= 0; i--) {
                         const r = rows[i];
                         if (r && r.original === event.original && r.suggested === event.resolved) {
@@ -374,11 +375,11 @@ class ReportManager {
                             };
                         }
                     }
-                    const pending = (typeof HealingTrust.list === "function" ? HealingTrust.list() : [])
+                    const pending = (stores.pending || (typeof HealingTrust.list === "function" ? HealingTrust.list() : []))
                         .find((p) => p && p.original === event.original && p.suggested === event.resolved);
                     return { state: "pending", ...since(pending?.firstSeen) };
                 }
-                const mem = require("./locator/sharedLocatorMemory").shared();
+                const mem = stores.memory || require("./locator/sharedLocatorMemory").shared();
                 for (const entry of Object.values(mem.list())) {
                     if (!entry || typeof entry !== "object") continue;
                     const hist = Array.isArray(entry.decisionHistory) ? entry.decisionHistory : [];

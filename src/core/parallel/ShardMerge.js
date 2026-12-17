@@ -378,6 +378,9 @@ async function merge({ inputDir, expectTotal, expectRunId, expectCommit, paths, 
         const timings = await readTimings(shards);
         const report = ReportManager.buildReport({
             tests, uiIssues: payload.uiIssues, healingEvents, coverage, pages, timings,
+            // Review state and waiting time come from the merged stores, not this process's defaults.
+            healingLookup: ReportManager.reviewLookup({ decisions: Array.isArray(dec) ? dec : [], pending: Object.values(pend.pending), memory: mem }),
+            now: Date.parse(ends[ends.length - 1]),
             runId, duration: `${(wallMs / 1000).toFixed(2)}s`,
             // WP-77H: shard rows carry no approval provenance; never BUSINESS_VERIFIED.
             verificationProvenance: "unproven",
