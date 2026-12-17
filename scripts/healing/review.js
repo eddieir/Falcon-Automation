@@ -5,7 +5,7 @@
  * node scripts/healing/review.js locator-list
  * node scripts/healing/review.js locator-show "<identity-key>"
  * node scripts/healing/review.js locator-approve "<identity-key>" "<proposal-id>"
- * node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>"
+ * node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>" "<reason>"
  * node scripts/healing/review.js locator-rollback "<identity-key>" "<revision>" ["note"]
  * node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>]
  *                                                [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>]
@@ -430,10 +430,10 @@ function renderMarkdown(report) {
     if (report.actors.length === 0) {
         lines.push("(no decided rows in window)");
     } else {
-        lines.push("| actor | decided | approved | rejected | reverted | median | p90 |");
-        lines.push("|---|---|---|---|---|---|---|");
+        lines.push("| actor | decided | approved | rejected | reverted | median | p90 | median dwell | p90 dwell |");
+        lines.push("|---|---|---|---|---|---|---|---|---|");
         for (const a of report.actors) {
-            lines.push(`| ${escapeMarkdownCell(a.actor)} | ${a.decided} | ${a.approved} | ${a.rejected} | ${a.reverted} | ${formatMs(a.medianMs)} | ${formatMs(a.p90Ms)} |`);
+            lines.push(`| ${escapeMarkdownCell(a.actor)} | ${a.decided} | ${a.approved} | ${a.rejected} | ${a.reverted} | ${formatMs(a.medianMs)} | ${formatMs(a.p90Ms)} | ${formatMs(a.medianDwellMs)} | ${formatMs(a.p90DwellMs)} |`);
         }
     }
     lines.push("");
@@ -847,11 +847,19 @@ async function main() {
 
         case "reject": {
             if (!arg) {
-                console.error('Usage: node scripts/healing/review.js reject "<selector>"');
+                console.error('Usage: node scripts/healing/review.js reject "<selector>" "<reason>"');
                 process.exitCode = 1;
                 return;
             }
-            const decision = getHealingTrust().reject(arg, { rejectedBy: "cli" });
+            let decision;
+            try {
+                decision = getHealingTrust().reject(arg, { rejectedBy: "cli", reason: secondArg });
+            } catch (error) {
+                if (!error || error.status !== 400) throw error;
+                console.error(`Rejection failed (400): ${error.message}. Usage: reject "<selector>" "<reason>"`);
+                process.exitCode = 1;
+                return;
+            }
             await getHealingTrust()._queue;
             if (!decision) {
                 console.error(`No pending entry for "${arg}".`);
@@ -905,6 +913,7 @@ async function main() {
             }
             entry.key = arg;
             printLocatorEntry(entry);
+            if (entry.pendingCandidate) getLocatorMemory().recordOpen(arg, entry.pendingCandidate.proposalId, "cli");
             return;
         }
 
@@ -912,8 +921,8 @@ async function main() {
         case "locator-reject":
         case "locator-rollback": {
             const kind = command.slice("locator-".length);
-            if (!arg || !secondArg) {
-                console.error(`Usage: node scripts/healing/review.js ${command} "<identity-key>" "<${kind === "rollback" ? "expected-revision" : "proposal-id"}>" ["note"]`);
+            if (!arg || !secondArg || (kind === "reject" && !thirdArg)) {
+                console.error(`Usage: node scripts/healing/review.js ${command} "<identity-key>" "<${kind === "rollback" ? "expected-revision" : "proposal-id"}>" ${kind === "reject" ? '"<reason>"' : '["note"]'}`);
                 process.exitCode = 1;
                 return;
             }
@@ -949,8 +958,8 @@ async function main() {
 
         default:
             console.error(
-                `Unknown command "${command}". Use: list | approve <selector> | reject <selector> | approve-all | `
-                + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> | locator-rollback <key> [note] | "
+                `Unknown command "${command}". Use: list | approve <selector> | reject <selector> <reason> | approve-all | `
+                + "locator-list | locator-show <key> | locator-approve <key> | locator-reject <key> <proposal-id> <reason> | locator-rollback <key> [note] | "
                 + "locator-report [--since=<Nd|ISO>] [--group-by=month|quarter] [--format=json|md] [--out=<file>] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors] | "
                 + "erase-actor <name> [--yes] | ledger-prune [--yes]",
             );

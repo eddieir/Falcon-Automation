@@ -674,7 +674,7 @@ test("healing trust approve writes to LocatorStore, clears pending, and records 
 test("healing trust reject discards the fix without ever touching LocatorStore", async (t) => {
   const { trust, added } = trustAt(t);
   trust.recordPending({ original: "#old", suggested: "#new" });
-  const decision = trust.reject("#old", { rejectedBy: "test" });
+  const decision = trust.reject("#old", { rejectedBy: "test", reason: "wrong element" });
   await trust._queue;
   assert.equal(added.length, 0);
   assert.deepEqual(trust.list(), []);
@@ -685,7 +685,7 @@ test("healing trust reject discards the fix without ever touching LocatorStore",
 test("healing trust approve/reject of an unknown selector is a no-op that returns null", (t) => {
   const { trust, added } = trustAt(t);
   assert.equal(trust.approve("#missing"), null);
-  assert.equal(trust.reject("#missing"), null);
+  assert.equal(trust.reject("#missing", { reason: "wrong element" }), null);
   assert.equal(added.length, 0);
 });
 
@@ -790,7 +790,7 @@ test("healing trust: approve/reject default decidedBy to \"dashboard\" when not 
   trust.recordPending({ original: "#a", suggested: "#a2" });
   const approved = trust.approve("#a");
   trust.recordPending({ original: "#b", suggested: "#b2" });
-  const rejected = trust.reject("#b");
+  const rejected = trust.reject("#b", { reason: "wrong element" });
   await trust._queue;
   assert.equal(approved.decidedBy, "dashboard");
   assert.equal(rejected.decidedBy, "dashboard");
@@ -812,10 +812,10 @@ test("healing trust: rejecting after approving (and vice versa) is a no-op — t
   const { trust, added } = trustAt(t);
   trust.recordPending({ original: "#a", suggested: "#a2" });
   trust.approve("#a");
-  assert.equal(trust.reject("#a"), null);
+  assert.equal(trust.reject("#a", { reason: "wrong element" }), null);
 
   trust.recordPending({ original: "#b", suggested: "#b2" });
-  trust.reject("#b");
+  trust.reject("#b", { reason: "wrong element" });
   assert.equal(trust.approve("#b"), null);
   await trust._queue;
   assert.deepEqual(added, [["#a", "#a2"]]); // #b was never approved
@@ -824,7 +824,7 @@ test("healing trust: rejecting after approving (and vice versa) is a no-op — t
 test("healing trust: approve/reject of an empty string original is a no-op, not a crash", (t) => {
   const { trust, added } = trustAt(t);
   assert.equal(trust.approve(""), null);
-  assert.equal(trust.reject(""), null);
+  assert.equal(trust.reject("", { reason: "wrong element" }), null);
   assert.equal(added.length, 0);
 });
 
@@ -842,7 +842,7 @@ test("healing trust: decisions ledger preserves insertion order across multiple 
   trust.recordPending({ original: "#2", suggested: "#2x" });
   trust.recordPending({ original: "#3", suggested: "#3x" });
   trust.approve("#2");
-  trust.reject("#1");
+  trust.reject("#1", { reason: "wrong element" });
   trust.approve("#3");
   await trust._queue;
   assert.deepEqual(
@@ -888,7 +888,7 @@ test("healing trust: selectors matching Object.prototype keys are tracked safely
   // The object itself must still behave like a normal object afterward —
   // no other selector's tracking was corrupted by the __proto__ write.
   assert.equal(Object.getPrototypeOf(trust.pending), Object.prototype);
-  assert.equal(trust.reject("constructor").decision, "rejected");
+  assert.equal(trust.reject("constructor", { reason: "wrong element" }).decision, "rejected");
   assert.equal(trust.list().length, 3);
 });
 
@@ -1080,7 +1080,7 @@ test("healing trust: unreviewedStale treats a missing/unparseable firstSeen as n
 test("healing trust: previouslyRejected identity requires an exact (original, suggested) pair match — no normalisation", async (t) => {
   const { trust } = trustAt(t);
   trust.recordPending({ original: "#old", suggested: "#new" });
-  trust.reject("#old");
+  trust.reject("#old", { reason: "wrong element" });
   await trust._queue;
 
   const exact = trust.recordPending({ original: "#old", suggested: "#new" });
@@ -1550,7 +1550,7 @@ test("healing trust: prototype-like selectors survive the full P13 lifecycle, in
   }
   assert.equal(trust.list().length, 3);
 
-  trust.reject("__proto__", { rejectedBy: "reviewer" });
+  trust.reject("__proto__", { rejectedBy: "reviewer", reason: "wrong element" });
   await trust._queue;
   const again = trust.recordPending({ original: "__proto__", suggested: "#fix-__proto__" });
   assert.equal(again.previouslyRejected.count, 1);
@@ -1742,7 +1742,7 @@ test("P13-20 FIX A: a second successful Tier 3 heal for the same selector increm
 test("P13-20 FIX B: previouslyRejected does not go stale once the original rejection ages out of the capped decisions ledger", async (t) => {
   const { trust } = trustAt(t);
   trust.recordPending({ original: "#old", suggested: "#new" });
-  trust.reject("#old");
+  trust.reject("#old", { reason: "wrong element" });
   await trust._queue;
 
   const entry = trust.recordPending({ original: "#old", suggested: "#new" });
@@ -1768,7 +1768,7 @@ test("P13-20 FIX B: previouslyRejected does not go stale once the original rejec
 test("P13-20 FIX B: the un-staled previouslyRejected does not come back after a reload either", async (t) => {
   const { trust } = trustAt(t);
   trust.recordPending({ original: "#old", suggested: "#new" });
-  trust.reject("#old");
+  trust.reject("#old", { reason: "wrong element" });
   await trust._queue;
   trust.recordPending({ original: "#old", suggested: "#new" });
   await trust._queue;

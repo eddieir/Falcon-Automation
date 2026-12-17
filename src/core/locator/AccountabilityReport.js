@@ -368,7 +368,10 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
   for (const row of ledgerRows) {
     if (row && row.kind === "approve" && typeof row.proposalId === "string") allApprovedIds.add(row.proposalId);
   }
+  const dwellByActor = new Map();
   for (const row of ledgerRows) {
+    // "open" rows feed dwell time on the decision row; they are not decisions.
+    if (row && row.kind === "open") continue;
     if (rowBudget <= 0) {
       skipped++;
       continue;
@@ -387,6 +390,10 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
 
     const actor = typeof row.actor === "string" ? row.actor : "(unknown)";
     const pid = typeof row.proposalId === "string" ? row.proposalId : null;
+    // Only the ledger carries dwell, so read it before the history dedup below.
+    if ((row.kind === "approve" || row.kind === "reject") && Number.isFinite(row.dwellMs) && row.dwellMs >= 0) {
+      dwellByActor.set(actor, [...(dwellByActor.get(actor) || []), row.dwellMs]);
+    }
     // Each history row cancels at most one ledger row, so two genuine decisions
     // that happen to be close together are both still counted.
     const times = seenKeys.get(rowKey(row.src, row.kind, actor, pid));
@@ -447,6 +454,8 @@ function buildAccountability({ entries = [], trustDecisions = [], since, now, th
       reverted: stats.reverted,
       medianMs: stats.ttd.length ? median(stats.ttd) : "n/a",
       p90Ms: stats.ttd.length ? p90(stats.ttd) : "n/a",
+      medianDwellMs: dwellByActor.has(actor) ? median(dwellByActor.get(actor)) : "n/a",
+      p90DwellMs: dwellByActor.has(actor) ? p90(dwellByActor.get(actor)) : "n/a",
     }))
     .sort((a, b) => a.actor.localeCompare(b.actor));
 

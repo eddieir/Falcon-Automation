@@ -381,7 +381,7 @@ test("reject() clears pendingCandidate without ever writing it to signature, and
   const key = LocatorIdentity.serialiseIdentity(identity);
   memory.recordPendingCandidate(identity, candidate);
 
-  const rejected = await memory.reject(key, { rejectedBy: "qa-lead", proposalId: memory.getEntry(key)?.pendingCandidate?.proposalId });
+  const rejected = await memory.reject(key, { rejectedBy: "qa-lead", reason: "wrong element", proposalId: memory.getEntry(key)?.pendingCandidate?.proposalId });
   assert.ok(rejected);
   assert.equal(rejected.pendingCandidate, null);
   assert.deepEqual(rejected.signature, groundTruth, "rejecting a candidate must never alter the existing trusted signature");
@@ -407,7 +407,7 @@ test("previouslyRejected is always recomputed from the rejection index, never tr
 
   assert.equal(memory.previouslyRejected(key, "#guess").count, 0);
   memory.recordPendingCandidate(identity, candidateFor("#guess", "Guess"));
-  await memory.reject(key, {proposalId: memory.getEntry(key)?.pendingCandidate?.proposalId});
+  await memory.reject(key, { reason: "wrong element", proposalId: memory.getEntry(key)?.pendingCandidate?.proposalId});
   assert.equal(memory.previouslyRejected(key, "#guess").count, 1);
 
   // Corrupting the in-memory entry (as if a stale cached field existed)
@@ -432,7 +432,7 @@ test("list() exposes the previously-rejected signal for a re-proposed candidate 
 
   const rejectedCandidate = candidateFor("#bad-guess", "Bad Guess");
   memory.recordPendingCandidate(identity, rejectedCandidate);
-  await memory.reject(key, { rejectedBy: "alice", proposalId: memory.getEntry(key)?.pendingCandidate?.proposalId });
+  await memory.reject(key, { rejectedBy: "alice", reason: "wrong element", proposalId: memory.getEntry(key)?.pendingCandidate?.proposalId });
   // Re-propose the IDENTICAL candidate selector — this is the AC-36 scenario:
   // an approver must see, from list() alone, that this was already rejected.
   memory.recordPendingCandidate(identity, rejectedCandidate);

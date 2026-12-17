@@ -334,7 +334,7 @@ test("confirmed: concurrent decide() calls on the same key are serialised and pe
   // consistent snapshot, never interleave partial state.
   const [approveResult, rejectResult] = await Promise.all([
     memory.decide("approve", key, { actor: "qa-lead", proposalId }),
-    memory.decide("reject", key, { actor: "qa-lead", proposalId }),
+    memory.decide("reject", key, { actor: "qa-lead", note: "wrong element", proposalId }),
   ]);
 
   const outcomes = [approveResult, rejectResult];
@@ -392,7 +392,7 @@ test("84 expiry: a proposal older than the window cannot be approved, but can be
   assert.equal(refused.currentRevision, memory.getEntry(key).revision);
   assert.equal(memory.getEntry(key).trust, "unproven", "an expired proposal must not change trust");
 
-  const rejected = await memory.decide("reject", key, { actor: "qa-lead", proposalId });
+  const rejected = await memory.decide("reject", key, { actor: "qa-lead", note: "wrong element", proposalId });
   assert.equal(rejected.ok, true, "an expired proposal can still be rejected");
 });
 

@@ -582,7 +582,7 @@ class LocatorMemory {
    * rejected" via `previouslyRejected()`. Returns `null` if there is no
    * entry or no pendingCandidate to reject.
    */
-  _applyReject(key, { rejectedBy = "dashboard", proposalId } = {}) {
+  _applyReject(key, { rejectedBy = "dashboard", proposalId, note } = {}) {
     if(this._decisionInProgress) return null;
     const entry = this.entries.get(key);
     if (!entry || !entry.pendingCandidate || (!proposalId || entry.pendingCandidate.proposalId !== proposalId)) return null;
@@ -590,7 +590,7 @@ class LocatorMemory {
     if(!V.string(rejectedBy,128)) return null;
     const candidateSelector = entry.pendingCandidate.selector;
     const now = new Date().toISOString();
-    const rejected = { ...entry, pendingCandidate: null, lastSeen: now, decisionHistory:this._boundedHistory([...(entry.decisionHistory || []),{kind:"reject",actor:rejectedBy,at:now,proposal:_clone(entry.pendingCandidate),priorTrust:entry.trust}]) };
+    const rejected = { ...entry, pendingCandidate: null, lastSeen: now, decisionHistory:this._boundedHistory([...(entry.decisionHistory || []),{kind:"reject",actor:rejectedBy,at:now,...(note?{note}:{}),proposal:_clone(entry.pendingCandidate),priorTrust:entry.trust}]) };
     this.entries.set(key, rejected);
 
     this.rejections.push({ identityKey: key, candidateSelector, rejectedBy, rejectedAt: now });
@@ -676,7 +676,7 @@ class LocatorMemory {
   }
 
   async approve(key,{approvedBy="dashboard",proposalId}={}) {const r=await this.decide("approve",key,{actor:approvedBy,proposalId});return r.ok?r.entry:null;}
-  async reject(key,{rejectedBy="dashboard",proposalId}={}) {const r=await this.decide("reject",key,{actor:rejectedBy,proposalId});return r.ok?r.entry:null;}
+  async reject(key,{rejectedBy="dashboard",proposalId,reason}={}) {const r=await this.decide("reject",key,{actor:rejectedBy,proposalId,note:reason});return r.ok?r.entry:null;}
   async rollback(key,{actor="dashboard",note,expectedRevision,proposalId}={}) {const r=await this.decide("rollback",key,{actor,note,expectedRevision,proposalId});return r.ok?r.entry:null;}
 
   getApprovedAlternatives(identity) {
@@ -709,8 +709,9 @@ class LocatorMemory {
   decide(kind,key,{proposalId,expectedRevision,actor="dashboard",note}={}) {
     const operation=async () => {
       const fail=(status,error,extra)=>({ok:false,status,entry:null,error,...extra});
-      if(!["approve","reject","rollback"].includes(kind) || !V.string(actor,128) || (note!==undefined && (typeof note!=="string" || note.length>500))) return fail(400,"invalid decision");
+      if(!["approve","reject","rollback"].includes(kind) || !V.string(actor,128) || (kind !== "reject" && note!==undefined && (typeof note!=="string" || note.length>500))) return fail(400,"invalid decision");
       if(kind !== "rollback" && !V.string(proposalId,64)) return fail(400,"proposalId required");
+      if(kind === "reject" && !ReviewLedger.cleanReason(note)) return fail(400,"a rejection reason of 1 to 500 characters is required");
       // Rollback is pinned to the whole-entry revision, never to a proposal
       // id. Accepting a proposal id here let a caller revoke an entry whose
       // state had moved on since they looked at it — discarding a newer,
@@ -740,7 +741,7 @@ class LocatorMemory {
       this.entries=new Map([...oldEntries].map(([k,v])=>[k,_clone(v)])); this.rejections=_clone(oldRejections);
       const persist=this._persist; this._persist=()=>Promise.resolve();
       let entry;
-      try {entry=kind==="approve"?this._applyApprove(key,{approvedBy:actor,proposalId}):kind==="reject"?this._applyReject(key,{rejectedBy:actor,proposalId}):this._applyRollback(key,{actor,note});}
+      try {entry=kind==="approve"?this._applyApprove(key,{approvedBy:actor,proposalId}):kind==="reject"?this._applyReject(key,{rejectedBy:actor,proposalId,note:ReviewLedger.cleanReason(note)}):this._applyRollback(key,{actor,note});}
       finally {this._persist=persist;}
       const stagedEntries=this.entries,stagedRejections=this.rejections,data=_clone(this._toPersistable());
       this.entries=oldEntries;this.rejections=oldRejections;this._queue=oldQueue;this._buildRejectionIndex();
@@ -749,8 +750,10 @@ class LocatorMemory {
       try {result=await this._writeState(data);} finally {this._decisionInProgress=false;}
       if(!result.ok) return fail(503,result.error);
       this.entries=stagedEntries;this.rejections=stagedRejections;this._buildRejectionIndex();
+      const dwellMs=kind==="rollback"?null:ReviewLedger.dwellFor({src:"t2",actor,ref:proposalId,since:expected&&expected.firstSeen},path.dirname(this.memoryPath));
       ReviewLedger.append({
-        src:"t2",kind,actor,at:new Date().toISOString(),
+        src:"t2",kind,actor,at:new Date().toISOString(),dwellMs,
+        reason:kind==="reject"?note:undefined,
         proposedAt:expected?expected.firstSeen:null,
         proposalId:proposalId??(expected&&expected.proposalId)??null,
       },path.dirname(this.memoryPath));
@@ -759,6 +762,13 @@ class LocatorMemory {
     const result=this._queue.catch(()=>{}).then(operation);
     this._queue=result.then(()=>undefined,()=>undefined);
     return result;
+  }
+
+  /** Note that `actor` opened the pending proposal's evidence. */
+  recordOpen(key, proposalId, actor) {
+    const pending = this.entries.get(key)?.pendingCandidate;
+    if (!pending || pending.proposalId !== proposalId) return false;
+    return ReviewLedger.recordOpen({ src: "t2", actor, ref: proposalId }, path.dirname(this.memoryPath));
   }
 
   /** Defensive copy of one entry by its canonical key, or `null`. */
@@ -873,7 +883,8 @@ class LocatorMemory {
     const eraseRow = (row) => {
       if (row && row.actor === name) {
         changed += 1;
-        return { ...row, actor: "erased" };
+        const { note: _note, ...rest } = row;
+        return { ...rest, actor: "erased" };
       }
       return row;
     };

@@ -364,6 +364,10 @@ test("--anonymize-actors replaces truncatedEntries store keys with entry-N, neve
   const dir = withTempDir(t);
   const memoryPath = path.join(dir, "locator_memory.json");
   const selector = "cli-anon-truncated";
+  // 55 approvals by one actor is past the default approval limit.
+  const limit = process.env.FALCON_REVIEW_BULK_LIMIT;
+  process.env.FALCON_REVIEW_BULK_LIMIT = "0";
+  t.after(() => { if (limit === undefined) delete process.env.FALCON_REVIEW_BULK_LIMIT; else process.env.FALCON_REVIEW_BULK_LIMIT = limit; });
   // Force a truncated entry: HISTORY_MAX (50) decisions on the same identity.
   const mem0 = new LocatorMemory({ memoryPath, env: { FALCON_LOCATOR_SALT: TEST_SALT } });
   const identity = identityFor(selector);

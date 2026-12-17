@@ -858,10 +858,30 @@ class Dashboard {
         app.post("/healing/reject", authLimiter, (req, res) => {
             const actor = this._authorizeAction(req, res, "healing.reject");
             if (!actor) return;
-            const { original } = req.body || {};
-            const decision = typeof original === "string" ? HealingTrust.reject(original, { rejectedBy: actor.id }) : null;
+            const { original, reason } = req.body || {};
+            let decision = null;
+            try {
+                decision = typeof original === "string" ? HealingTrust.reject(original, { rejectedBy: actor.id, reason }) : null;
+            } catch (error) {
+                if (error && error.status === 400) return res.status(400).json({ error: error.message });
+                throw error;
+            }
             if (!decision) return res.status(404).json({ error: "No pending healing entry for that selector." });
             res.json(decision);
+        });
+
+        // A reviewer opened a proposal's evidence; feeds dwell time. Only
+        // someone who may reject it can record that.
+        app.post("/review/open", authLimiter, (req, res) => {
+            const { kind, key, proposalId, original } = req.body || {};
+            if (kind !== "locator" && kind !== "healing") return res.status(400).json({ error: "Unknown review kind." });
+            const actor = this._authorizeAction(req, res, `${kind}.reject`);
+            if (!actor) return;
+            const recorded = kind === "locator"
+                ? typeof key === "string" && this._locatorMemory.recordOpen(key, proposalId, actor.id)
+                : typeof original === "string" && HealingTrust.recordOpen(original, actor.id);
+            if (!recorded) return res.status(404).json({ error: "No pending proposal." });
+            res.json({ ok: true });
         });
 
         // Phase 9 — flaky-test detection. Same token gate and rate limiter
@@ -1036,7 +1056,9 @@ class Dashboard {
             app.post(`/locator/${kind}`, authLimiter, async (req, res) => {
                 const { key, proposalId, expectedRevision, note } = req.body || {};
                 if (typeof key !== "string") return res.status(400).json({ error: "An identity key is required." });
-                const cleanNote = typeof note === "string" ? note : undefined;
+                const { reason } = req.body || {};
+                const text = kind === "reject" ? reason : note;
+                const cleanNote = typeof text === "string" ? text : undefined;
                 // Separation of duties (locator.rollback): an approver may
                 // not roll back their own approval. The `approvedBy`
                 // context comes from the entry's own recorded history —

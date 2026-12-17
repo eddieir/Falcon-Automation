@@ -8,6 +8,9 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ## Unreleased
 
+- **Breaking, review:** rejecting a proposal now needs a reason of 1 to 500 characters in the CLI, the dashboard and the API (400 without one). The reason is stored in the review ledger.
+- **Breaking, review:** the approval rate limit is on by default: with `FALCON_REVIEW_BULK_LIMIT` blank, one actor's 21st approval within 60 minutes is refused. Set `0` to turn it off. It fails open if the ledger cannot be read and is not a security control.
+- **Review:** opening a proposal's evidence (dashboard "Evidence", CLI `locator-show`) records the time, and `locator-report` shows median and p90 dwell per actor.
 - **Reports:** each unapproved heal in `test-report.json` carries `proposedAt` and `waitingMs`, and the summary, console line, run history and history CSV carry the oldest wait (`healedUnapprovedOldestWaitingMs`).
 - **Reports:** `locator-report --group-by=month|quarter` adds per-period approved, rejected and rolled-back counts and a wrong-repair rate (the share of that period's approvals later rolled back). Periods the data may not fully cover are marked incomplete.
 - **Breaking, review:** a pending proposal's age and expiry now run from when it was first proposed, not from when it was last seen, so a recurring heal expires. AI-fix (Tier 3) proposals now expire too, set by `FALCON_HEALING_PROPOSAL_TTL_DAYS` (blank falls back to `FALCON_LOCATOR_PROPOSAL_TTL_DAYS`, then 30). On upgrade, proposals first seen longer ago than the TTL expire at once and can only be rejected; `FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0` turns expiry off for both (unless the Tier 3 variable is set). AI-fix decisions that carry a proposal time now report time-to-decision.

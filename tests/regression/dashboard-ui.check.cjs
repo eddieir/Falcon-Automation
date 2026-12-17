@@ -14,7 +14,7 @@ const { root } = require("./helpers.cjs");
  * return; `fetchCalls` records every call made so tests can assert on the
  * method, URL, headers, and body the shipped code actually sent.
  */
-function dashboardUI({ fetchImpl, search = "" } = {}) {
+function dashboardUI({ fetchImpl, search = "", promptAnswer = "wrong element" } = {}) {
   const handlers = {},
     nodes = new Map(),
     rows = [],
@@ -79,6 +79,7 @@ function dashboardUI({ fetchImpl, search = "" } = {}) {
       return (fetchImpl || defaultFetch)(url, options);
     },
     alert: (msg) => alerts.push(msg),
+    prompt: () => promptAnswer,
   });
   return { handlers, nodes, rows, fetchCalls, alerts, storageWrites, ioCalls };
 }
@@ -351,8 +352,15 @@ test("Phase 8: reject button POSTs to /healing/reject with the selector", async 
   const { nodes, fetchCalls } = dashboardUI();
   const button = await clickHealingButton(nodes, { action: "reject", selector: "#broken" });
   assert.equal(fetchCalls[0].url, "/healing/reject");
-  assert.deepEqual(JSON.parse(fetchCalls[0].options.body), { original: "#broken" });
+  assert.deepEqual(JSON.parse(fetchCalls[0].options.body), { original: "#broken", reason: "wrong element" });
   assert.equal(button.disabled, true);
+});
+
+test("Phase 8: rejecting without a reason sends nothing and leaves the button enabled", async () => {
+  const { nodes, fetchCalls } = dashboardUI({ promptAnswer: null });
+  const button = await clickHealingButton(nodes, { action: "reject", selector: "#broken" });
+  assert.equal(fetchCalls.filter((c) => c.url === "/healing/reject").length, 0);
+  assert.notEqual(button.disabled, true);
 });
 
 test("Phase 8: without a token, no auth header is sent", async () => {

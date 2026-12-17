@@ -47,13 +47,20 @@ async function approveFresh(memory, identity, signature, selector, actor) {
   return memory.decide("approve", key, { actor, proposalId });
 }
 
-test("off by default: FALCON_REVIEW_BULK_LIMIT unset never refuses approvals", async (t) => {
+for (const [label, value] of [["blank", ""], ["unset", undefined], ["invalid", "lots"]]) {
+  test(`a ${label} FALCON_REVIEW_BULK_LIMIT refuses the 21st approval in the window`, async (t) => {
+    const { memory, identity, signature } = setup(t);
+    await withEnv("FALCON_REVIEW_BULK_LIMIT", value, async () => {
+      for (let i = 0; i < 20; i++) assert.equal((await approveFresh(memory, identity, signature, `#s${i}`, "alice")).ok, true);
+      assert.equal((await approveFresh(memory, identity, signature, "#s20", "alice")).status, 429);
+    });
+  });
+}
+
+test("FALCON_REVIEW_BULK_LIMIT=0 turns the limit off", async (t) => {
   const { memory, identity, signature } = setup(t);
-  await withEnv("FALCON_REVIEW_BULK_LIMIT", undefined, async () => {
-    for (let i = 0; i < 12; i++) {
-      const r = await approveFresh(memory, identity, signature, `#s${i}`, "alice");
-      assert.equal(r.ok, true, JSON.stringify(r));
-    }
+  await withEnv("FALCON_REVIEW_BULK_LIMIT", "0", async () => {
+    for (let i = 0; i < 22; i++) assert.equal((await approveFresh(memory, identity, signature, `#s${i}`, "alice")).ok, true);
   });
 });
 
@@ -87,7 +94,7 @@ test("the limit does not apply to reject or rollback", async (t) => {
 
     const entry2 = memory.recordPendingCandidate(identity, { selector: "#z1", signature });
     await memory._queue;
-    const rejected = await memory.decide("reject", key, { actor: "dana", proposalId: entry2.pendingCandidate.proposalId });
+    const rejected = await memory.decide("reject", key, { actor: "dana", note: "wrong element", proposalId: entry2.pendingCandidate.proposalId });
     assert.equal(rejected.ok, true, JSON.stringify(rejected));
 
     const current = memory.getEntry(key);
@@ -123,7 +130,7 @@ test("HealingTrust.approve is rate limited the same way, and reject is not", asy
     assert.ok(trust.list().some((e) => e.original === "#b"), "the refused entry stays pending");
 
     trust.recordPending({ original: "#c", suggested: "#c-fixed" });
-    const rejected = trust.reject("#c", { rejectedBy: "erin" });
+    const rejected = trust.reject("#c", { rejectedBy: "erin", reason: "wrong element" });
     assert.equal(rejected && rejected.decision, "rejected");
   });
   await trust._queue;
@@ -179,3 +186,70 @@ function withEnvSync(name, value, fn) {
   process.env[name] = value;
   try { return fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; }
 }
+
+test("a rejection needs a reason of 1 to 500 characters, and the ledger keeps it with the dwell time", async (t) => {
+  const { memory, identity, signature, ledgerPath } = setup(t);
+  const key = LocatorIdentity.serialiseIdentity(identity);
+  const { pendingCandidate } = memory.recordPendingCandidate(identity, { selector: "#r1", signature });
+  await memory._queue;
+  const { proposalId } = pendingCandidate;
+  for (const note of [undefined, "   ", "x".repeat(501)]) {
+    assert.equal((await memory.decide("reject", key, { actor: "dana", proposalId, note })).status, 400);
+  }
+  assert.equal(memory.recordOpen(key, proposalId, "dana"), true);
+  assert.equal(memory.recordOpen(key, "not-the-pending-one", "dana"), false);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.equal((await memory.decide("reject", key, { actor: "dana", proposalId, note: " wrong element " })).ok, true);
+  const rows = fs.readFileSync(ledgerPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(rows.map((r) => r.kind), ["open", "reject"]);
+  assert.equal(rows[1].reason, "wrong element");
+  assert.ok(rows[1].dwellMs >= 10, String(rows[1].dwellMs));
+  assert.equal(memory.getEntry(key).decisionHistory.at(-1).note, "wrong element");
+
+  const ledger = require(path.join(root, "src/core/locator/ReviewLedger.js")).readRows(ledgerPath);
+  const { buildAccountability } = require(path.join(root, "src/core/locator/AccountabilityReport.js"));
+  const report = buildAccountability({ since: new Date(Date.now() - 60000).toISOString(), now: new Date(Date.now() + 1000).toISOString(), entries: Object.values(memory.list()), ledger: { present: true, ...ledger } });
+  const dana = report.actors.find((a) => a.actor === "dana");
+  assert.deepEqual([dana.rejected, dana.medianDwellMs, dana.p90DwellMs], [1, rows[1].dwellMs, rows[1].dwellMs]);
+  assert.equal(report.counts.decided, 1, "the open row is not counted as a decision");
+});
+
+test("HealingTrust.reject refuses a missing reason and records dwell from an open", async (t) => {
+  const dir = temp();
+  HealingTrust.pendingPath = path.join(dir, "pending.json");
+  HealingTrust.decisionsPath = path.join(dir, "decisions.json");
+  HealingTrust._reload();
+  const ledgerPath = path.join(dir, "ledger.jsonl");
+  const old = process.env.FALCON_TEST_REVIEW_LEDGER_PATH;
+  process.env.FALCON_TEST_REVIEW_LEDGER_PATH = ledgerPath;
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (old === undefined) delete process.env.FALCON_TEST_REVIEW_LEDGER_PATH;
+    else process.env.FALCON_TEST_REVIEW_LEDGER_PATH = old;
+  });
+  HealingTrust.recordPending({ original: "#d", suggested: "#d-fixed" });
+  assert.throws(() => HealingTrust.reject("#d", { rejectedBy: "erin" }), (error) => error.status === 400);
+  assert.equal(HealingTrust.recordOpen("#d", "erin"), true);
+  const decision = HealingTrust.reject("#d", { rejectedBy: "erin", reason: "wrong element" });
+  assert.equal(decision.reason, "wrong element");
+  const last = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim().split("\n").at(-1));
+  assert.equal(last.reason, "wrong element");
+  assert.ok(Number.isInteger(last.dwellMs) && last.dwellMs >= 0);
+  await HealingTrust._queue;
+});
+
+test("erase-actor removes the actor's reasons, and reopening the same evidence adds one row", async (t) => {
+  const { memory, identity, signature, ledgerPath } = setup(t);
+  const key = LocatorIdentity.serialiseIdentity(identity);
+  const { pendingCandidate } = memory.recordPendingCandidate(identity, { selector: "#e1", signature });
+  await memory._queue;
+  const { proposalId } = pendingCandidate;
+  for (let i = 0; i < 5; i++) assert.equal(memory.recordOpen(key, proposalId, "dana"), true);
+  assert.equal((await memory.decide("reject", key, { actor: "dana", proposalId, note: "ask Dana Smith" })).ok, true);
+  assert.equal(fs.readFileSync(ledgerPath, "utf8").trim().split("\n").length, 2);
+  require(path.join(root, "src/core/locator/ReviewLedger.js")).eraseActor("dana", path.dirname(ledgerPath));
+  memory.eraseActor("dana");
+  await memory._queue;
+  assert.ok(!fs.readFileSync(ledgerPath, "utf8").includes("Dana Smith"));
+  assert.ok(!JSON.stringify(memory.list()).includes("Dana Smith"));
+});

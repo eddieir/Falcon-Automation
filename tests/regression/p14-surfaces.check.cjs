@@ -212,7 +212,7 @@ test("locator routes: reject discards the candidate and leaves trust untouched",
   await d._locatorMemory._queue;
   const key = LocatorIdentity.serialiseIdentity(identity);
 
-  const reject = await httpJSON(d.port, "POST", "/locator/reject", auth, { key, proposalId: d._locatorMemory.getEntry(key)?.pendingCandidate?.proposalId });
+  const reject = await httpJSON(d.port, "POST", "/locator/reject", auth, { key, reason: "wrong element", proposalId: d._locatorMemory.getEntry(key)?.pendingCandidate?.proposalId });
   assert.equal(reject.statusCode, 200);
   assert.equal(reject.body.trust, "unproven");
   assert.equal(reject.body.pendingCandidate, null);
@@ -258,7 +258,7 @@ test("locator routes: acting on a key that doesn't exist returns 404, not a sile
 
   const approve = await httpJSON(d.port, "POST", "/locator/approve", auth, { key: "never-existed", proposalId: "absent", expectedRevision: "absent" });
   assert.equal(approve.statusCode, 404);
-  const reject = await httpJSON(d.port, "POST", "/locator/reject", auth, { key: "never-existed", proposalId: "absent", expectedRevision: "absent" });
+  const reject = await httpJSON(d.port, "POST", "/locator/reject", auth, { key: "never-existed", reason: "wrong element", proposalId: "absent", expectedRevision: "absent" });
   assert.equal(reject.statusCode, 404);
   const rollback = await httpJSON(d.port, "POST", "/locator/rollback", auth, { key: "never-existed", proposalId: "absent", expectedRevision: "absent" });
   assert.equal(rollback.statusCode, 404);
@@ -411,7 +411,7 @@ test("CLI: locator-reject discards the candidate; locator-rollback revokes and b
     mem.recordPendingCandidate(identity, candidateFor("[data-testid=nope]", "Nope"));
   });
 
-  const reject = runCLI(["locator-reject", key, decisionToken(memoryPath, key)], memoryPath);
+  const reject = runCLI(["locator-reject", key, decisionToken(memoryPath, key), "wrong element"], memoryPath);
   assert.equal(reject.status, 0);
   assert.match(reject.stdout, /Persisted reject decision/);
 
@@ -647,7 +647,7 @@ test("locator decisions require the displayed proposal and reject a replacement 
   const missing = await httpJSON(d.port, "POST", "/locator/approve", auth, { key });
   assert.equal(missing.statusCode, 400);
   for (const kind of ["approve", "reject"]) {
-    const stale = await httpJSON(d.port, "POST", `/locator/${kind}`, auth, { key, proposalId: first });
+    const stale = await httpJSON(d.port, "POST", `/locator/${kind}`, auth, { key, proposalId: first, reason: "wrong element" });
     assert.equal(stale.statusCode, 409);
     assert.equal(d._locatorMemory.getEntry(key).pendingCandidate.selector, "#proposal-b");
   }

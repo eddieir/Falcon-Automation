@@ -120,7 +120,7 @@ async function memoryWith(dir, name, scope, decisions) {
   for (const kind of decisions) {
     const entry = memory.getEntry(key);
     const result = await memory.decide(kind, key, {
-      proposalId: entry.pendingCandidate?.proposalId, expectedRevision: entry.revision,
+      proposalId: entry.pendingCandidate?.proposalId, expectedRevision: entry.revision, note: "wrong element",
     });
     assert.equal(result.ok, true, result.error);
   }
