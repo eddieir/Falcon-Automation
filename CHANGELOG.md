@@ -10,13 +10,6 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 Since 1.1.2, Falcon records who approved each repair, how long it waited and whether it was later undone, and no longer lets a healed pass look like a verified one.
 
-### Before you upgrade
-
-- **Dashboard roles are on by default.** Without `DASHBOARD_IDENTITIES`, approve, reject, roll back, delete and quarantine answer 401. See [Dashboard roles](docs/technical-reference.md#dashboard-roles). `DASHBOARD_RBAC_MODE=off` keeps the old shared token.
-- **Old proposals expire.** A proposal's age now runs from when it was first proposed, so those older than the TTL (30 days) expire at once and can only be rejected. `FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0` turns expiry off.
-- **Rejecting needs a reason** of 1 to 500 characters (CLI, dashboard and API).
-- **Approvals are limited** to 20 per actor in 60 minutes. `FALCON_REVIEW_BULK_LIMIT=0` turns the limit off.
-
 ### Added
 
 - **Healed results as their own category.** `test-report.json` gains a `healing` block and `summary.healed` / `summary.healedUnapproved`, listing each heal with its evidence and approval state, plus refusals and their reasons. Run history and the history CSV carry the same trends. `FALCON_REQUIRE_APPROVED_HEALS=1` turns a pass resting on unapproved heals into PARTIAL. See [healed results](docs/healed-results-review.md).
@@ -25,6 +18,17 @@ Since 1.1.2, Falcon records who approved each repair, how long it waited and whe
 - **Decision ledger** (`data/review_ledger.jsonl`), with retention, `ledger-prune` and `erase-actor` to remove a reviewer's name and rejection reasons.
 - **Dashboard:** role-based access (viewer, reviewer, approver, admin) with each decision attributed to a person; "Healed, unreviewed" and "Declined to guess" tiles; an "Evidence" panel on pending proposals.
 - **Repository tools** (source checkout only, not in the npm package): ROI/TCO calculator, opt-in live provider check, external healing accuracy and cross-product benchmark harnesses. No live or external results are claimed.
+
+### Upgrading from 1.1.x
+
+Exploring and running tests needs no new setup. 1.2.0 tightens how repairs are reviewed, and most of it can be switched back:
+
+| What's safer now | What you might need to do | To switch it off |
+| --- | --- | --- |
+| Dashboard decisions are tied to a named person | Set `DASHBOARD_IDENTITIES` ([setup](docs/technical-reference.md#dashboard-roles)), or those actions answer 401 | `DASHBOARD_RBAC_MODE=off` |
+| Stale repair proposals can no longer be approved | Review pending ones before upgrading; those first proposed over 30 days ago expire | `FALCON_LOCATOR_PROPOSAL_TTL_DAYS=0` |
+| Every rejection records why | Pass a reason of 1 to 500 characters; scripts that reject without one now fail | No switch |
+| Bulk approval is slowed to 20 per person per hour | Raise the limit if you approve in batches | `FALCON_REVIEW_BULK_LIMIT=0` |
 
 ### Improved
 
