@@ -17,6 +17,7 @@ Since 1.1.2, Falcon records who approved each repair, how long it waited and whe
 - **Repair accountability report** (`locator-report`, `npm run healing:report`): decided, approved, rejected and reverted counts, time-to-decision, dwell time and a warning on bursts of fast approvals, per actor. `--group-by=month|quarter` adds a wrong-repair rate; `--anonymize-actors` pseudonymises names.
 - **Decision ledger** (`data/review_ledger.jsonl`), with retention, `ledger-prune` and `erase-actor` to remove a reviewer's name and rejection reasons.
 - **Dashboard:** role-based access (viewer, reviewer, approver, admin) with each decision attributed to a person; "Healed, unreviewed" and "Declined to guess" tiles; an "Evidence" panel on pending proposals.
+- **Tests:** a removed-or-hidden-control suite checks that Falcon fails the test, clicks nothing and proposes nothing when a look-alike button is left behind, and still proposes a repair when a control only moved.
 - **Repository tools** (source checkout only, not in the npm package): ROI/TCO calculator, opt-in live provider check, external healing accuracy and cross-product benchmark harnesses. No live or external results are claimed.
 
 ### Upgrading from 1.1.x
