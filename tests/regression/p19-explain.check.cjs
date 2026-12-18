@@ -133,6 +133,7 @@ test("dashboard: hostile selector is inert; keyboard approve of a stale proposal
   const alerts = [];
   page.on("dialog", async (dialog) => { alerts.push(dialog.message()); await dialog.accept(); });
   await page.goto(`http://localhost:${d.port}/`);
+  await page.locator("#nav-review").click();
 
   const approve = page.getByRole("button", { name: /^Approve candidate for/ });
   await approve.waitFor();

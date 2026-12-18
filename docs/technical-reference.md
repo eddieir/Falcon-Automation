@@ -185,7 +185,7 @@ remain available for inspecting and recording old decisions, but an old approval
 make a selector eligible for replay. Migrate by collecting fresh evidence in the intended scope
 and reviewing the resulting locator proposal.
 
-Use the dashboard's locator panel, or the CLI:
+Use the dashboard's Healing review view, or the CLI:
 
 ```sh
 node scripts/healing/review.js locator-list
@@ -210,6 +210,12 @@ A pending proposal's age runs from when it was first proposed, not from when it 
 Locator proposals expire after `FALCON_LOCATOR_PROPOSAL_TTL_DAYS` (default 30). AI-fix (Tier 3)
 proposals use `FALCON_HEALING_PROPOSAL_TTL_DAYS`, falling back to the locator value when blank.
 An expired proposal can only be rejected. `0` turns expiry off.
+
+### Dashboard layout
+
+The dashboard has a left navigation with six views: Overview (status donut, what needs attention, run details), Tests (the live event feed, filterable by result), Healing review (Tier 3 fixes and scoped locator proposals, with a count badge for what awaits review), Flaky tests, Coverage and History. The summary tiles stay visible in every view. History is requested only when its view is opened. The theme follows the system setting, and the "Theme" button overrides it; that choice is the only thing the dashboard stores in the browser. A phone-sized screen turns the navigation into a scrolling bar.
+
+The views show what the live events carry. There are no per-test detail pages, suite tree or timeline.
 
 ### Dashboard roles
 
@@ -382,7 +388,7 @@ changed. Falcon refuses outright in that case, by a structural rule that reads n
 confidence floor nor the margin, so it cannot be tuned away later.
 
 **A candidate accepted here is not trusted.** It is recorded as a proposal and only becomes trusted
-evidence when a human approves it, through the dashboard's locator panel or
+evidence when a human approves it, through the dashboard's Healing review view or
 `node scripts/healing/review.js locator-list`. Trust comes from a successful interaction using the developer's selector or an explicit
 approval of the current scoped proposal. A successful approved replay retains that approval; it
 does not manufacture a new proposal. Rolling an entry back marks it revoked with an attributed audit record and keeps
@@ -890,7 +896,7 @@ Every healing attempt, across all three tiers, is already recorded by `HealingRe
 
 A pending Tier 3 fix can be reviewed and decided on two ways:
 
-- **The live dashboard's "Healing trust" panel** (`localhost:3000`, or wherever `DASHBOARD_PORT` points): lists every fix awaiting review with its suggested replacement, description, Tier 3 invocation count, and rejection history (if any), with **Approve**/**Reject** buttons. Backed by `GET /healing/pending`, `GET /healing/trend`, `POST /healing/approve`, and `POST /healing/reject`, gated by the same `DASHBOARD_TOKEN` and rate limiter as `/emit` and `/events`.
+- **The live dashboard's "Healing review" view (the "Healing trust" section)** (`localhost:3000`, or wherever `DASHBOARD_PORT` points): lists every fix awaiting review with its suggested replacement, description, Tier 3 invocation count, and rejection history (if any), with **Approve**/**Reject** buttons. Backed by `GET /healing/pending`, `GET /healing/trend`, `POST /healing/approve`, and `POST /healing/reject`, gated by the same `DASHBOARD_TOKEN` and rate limiter as `/emit` and `/events`.
 - **`scripts/healing/review.js`**, for headless environments where the dashboard isn't open:
 
   ```sh
