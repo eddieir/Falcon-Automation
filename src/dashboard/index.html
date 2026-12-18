@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Falcon Live Dashboard</title>
 <script src="/socket.io/socket.io.js"></script>
-<script id="theme-init">try{var t=localStorage.getItem("falcon_dashboard_theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script id="theme-init">try{const t=localStorage.getItem("falcon_dashboard_theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <style>
   :root {
     --bg:        #0d1117;
@@ -688,6 +688,7 @@
   }
   #main { min-width: 0; }
   .view { display: none; }
+  .view:focus { outline: none; }
   .view.active { display: block; }
   .view > section, .view > div { margin-bottom: 8px; }
 
@@ -731,20 +732,20 @@
 
   @media (max-width: 820px) {
     #app { grid-template-columns: 1fr; }
-    #sidebar { position: static; height: auto; flex-direction: row; align-items: center; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 12px; }
+    #sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 8px 12px; }
     #brand { display: none; }
-    #sidebar nav { flex-direction: row; }
+    #sidebar nav { flex-direction: row; flex-wrap: wrap; }
     .nav-item { white-space: nowrap; width: auto; }
     .sidebar-spacer { display: none; }
     #theme-toggle { margin: 0; white-space: nowrap; }
   }
-  @media (prefers-reduced-motion: reduce) { .bar-segment { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <div id="app">
 <aside id="sidebar">
-  <div id="brand">🦅 Falcon</div>
+  <div id="brand"><span aria-hidden="true">🦅</span> Falcon</div>
   <nav aria-label="Dashboard views">
     <button type="button" class="nav-item active" id="nav-overview" data-view="overview" aria-current="page">Overview</button>
     <button type="button" class="nav-item" id="nav-tests" data-view="tests">Tests</button>
@@ -754,12 +755,12 @@
     <button type="button" class="nav-item" id="nav-history" data-view="history">History</button>
   </nav>
   <div class="sidebar-spacer"></div>
-  <button type="button" id="theme-toggle" aria-label="Switch between light and dark theme">Theme: dark</button>
+  <button type="button" id="theme-toggle">Theme: dark</button>
 </aside>
 <div id="main">
 <header>
   <div id="status-dot"></div>
-  <h1>🦅 Falcon Live Dashboard</h1>
+  <h1><span aria-hidden="true">🦅</span> Falcon Live Dashboard</h1>
   <span id="status-label">Connecting…</span>
   <div class="spacer"></div>
   <span id="run-time">–</span>
@@ -785,7 +786,7 @@
   </div>
 </div>
 
-<section class="view active" id="view-overview" aria-label="Overview">
+<section tabindex="-1" class="view active" id="view-overview" aria-label="Overview">
 <div id="overview-grid">
   <div class="widget">
     <h2>Status</h2>
@@ -807,7 +808,7 @@
 </div>
 </section>
 
-<section class="view" id="view-coverage" aria-label="Coverage">
+<section tabindex="-1" class="view" id="view-coverage" aria-label="Coverage">
 <div id="coverage-section">
   <div id="coverage-header">
     <span>Coverage</span>
@@ -821,7 +822,7 @@
 </div>
 </section>
 
-<section class="view" id="view-review" aria-label="Healing review">
+<section tabindex="-1" class="view" id="view-review" aria-label="Healing review">
 <div id="healing-section">
   <div id="healing-header">
     <span>Healing trust — awaiting review</span>
@@ -854,7 +855,7 @@
 </div>
 </section>
 
-<section class="view" id="view-flaky" aria-label="Flaky tests">
+<section tabindex="-1" class="view" id="view-flaky" aria-label="Flaky tests">
 <div id="flaky-section">
   <div id="flaky-header">
     <span>Flaky tests</span>
@@ -865,7 +866,7 @@
 </div>
 </section>
 
-<section class="view" id="view-history" aria-label="Run history">
+<section tabindex="-1" class="view" id="view-history" aria-label="Run history">
 <details id="history-panel">
 <summary id="history-summary">Run history</summary>
 <div id="history-section">
@@ -887,14 +888,14 @@
 </details>
 </section>
 
-<section class="view" id="view-tests" aria-label="Tests">
+<section tabindex="-1" class="view" id="view-tests" aria-label="Tests">
 <div id="feed-filters" role="group" aria-label="Filter events">
-  <button type="button" class="chip active" id="chip-all" data-filter="all">All</button>
-  <button type="button" class="chip" id="chip-fail" data-filter="fail">Failed</button>
-  <button type="button" class="chip" id="chip-heal" data-filter="heal">Healed</button>
-  <button type="button" class="chip" id="chip-pass" data-filter="pass">Passed</button>
-  <button type="button" class="chip" id="chip-skip" data-filter="skip">Skipped</button>
-  <button type="button" class="chip" id="chip-quarantine" data-filter="quarantine">Quarantined</button>
+  <button type="button" class="chip active" id="chip-all" aria-pressed="true" data-filter="all">All</button>
+  <button type="button" class="chip" id="chip-fail" aria-pressed="false" data-filter="fail">Failed</button>
+  <button type="button" class="chip" id="chip-heal" aria-pressed="false" data-filter="heal">Healed</button>
+  <button type="button" class="chip" id="chip-pass" aria-pressed="false" data-filter="pass">Passed</button>
+  <button type="button" class="chip" id="chip-skip" aria-pressed="false" data-filter="skip">Skipped</button>
+  <button type="button" class="chip" id="chip-quarantine" aria-pressed="false" data-filter="quarantine">Quarantined</button>
 </div>
 <div id="feed-section">
   <div id="feed-header">
@@ -931,8 +932,14 @@
       if (v === name) { view.classList.add("active"); nav.classList.add("active"); } else { view.classList.remove("active"); nav.classList.remove("active"); }
       if (typeof nav.setAttribute === "function") { if (v === name) nav.setAttribute("aria-current", "page"); else nav.removeAttribute("aria-current"); }
     }
-    if (fromUser) { try { history.replaceState(null, "", "#" + name); } catch {} }
-    if (name === "history") refreshHistory();
+    if (fromUser) {
+      try { history.replaceState(null, "", "#" + name); } catch {}
+      // The button that was used may be hidden now, so keyboard and screen-reader users land on the new view.
+      const target = $("view-" + name);
+      if (typeof target.focus === "function") target.focus();
+    }
+    // Opening the panel fires its "toggle" listener, which loads the history once.
+    if (name === "history") $("history-panel").open = true;
   }
 
   function renderDonut() {
@@ -950,7 +957,7 @@
       }
     }
     const pct = total > 0 ? Math.round(state.pass / total * 100) + "%" : "–";
-    const label = total > 0 ? "Status: " + parts.map((p) => `${p[2]} ${p[1].toLowerCase()}`).join(", ") : "No results yet";
+    const label = total > 0 ? "Status: " + parts.filter((p) => p[2] > 0).map((p) => `${p[2]} ${p[1].toLowerCase()}`).join(", ") : "No results yet";
     el.innerHTML = `<svg viewBox="0 0 140 140" role="img" aria-label="${label}"><circle class="donut-track" cx="70" cy="70" r="${R}"/>${segs}<text class="donut-pct" x="70" y="68">${pct}</text><text class="donut-sub" x="70" y="86">passed</text></svg>`;
     $("donut-legend").innerHTML = parts.map(([key, name, n]) => `<li class="l-${key}">${name}: ${n}${total > 0 ? ` (${Math.round(n / total * 100)}%)` : ""}</li>`).join("");
   }
@@ -2134,7 +2141,9 @@
     $("chip-" + chip).addEventListener("click", () => {
       $("feed").dataset.filter = chip;
       for (const other of FEED_FILTERS) {
-        if (other === chip) $("chip-" + other).classList.add("active"); else $("chip-" + other).classList.remove("active");
+        const el = $("chip-" + other);
+        if (other === chip) el.classList.add("active"); else el.classList.remove("active");
+        if (typeof el.setAttribute === "function") el.setAttribute("aria-pressed", other === chip ? "true" : "false");
       }
     });
   }

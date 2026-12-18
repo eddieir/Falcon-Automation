@@ -86,6 +86,18 @@ test("navigation works from the keyboard and every control has an accessible nam
     assert.ok((await page.locator(sel).innerText()).trim().length > 0, `${sel} has text`);
   }
   assert.equal(await page.locator("nav").getAttribute("aria-label"), "Dashboard views");
+  assert.equal(await page.locator("#theme-toggle").getAttribute("aria-label"), null, "the visible text is the name");
+});
+
+test("moving between views moves focus into the new view, and filter chips report which is selected", async (t) => {
+  const page = await open(t);
+  await page.locator("#nav-flaky").click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "view-flaky");
+  await page.locator("#nav-tests").click();
+  assert.equal(await page.locator("#chip-all").getAttribute("aria-pressed"), "true");
+  await page.locator("#chip-fail").click();
+  assert.equal(await page.locator("#chip-fail").getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator("#chip-all").getAttribute("aria-pressed"), "false");
 });
 
 test("the status donut is announced with its numbers", async (t) => {
@@ -159,7 +171,7 @@ test("text keeps readable contrast in both themes", async (t) => {
 test("a phone-sized screen has no horizontal scrolling and keeps the navigation reachable", async (t) => {
   const page = await open(t, { viewport: { width: 390, height: 800 } });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
-  await page.locator("#nav-history").scrollIntoViewIfNeeded();
+  assert.equal(await page.locator("#nav-history").isVisible(), true, "every nav item is on screen without scrolling");
   await page.locator("#nav-history").click();
   assert.deepEqual(await visibleViews(page), ["history"]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);

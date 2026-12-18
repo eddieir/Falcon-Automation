@@ -668,7 +668,7 @@ async function openDashboard(page, historyPayload) {
     return route.fulfill({ contentType: "application/json", body: "[]" });
   });
   await page.goto("http://dash.test/");
-  await page.click("#history-summary");
+  await page.click("#nav-history");
 }
 
 test("history panel renders the seeded runs newest first with computed rates", async ({ page }) => {
@@ -748,7 +748,7 @@ test("history panel fetches only when opened, and again on Refresh", async ({ pa
   await page.goto("http://dash.test/");
   await page.waitForTimeout(500);
   expect(calls).toBe(0); // nothing is requested until the panel is opened
-  await page.click("#history-summary");
+  await page.click("#nav-history");
   await expect(page.locator("#history-body tr")).toHaveCount(1);
   await page.waitForTimeout(500);
   expect(calls).toBe(1);
@@ -848,7 +848,7 @@ test("history panel against the real server: rows, flag badge, sparklines, refre
     await page.waitForTimeout(500);
     expect(historyRequests.length).toBe(0); // nothing before the panel opens
 
-    await page.click("#history-summary");
+    await page.click("#nav-history");
     const rows = page.locator("#history-body tr");
     await expect(rows).toHaveCount(14);
     expect(historyRequests.length).toBe(1);

@@ -955,7 +955,7 @@ test("overview: the status donut and legend follow the pass, fail and skip count
   for (const n of ["a", "b", "c"]) emit(handlers, "testPass", { name: n });
   emit(handlers, "testFail", { name: "d", error: "boom" });
   const svg = nodes.get("status-donut").innerHTML;
-  assert.match(svg, /role="img" aria-label="Status: 3 passed, 1 failed, 0 skipped, 0 quarantined"/);
+  assert.match(svg, /role="img" aria-label="Status: 3 passed, 1 failed"/);
   assert.match(svg, />75%</);
   assert.match(svg, /seg-pass/);
   assert.match(svg, /seg-fail/);
@@ -983,15 +983,15 @@ test("overview: attention rows hold only numbers and fixed words, never event te
   assert.doesNotMatch(nodes.get("attention-list").innerHTML, /<img|<b>|onerror/);
 });
 
-test("navigation: History loads its data when opened, and an attention row opens its view", async () => {
+test("navigation: History opens its panel (which loads on toggle) and an attention row opens its view", async () => {
   const { nodes, fetchCalls } = dashboardUI();
   assert.equal(fetchCalls.filter((c) => c.url === "/history").length, 0, "nothing is requested on load");
+  assert.notEqual(nodes.get("history-panel").open, true);
   nodes.get("nav-history")._listeners.click[0]();
-  await wait(20);
-  assert.equal(fetchCalls.filter((c) => c.url === "/history").length, 1);
+  assert.equal(nodes.get("history-panel").open, true);
+  nodes.get("history-panel").open = false;
   nodes.get("attention-list")._listeners.click[0]({ target: { dataset: { view: "history" } } });
-  await wait(20);
-  assert.equal(fetchCalls.filter((c) => c.url === "/history").length, 2);
+  assert.equal(nodes.get("history-panel").open, true);
   nodes.get("attention-list")._listeners.click[0]({ target: { dataset: {} } });
 });
 
