@@ -100,6 +100,7 @@ test("renamed test hook with stable identity: recovered, pending, approved throu
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1400, height: 2400 } });
   for (let i = 0; i < 100; i++) { try { await page.goto(`http://127.0.0.1:${port}/`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
+  await page.locator("#nav-review").click();
   await page.locator("#locator-entries-list .btn-approve").first().waitFor({ state: "visible", timeout: 30000 });
   assert.match(await page.locator("#locator-entries-list").innerText(), /Pending review/);
   assert.ok(Number(await page.locator("#t-heal").innerText()) >= 1, "the dashboard counts the recovery before approval");

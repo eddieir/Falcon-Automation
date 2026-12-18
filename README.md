@@ -91,18 +91,18 @@ Falcon tries recovery in order and stops when an action succeeds.
 
 **Human review controls trusted reuse.** Local matching and AI inference may execute a recovered action in the current run. A successful recovery creates a proposal; it does not automatically become an approved replacement. Approval is scoped to the current proposal and persisted before it takes effect.
 
-Use the dashboard's locator panel or inspect proposals from the CLI:
+Use the dashboard's Healing review view (which needs [`DASHBOARD_IDENTITIES`](docs/technical-reference.md#dashboard-roles)) or inspect proposals from the CLI:
 
 ```bash
 node scripts/healing/review.js locator-list
 node scripts/healing/review.js locator-show "<identity-key>"
 node scripts/healing/review.js locator-approve "<identity-key>" "<proposal-id>"
-node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>"
+node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>" "<reason>"
 ```
 
-Copy the identity and current proposal ID from the review output. Old `LocatorStore` entries and legacy healing approvals do not authorize the current scoped replay path.
+Rejecting needs a reason of 1 to 500 characters. A pending proposal expires 30 days after it was first proposed. Copy the identity and current proposal ID from the review output. Old `LocatorStore` entries and legacy healing approvals do not authorize the current scoped replay path.
 
-To summarise recent decisions per actor, run the read-only report with `node scripts/healing/review.js locator-report` (or `npm run healing:report`). Flags, metrics and limits are in [docs/technical-reference.md](docs/technical-reference.md#repair-accountability-report). Decisions are recorded in `data/review_ledger.jsonl`. The opt-in `FALCON_REVIEW_BULK_LIMIT=N/MINUTES` setting slows repeated approvals by one actor, but it is not a security control. `--anonymize-actors` gives pseudonyms for sharing, but counts and timings can still re-identify someone, so treat a shared report as pseudonymised, not anonymous. `erase-actor <name>` (dry run unless `--yes`) and `ledger-prune` manage stored reviewer names and retention. `locator-list` and `locator-show` print selectors and names, so they are for operators only. Whether reviewer names count as personal data is a question for counsel. Details are in [docs/technical-reference.md](docs/technical-reference.md#repair-accountability-report).
+To summarise recent decisions per actor, run the read-only report with `node scripts/healing/review.js locator-report` (or `npm run healing:report`). Flags, metrics and limits are in [docs/technical-reference.md](docs/technical-reference.md#repair-accountability-report). Decisions are recorded in `data/review_ledger.jsonl`. By default one actor can approve 20 proposals in 60 minutes (`FALCON_REVIEW_BULK_LIMIT`, `0` turns it off). This slows bulk approval but is not a security control. `--anonymize-actors` gives pseudonyms for sharing, but counts and timings can still re-identify someone, so treat a shared report as pseudonymised, not anonymous. `erase-actor <name>` (dry run unless `--yes`) and `ledger-prune` manage stored reviewer names and retention. `locator-list` and `locator-show` print selectors and names, so they are for operators only. Whether reviewer names count as personal data is a question for counsel. Details are in [docs/technical-reference.md](docs/technical-reference.md#repair-accountability-report).
 
 Local matching needs previously captured evidence with a stable identifier. It is designed to decline when that evidence is missing or ambiguous. Healing also does not establish business correctness: retain assertions that verify the intended outcome.
 

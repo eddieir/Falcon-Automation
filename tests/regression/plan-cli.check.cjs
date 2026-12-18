@@ -143,6 +143,7 @@ test("unchanged plan: baseline passes, locator-only change recovers, approval pe
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1400, height: 2400 } });
   for (let i = 0; i < 100; i++) { try { await page.goto(`http://127.0.0.1:${port}/`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
+  await page.locator("#nav-review").click();
   const approve = page.locator("#locator-entries-list .btn-approve").first();
   await approve.waitFor({ state: "visible", timeout: 30000 });
   assert.match(await page.locator("#locator-entries-list").innerText(), /Pending review/);

@@ -944,3 +944,72 @@ test("locatorRow shows Pending review vs Approved for scoped reuse with scope li
   assert.doesNotMatch(aRow.innerHTML, /Pending review/);
   assert.match(aRow.innerHTML, /#old → #appr/);
 });
+
+// ── Navigation, overview widgets, feed filters and theme ──
+
+const emit = (handlers, name, payload = {}) => handlers.event({ name, payload, timestamp: Date.now() });
+
+test("overview: the status donut and legend follow the pass, fail and skip counts", () => {
+  const { handlers, nodes } = dashboardUI();
+  assert.match(nodes.get("status-donut").innerHTML, /No results yet/);
+  for (const n of ["a", "b", "c"]) emit(handlers, "testPass", { name: n });
+  emit(handlers, "testFail", { name: "d", error: "boom" });
+  const svg = nodes.get("status-donut").innerHTML;
+  assert.match(svg, /role="img" aria-label="Status: 3 passed, 1 failed"/);
+  assert.match(svg, />75%</);
+  assert.match(svg, /seg-pass/);
+  assert.match(svg, /seg-fail/);
+  assert.doesNotMatch(svg, /seg-skip/, "a zero count draws no segment");
+  assert.match(nodes.get("donut-legend").innerHTML, /Passed: 3 \(75%\)/);
+  assert.match(nodes.get("donut-legend").innerHTML, /Failed: 1 \(25%\)/);
+});
+
+test("overview: pending reviews are counted in the nav badge and the attention list, and clear when decided", () => {
+  const { handlers, nodes } = dashboardUI();
+  assert.equal(nodes.get("nav-review-count").textContent, "");
+  assert.match(nodes.get("attention-list").innerHTML, /Nothing needs attention/);
+  handlers.event(pendingEvent({ original: "#a", suggested: "#b" }));
+  assert.equal(nodes.get("nav-review-count").textContent, "1");
+  assert.match(nodes.get("attention-list").innerHTML, /data-view="review">Awaiting review: 1</);
+  emit(handlers, "testFail", { name: "x", error: "boom" });
+  assert.match(nodes.get("attention-list").innerHTML, /data-view="tests">Failed tests: 1</);
+  emit(handlers, "healingApproved", { original: "#a", suggested: "#b" });
+  assert.equal(nodes.get("nav-review-count").textContent, "");
+});
+
+test("overview: attention rows hold only numbers and fixed words, never event text", () => {
+  const { handlers, nodes } = dashboardUI();
+  emit(handlers, "testFail", { name: '<img src=x onerror="alert(1)">', error: "<b>x</b>" });
+  assert.doesNotMatch(nodes.get("attention-list").innerHTML, /<img|<b>|onerror/);
+});
+
+test("navigation: History opens its panel (which loads on toggle) and an attention row opens its view", async () => {
+  const { nodes, fetchCalls } = dashboardUI();
+  assert.equal(fetchCalls.filter((c) => c.url === "/history").length, 0, "nothing is requested on load");
+  assert.notEqual(nodes.get("history-panel").open, true);
+  nodes.get("nav-history")._listeners.click[0]();
+  assert.equal(nodes.get("history-panel").open, true);
+  nodes.get("history-panel").open = false;
+  nodes.get("attention-list")._listeners.click[0]({ target: { dataset: { view: "history" } } });
+  assert.equal(nodes.get("history-panel").open, true);
+  nodes.get("attention-list")._listeners.click[0]({ target: { dataset: {} } });
+});
+
+test("feed filters set the filter on the feed", () => {
+  const { nodes } = dashboardUI();
+  nodes.get("chip-fail")._listeners.click[0]();
+  assert.equal(nodes.get("feed").dataset.filter, "fail");
+  nodes.get("chip-all")._listeners.click[0]();
+  assert.equal(nodes.get("feed").dataset.filter, "all");
+});
+
+test("theme: nothing is stored on load; an explicit choice is stored and can be switched back", () => {
+  const { nodes, storageWrites } = dashboardUI();
+  assert.deepEqual(storageWrites, []);
+  assert.equal(nodes.get("theme-toggle").textContent, "Theme: dark");
+  nodes.get("theme-toggle")._listeners.click[0]();
+  assert.deepEqual(storageWrites, [["falcon_dashboard_theme", "light"]]);
+  assert.equal(nodes.get("theme-toggle").textContent, "Theme: light");
+  nodes.get("theme-toggle")._listeners.click[0]();
+  assert.deepEqual(storageWrites[1], ["falcon_dashboard_theme", "dark"]);
+});

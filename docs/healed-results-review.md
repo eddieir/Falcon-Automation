@@ -6,6 +6,8 @@ A test that heals itself still passes, and a pass that rests on a repaired selec
 
 `reports/test-report.json` gains a `healing` block when something healed or the healer declined to guess, plus `summary.healed` and `summary.healedUnapproved`.
 
+Each unapproved heal carries `proposedAt` and `waitingMs`. The summary, console line, run history and history CSV carry the oldest wait as `healedUnapprovedOldestWaitingMs`. It is absent or `n/a` when no first-seen time is known.
+
 - **Per heal:** the original and resolved selector, the scenario, the tier (`t2` approved reuse, `t25` matcher accepted, `t3` AI suggestion), the evidence behind it, and the approval state: `approved` (a named person), `approved_unattributed` (shared token, nobody named), `rejected`, `rolled_back` or `unapproved`.
 - **Approver:** read from the review stores when the report is written, so a decision made while the run was still going is included, with who and when.
 - **Evidence:** a matcher score for `t25`; for `t2` the stored evidence was unchanged; for `t3` the action only succeeded live, there is no matcher evidence, and the report says so.

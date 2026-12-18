@@ -185,13 +185,13 @@ remain available for inspecting and recording old decisions, but an old approval
 make a selector eligible for replay. Migrate by collecting fresh evidence in the intended scope
 and reviewing the resulting locator proposal.
 
-Use the dashboard's locator panel, or the CLI:
+Use the dashboard's Healing review view, or the CLI:
 
 ```sh
 node scripts/healing/review.js locator-list
 node scripts/healing/review.js locator-show "<identity-key>"
 node scripts/healing/review.js locator-approve "<identity-key>" "<proposal-id>"
-node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>"
+node scripts/healing/review.js locator-reject "<identity-key>" "<proposal-id>" "<reason>"
 node scripts/healing/review.js locator-rollback "<identity-key>" "<expected-revision>" "<note>"
 ```
 
@@ -203,11 +203,50 @@ invalid requests, 404 for an unknown identity, 409 for a stale or revoked propos
 the decision cannot be persisted. The CLI exits nonzero on failure. Approval is installed only
 after its durable write succeeds.
 
+A rejection needs a reason of 1 to 500 characters in the CLI, dashboard and API; without one the
+request is refused (400 in the API). Approval needs none.
+
+A pending proposal's age runs from when it was first proposed, not from when it was last seen.
+Locator proposals expire after `FALCON_LOCATOR_PROPOSAL_TTL_DAYS` (default 30). AI-fix (Tier 3)
+proposals use `FALCON_HEALING_PROPOSAL_TTL_DAYS`, falling back to the locator value when blank.
+An expired proposal can only be rejected. `0` turns expiry off.
+
+### Dashboard layout
+
+The dashboard has a left navigation with six views: Overview (status donut, what needs attention, run details), Tests (the live event feed, filterable by result), Healing review (Tier 3 fixes and scoped locator proposals, with a count badge for what awaits review), Flaky tests, Coverage and History. The summary tiles stay visible in every view. History is requested only when its view is opened. The theme follows the system setting, and the "Theme" button overrides it; that choice is the only thing the dashboard stores in the browser. A phone-sized screen turns the navigation into a scrolling bar.
+
+The views show what the live events carry. There are no per-test detail pages, suite tree or timeline.
+
+### Dashboard roles
+
+Role checks are on by default. Until `DASHBOARD_IDENTITIES` is set, the dashboard refuses every approve,
+reject, roll back, delete and quarantine request with `401`.
+
+```bash
+DASHBOARD_TOKEN=<long random value>
+DASHBOARD_IDENTITIES='[{"token":"<same value>","id":"alex","role":"approver"}]'
+```
+
+| Role | May |
+| --- | --- |
+| `viewer` | read only |
+| `reviewer` | reject, quarantine |
+| `approver` | approve, reject, roll back, quarantine |
+| `admin` | everything, including deleting legacy locator records |
+
+No one may roll back their own approval, except an `admin` who adds a note. With a single `approver`
+identity, add a second identity (or make yourself `admin`) so a decision can be undone.
+
+The browser dashboard signs in with `DASHBOARD_TOKEN` only (open `/?token=<value>` once), so give the identity
+of the person using the browser that same token. Other identities act through the API with
+`Authorization: Bearer <their token>`; when `DASHBOARD_TOKEN` is set, read routes still require that shared token.
+`DASHBOARD_RBAC_MODE=audit` logs would-be denials without blocking them, and `off` restores the single shared token.
+
 ### Repair accountability report
 
 ```sh
 node scripts/healing/review.js locator-report [--since=<Nd|ISO>] [--format=json|md] [--out=<file>] \
-  [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors]
+  [--group-by=month|quarter] [--bulk-n=<n>] [--bulk-window-min=<n>] [--bulk-fast-sec=<n>] [--anonymize-actors]
 npm run healing:report
 ```
 
@@ -218,6 +257,7 @@ and never writes to either. Output is Markdown on stdout unless `--format=json` 
 | --- | --- | --- |
 | `--since` | 30 days | `<N>d` (up to 3650 days) or an ISO date between 1970 and 3000. The window starts inclusive and ends exclusive. |
 | `--format` | `md` | `md` or `json`. |
+| `--group-by` | off | `month` or `quarter` (UTC). Adds one row per period with decided, approved, rejected and rolled-back counts, `approvalsRolledBack` and `wrongRepairRate`. |
 | `--out` | none | A plain filename only, with no path separators and no `..`. The report is written to `reports/accountability/<file>` under the project root. An existing file or symlink is refused and never overwritten. |
 | `--bulk-n` | `10` | Minimum decisions by one actor inside a window for the bulk-fast signal. |
 | `--bulk-window-min` | `60` | Window length in minutes for the bulk-fast signal. |
@@ -231,7 +271,9 @@ Metrics:
 - **decided**: approve and reject decisions in the window. Pending proposals are not counted.
 - **reverted**: a rollback whose proposal ID matches an earlier approval in the same locator history.
 - **time-to-decision**: decision time minus the proposal's first-seen time, per decided row. The report gives the median and p90 (nearest rank). A value is `n/a` when the first-seen time is missing, unparseable, or later than the decision. It is never estimated.
-- **tier-3 decisions**: legacy `HealingTrust` decisions carry no proposal time, so their time-to-decision is `n/a`. Tier-3 decisions recorded after this version are written to the decision ledger with their proposal time and get a real time-to-decision. Older tier-3 rows stay `n/a`.
+- **tier-3 decisions**: decisions recorded with a proposal time report time-to-decision. Older rows without one stay `n/a`.
+- **wrong-repair rate**: the share of a period's approvals that were later rolled back, so it never exceeds 100%. It is `n/a` for a period with no approvals. A period is marked incomplete when it starts before the window or before the oldest ledger row.
+- **dwell**: median and p90 time from a reviewer opening the evidence (dashboard "Evidence" or `locator-show`) to their decision, per actor. The time is reported by the reviewer's own client, so it is a signal, not a control. `n/a` when no open was recorded.
 - **per actor**: decided, approved, rejected, reverted, and the median and p90 time-to-decision.
 
 The bulk-fast signal warns when one actor's decisions inside a sliding window reach `--bulk-n`
@@ -242,8 +284,10 @@ block or change any approval.
 
 Every approve, reject and rollback decision made after this version is also appended to
 `data/review_ledger.jsonl`, beside the stores (`FALCON_TEST_REVIEW_LEDGER_PATH` overrides the path in tests, and only when `NODE_ENV=test` or `FALCON_TEST_MODE=1`; the same rule applies to every `FALCON_TEST_*` path override).
-Each row holds only: `actor`, `kind`, the decision time, the proposal's first-seen time (`proposedAt`, tier 3 only)
-and `proposalId`. No selectors, URLs or notes are written. The file is created with mode `0600`.
+Each row holds `actor`, `kind`, the time, `proposalId`, and where they apply the proposal's first-seen time
+(`proposedAt`), the rejection `reason` and `dwellMs`. Opening a proposal's evidence adds an `open` row, at most one
+per minute per item and 200 per hour per actor. No selectors or URLs are written. The file is created with mode `0600`.
+Rejection reasons are free text and visible to authenticated dashboard users.
 
 - Retention: `FALCON_REVIEW_LEDGER_RETENTION_DAYS` sets the window (default `400`, a year of release cycles plus a buffer;
   positive integer up to `3650`). A blank value uses `400`; any other value logs a warning and uses `400`.
@@ -263,7 +307,7 @@ node scripts/healing/review.js ledger-prune                  # drops rows past t
 ```
 
 - `erase-actor` replaces the name with `erased` in `data/review_ledger.jsonl`, `data/healing_decisions.json`
-  and `data/locator_memory.json`. Rows are kept, so counts and approval history stay valid. Output is counts
+  and `data/locator_memory.json`, and removes that reviewer's rejection reasons. Rows are kept, so counts and approval history stay valid. Output is counts
   only, never row content. The dry-run count is the same count `--yes` would change. Re-run it after a retry; it is idempotent.
 - Refused with exit `2`: an empty or whitespace-only name, the reserved name `erased`, a name over 128 characters,
   and bad arguments. The shared default actors `dashboard` and `cli` need `--yes`. Erasing either scrubs every row
@@ -281,15 +325,15 @@ node scripts/healing/review.js ledger-prune                  # drops rows past t
   row when it rewrites the file. A symlinked ledger is skipped and the command still prints `Nothing to prune.`
   With `FALCON_REVIEW_LEDGER_RETENTION_DAYS` under 30, it exits `2` unless `--yes` is passed.
 
-Approval limit (off by default): set `FALCON_REVIEW_BULK_LIMIT=N/MINUTES`, for example `20/60`, to refuse
-an actor's approvals once they reach N approvals in the last MINUTES.
+Approval limit (on by default): `FALCON_REVIEW_BULK_LIMIT=N/MINUTES` refuses an actor's approvals once they
+reach N approvals in the last MINUTES. Blank means `20/60`; `0` turns it off.
 
 - It applies to approvals only. Rejects and rollbacks are never limited.
 - It counts per actor. Rows dated more than 5 minutes in the future are ignored.
 - A refused dashboard approval returns HTTP `429`. A refused CLI approval prints an error and exits `1`.
 - It fails open. If the ledger is missing, unreadable, a symlink or deleted, approvals are not limited.
   Treat it as a speed bump, not a security control.
-- An invalid value is ignored with a warning.
+- An invalid value logs a warning and uses `20/60`.
 
 Limits:
 
@@ -344,7 +388,7 @@ changed. Falcon refuses outright in that case, by a structural rule that reads n
 confidence floor nor the margin, so it cannot be tuned away later.
 
 **A candidate accepted here is not trusted.** It is recorded as a proposal and only becomes trusted
-evidence when a human approves it, through the dashboard's locator panel or
+evidence when a human approves it, through the dashboard's Healing review view or
 `node scripts/healing/review.js locator-list`. Trust comes from a successful interaction using the developer's selector or an explicit
 approval of the current scoped proposal. A successful approved replay retains that approval; it
 does not manufacture a new proposal. Rolling an entry back marks it revoked with an attributed audit record and keeps
@@ -852,13 +896,13 @@ Every healing attempt, across all three tiers, is already recorded by `HealingRe
 
 A pending Tier 3 fix can be reviewed and decided on two ways:
 
-- **The live dashboard's "Healing trust" panel** (`localhost:3000`, or wherever `DASHBOARD_PORT` points): lists every fix awaiting review with its suggested replacement, description, Tier 3 invocation count, and rejection history (if any), with **Approve**/**Reject** buttons. Backed by `GET /healing/pending`, `GET /healing/trend`, `POST /healing/approve`, and `POST /healing/reject`, gated by the same `DASHBOARD_TOKEN` and rate limiter as `/emit` and `/events`.
+- **The live dashboard's "Healing review" view (the "Healing trust" section)** (`localhost:3000`, or wherever `DASHBOARD_PORT` points): lists every fix awaiting review with its suggested replacement, description, Tier 3 invocation count, and rejection history (if any), with **Approve**/**Reject** buttons. Backed by `GET /healing/pending`, `GET /healing/trend`, `POST /healing/approve`, and `POST /healing/reject`, gated by the same `DASHBOARD_TOKEN` and rate limiter as `/emit` and `/events`.
 - **`scripts/healing/review.js`**, for headless environments where the dashboard isn't open:
 
   ```sh
   node scripts/healing/review.js list                        # what's awaiting review (shows rejection history)
   node scripts/healing/review.js approve "<original-selector>"
-  node scripts/healing/review.js reject  "<original-selector>"
+  node scripts/healing/review.js reject  "<original-selector>" "<reason>"
   node scripts/healing/review.js approve-all
   ```
 
