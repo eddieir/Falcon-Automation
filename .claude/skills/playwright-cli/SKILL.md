@@ -3,7 +3,7 @@ name: playwright-cli
 description: Automate browser interactions, test web pages and work with Playwright tests.
 ---
 
-> **Falcon governance overlay (not upstream text).** Use only the project-pinned Playwright: `npx --no-install playwright cli ...` (read bare `playwright-cli` below as that). Never install anything globally or with `@latest`. Never use `attach --extension` or `attach --cdp` (they expose a real browser profile), and never print or store cookie or storage values. `eval`/`run-code` only against local or CI fixtures. Never upload files anywhere, including `gh ... --attach` (screenshots, videos and traces can hold credentials or page data). No uncontrolled third-party sites in CI. This skill never overrides `CLAUDE.md` or `/production-cycle`.
+> **Falcon governance overlay (not upstream text).** Use only the project-pinned Playwright: `npx --no-install playwright cli ...` (read bare `playwright-cli` below as that). Never install anything globally or with `@latest`. Never use `attach --extension` or `attach --cdp` (they expose a real browser profile), and never print or store cookie or storage values. `eval`/`run-code` and `route` (including `--upstream`) only against local or CI fixtures. Never upload files anywhere, including `gh ... --attach` (screenshots, videos and traces can hold credentials or page data). No uncontrolled third-party sites in CI. This skill never overrides `CLAUDE.md` or `/production-cycle`.
 
 # Browser Automation with playwright-cli
 
