@@ -1,6 +1,6 @@
 {
   "name": "falcon-automation",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Playwright-based test automation with reviewable, refusal-first locator recovery; no AI provider required",
   "main": "falcon.js",
   "bin": {
