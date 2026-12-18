@@ -6,6 +6,16 @@ Falcon explores a web app, generates interaction scenarios from the live page an
 
 Technical preview · Node.js 22+ · Apache 2.0
 
+## What's new in 1.2
+
+- **Reviewable repairs.** Every approval, rejection and rollback is recorded with the person who made it, how long the repair waited, and whether it was later undone. Rejections need a reason, proposals older than 30 days expire, and bulk approval is limited by default.
+- **Healed passes are not verified passes.** Reports list each healed step with its evidence and approval state, and `FALCON_REQUIRE_APPROVED_HEALS=1` turns a pass resting on unapproved repairs into PARTIAL.
+- **Roles on the dashboard.** Viewer, reviewer, approver and admin, set with [`DASHBOARD_IDENTITIES`](https://github.com/eddieir/Falcon-Automation/blob/main/docs/technical-reference.md#dashboard-roles).
+- **A redesigned dashboard.** Left navigation (Overview, Tests, Healing review, Flaky tests, Coverage, History), a status donut, a "needs attention" list, result filters and a light theme.
+- **Safer repairs.** Falcon refuses to repair to a look-alike when the original control was removed or hidden, and a new test suite checks it.
+
+Upgrading from 1.1.x: see the [changelog](https://github.com/eddieir/Falcon-Automation/blob/main/CHANGELOG.md#120-review-accountability).
+
 ## Quick start
 
 ```bash
