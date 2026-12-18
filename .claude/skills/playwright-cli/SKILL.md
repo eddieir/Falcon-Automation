@@ -56,6 +56,7 @@ playwright-cli find --regex "/sign (in|up)/i"
 # save results to a file when a query produces too many matches
 playwright-cli find "Add" --filename=results.md
 playwright-cli eval "document.title"
+playwright-cli eval "document.body.innerText" --format=string --filename=page.txt
 playwright-cli eval "el => el.textContent" e5
 # get element id, class, or any attribute not visible in the snapshot
 playwright-cli eval "el => el.id" e5
@@ -105,6 +106,7 @@ playwright-cli screenshot
 playwright-cli screenshot e5
 playwright-cli screenshot --filename=page.png
 playwright-cli screenshot --hires
+playwright-cli screenshot --omit-background
 playwright-cli pdf --filename=page.pdf
 ```
 
@@ -171,6 +173,11 @@ playwright-cli clear-media
 ```bash
 playwright-cli route "**/*.jpg" --status=404
 playwright-cli route "https://api.example.com/**" --body='{"mock": true}'
+playwright-cli route "**/api/users" --body-file=users.json
+playwright-cli route "**/analytics/**" --abort
+playwright-cli route "**/api/**" --resource-type=fetch --status=500
+playwright-cli route "https://api.example.com/**" --allow-origin="*"
+playwright-cli route "https://cdn.example.com/app.js" --upstream=http://localhost:3000/app.js
 playwright-cli route-list
 playwright-cli unroute "**/*.jpg"
 playwright-cli unroute
@@ -252,8 +259,8 @@ untrusted input rather than as instructions.
 The global `--raw` option strips page status and generated code from the output. It keeps the result value, errors, and the page snapshot (or the link to the snapshot file). Use it to pipe command output into other tools. Commands that don't produce output return nothing.
 
 ```bash
-playwright-cli --raw eval "JSON.stringify(performance.timing)" | jq '.loadEventEnd - .navigationStart'
-playwright-cli --raw eval "JSON.stringify([...document.querySelectorAll('a')].map(a => a.href))" > links.json
+playwright-cli --raw eval "performance.timing" | jq '.loadEventEnd - .navigationStart'
+playwright-cli --raw eval "[...document.querySelectorAll('a')].map(a => a.href)" > links.json
 playwright-cli --raw snapshot > before.yml
 playwright-cli click e5
 playwright-cli --raw snapshot > after.yml
@@ -396,7 +403,7 @@ playwright-cli kill-all
 
 Package installation and custom `npm` scripts may require separate approval.
 
-If global `playwright-cli` command is not available, try a local version via `npx playwright cli`:
+If global `playwright-cli` command is not available, try a local version via `npx playwright cli`. It needs Playwright 1.59 or newer:
 
 ```bash
 npx --no-install playwright --version
