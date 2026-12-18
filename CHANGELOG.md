@@ -6,6 +6,10 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## 1.2.1: npm page
+
+The npm package page now lists what is new in 1.2. No code changes.
+
 ## 1.2.0: review accountability
 
 Since 1.1.2, Falcon records who approved each repair, how long it waited and whether it was later undone, and no longer lets a healed pass look like a verified one.
