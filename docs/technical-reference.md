@@ -909,10 +909,15 @@ A pending Tier 3 fix can be reviewed and decided on two ways:
 
   ```sh
   node scripts/healing/review.js list                        # what's awaiting review (shows rejection history)
-  node scripts/healing/review.js approve "<original-selector>"
+  node scripts/healing/review.js approve "<original-selector>" "<reason>"
   node scripts/healing/review.js reject  "<original-selector>" "<reason>"
-  node scripts/healing/review.js approve-all
+  node scripts/healing/review.js approve-all --reason="<reason>"
+  node scripts/healing/review.js locator-approve <key> <id> ["<note>"]
   ```
+
+Approving an AI-inferred (Tier 3) fix needs a reason of 1-500 characters, from the CLI (`approve`, `approve-all --reason`) and from the dashboard (`POST /healing/approve` returns 400 without `reason`). `approve-all` validates the reason before it approves anything. A locator approval (`locator-approve`, `POST /locator/approve`) takes an optional note, stored on the decision history and the review ledger like a rejection reason.
+
+CLI decisions are recorded under the actor `FALCON_ACTOR` (up to 128 characters, no control characters, not `dashboard`), or `cli:<os username>` when it is unset. An invalid `FALCON_ACTOR` exits 2. The bulk-approval limit and per-approver statistics key on that actor, so two people on two accounts no longer share one bucket. Rows written before this change keep the shared `cli` actor.
 
 Approving writes the fix into `LocatorStore` (Tier 2 reuses it from then on) and records the decision in `data/healing_decisions.json`. Rejecting discards it, never touching `LocatorStore`, but keeps the same audit record so a rejected guess doesn't quietly get re-suggested with no memory of having been turned down. Rejection memory carries a count and timestamps; when the same selector-suggestion pair is proposed again, the history is flagged so a human can see it was previously rejected. Both `data/healing_pending.json` and `data/healing_decisions.json` are gitignored, the same as `locator_store.json`.
 
