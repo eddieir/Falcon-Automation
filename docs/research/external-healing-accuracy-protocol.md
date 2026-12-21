@@ -57,6 +57,22 @@ Report every outcome with its denominator. Do not collapse them into a single "a
 
 Also report: subjects, pinned SHAs, case count per subject, tuning vs holdout counts, Falcon revision, browser and OS, seed and salt, and the runs that were excluded with reasons. A zero denominator is `N/A`, never 0.
 
+## Two-number design
+
+Two buckets are reported separately and never pooled into one "accuracy" figure.
+
+- `moved`: the original element is present but relocated, restructured or renamed. **Recovery rate** = correct_heal / n.
+- `gone-lookalike`: the original is removed or hidden and a look-alike remains. **False-pass rate** = (false_heal + any click on the look-alike, including by Tier 1) / n.
+
+For each rate, report n and the Wilson 95% interval: p̂ = k/n, z = 1.96, centre = (p̂ + z²/2n) / (1 + z²/n), half-width = z·sqrt(p̂(1−p̂)/n + z²/4n²) / (1 + z²/n). The minimum is n = 30 per bucket; any bucket with n < 30 is labelled "indicative, not a rate". A bucket with n = 0 is reported as N/A.
+
+- **App selection:** open source, licence-compatible, pinned by commit SHA, served locally. No live third-party sites.
+- **Mutation authoring:** at least 10 mutations per bucket per app, so three apps give exactly 30 per bucket. Dropping an app puts that bucket back under 30 and it must be relabelled.
+- **Pre-registration:** mutations and labels are written before any Falcon run and frozen by content digest. The mutation commit must precede the results commit. A mutation changed after a run is reported as a label change with its reason.
+- Results cover only the pinned apps and mutations. No comparison with other products is stated unless a controlled cross-product run exists.
+
+The Holdout and Scoring sections above use a different outcome vocabulary; the two-number buckets are the headline figures and the full partition stays as supporting detail.
+
 ## Reuse of HealingBenchmark.js
 
 - `tools/external-healing-benchmark.js` is implemented. It reuses `HealingBenchmark.runFixture` directly (the same per-case function `runBenchmark` calls against the internal corpus) against cases described in an external case manifest. It does not use `loadCorpus`, because that function's category/schema checks are specific to the internal corpus in `tests/fixtures/benchmark/`; the external harness has its own manifest schema and validation (`src/core/locator/ExternalHealingScorer.js`).
