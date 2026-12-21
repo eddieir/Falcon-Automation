@@ -6,6 +6,12 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **Tier 1 no longer clicks a same-label look-alike.** When stored LocatorMemory evidence exists for a selector's identity, Tier 1 now scores the live element it is about to act on against that evidence (the same `CandidateMatcher` thresholds Tier 2.5 already uses) before clicking/filling/selecting. A stable-id conflict or a score below the accept threshold is recorded as `tier1_evidence_mismatch` and falls through to Tier 2.5/3 instead of acting; with no stored evidence, behaviour is unchanged. Counted in `healing.refusals.mismatched` and the console summary. See CAP-45.
+
 ## 1.2.1: npm page
 
 The npm package page now lists what is new in 1.2. No code changes.

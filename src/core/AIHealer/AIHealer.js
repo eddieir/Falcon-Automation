@@ -336,6 +336,39 @@ class AIHealer {
                 // Re-read on every retry attempt so the evidence always comes
                 // from the attempt that actually succeeds.
                 captured = await this._preCaptureEvidence(action, selector, selector);
+                // F5: a loose/text-based selector can still resolve after the
+                // original control is removed — to a same-label look-alike —
+                // so a live match alone is not enough. When evidence is
+                // already on file for this identity, the freshly captured
+                // element must score as the SAME element before Tier 1 acts;
+                // a stable-id conflict or a score below the existing Tier 2.5
+                // accept threshold means this is not the element the evidence
+                // was recorded for, so Tier 1 must not act on it at all and
+                // instead falls through to Tier 2.5/3 (which may refuse).
+                // No stored evidence for this identity → unchanged behaviour.
+                if (captured && this._locatorMemory) {
+                    const trusted = this._locatorMemory.getTrusted(captured.identity);
+                    if (trusted) {
+                        const liveCandidate = {
+                            selector,
+                            signature: captured.signature,
+                            state: captured.state,
+                            contentEditable: captured.contentEditable,
+                            selectOptionAbsent: captured.selectOptionAbsent,
+                        };
+                        const checked = CandidateMatcher.evaluate({ storedSignature: trusted.signature, liveCandidates: [liveCandidate], action });
+                        if (checked.status !== "accepted") {
+                            HealingReport.log({
+                                original: selector, resolved: null, tier: "Tier1", description, action,
+                                status: "tier1_evidence_mismatch",
+                                reason: checked.reason || checked.status,
+                            });
+                            const mismatch = new Error(`Tier 1 evidence mismatch for ${description} (${selector}): live element does not match stored evidence for this identity.`);
+                            mismatch.code = "TIER1_EVIDENCE_MISMATCH";
+                            throw mismatch;
+                        }
+                    }
+                }
                 await this._performAction(action, selector, value);
             }, description);
             // Persistence only after success, and fire-and-forget (Phase 14
@@ -742,7 +775,18 @@ class AIHealer {
                 { salt: this._locatorMemory.salt }
             );
 
-            return { identity: identityResult.identity, signature };
+            // `state`/`contentEditable`/`selectOptionAbsent` are additive:
+            // existing callers only ever read `.identity` and `.signature`
+            // from this return value. Tier 1's own look-alike check (F5)
+            // needs these live-DOM facts too, in the exact shape
+            // `CandidateMatcher.evaluate`'s `liveCandidates` expects.
+            return {
+                identity: identityResult.identity,
+                signature,
+                state: facts.state,
+                contentEditable: facts.contentEditable,
+                selectOptionAbsent: facts.selectOptionAbsent,
+            };
         } catch (err) {
             Logger.warning(`AIHealer: best-effort evidence capture skipped (${err.message}).`);
             return null;

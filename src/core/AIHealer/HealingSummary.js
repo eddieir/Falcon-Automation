@@ -102,8 +102,16 @@ function summarizeHealing(events, opts = {}) {
     const byReason = {};
     const outcomes = { escalated_unapproved: 0, test_failed: 0, unresolved: 0 };
     const cases = [];
-    let refused = 0, noCandidate = 0, accepted = 0;
+    let refused = 0, noCandidate = 0, accepted = 0, mismatched = 0;
     list.forEach((e, i) => {
+        // F5: Tier 1's own look-alike check (AIHealer._healAndPerform) —
+        // a different tier label from Tier 2.5's LocatorMemory, counted
+        // separately so a Tier 1 refusal is never confused with a Tier 2.5
+        // one, but still surfaced in the same refusals block.
+        if (e.tier === "Tier1" && e.status === "tier1_evidence_mismatch") {
+            mismatched++;
+            return;
+        }
         if (e.tier !== MEMORY) return;
         if (e.status === "accepted") accepted++;
         if (e.status !== "refused" && e.status !== "no_candidate") return;
@@ -136,6 +144,7 @@ function summarizeHealing(events, opts = {}) {
         refusals: {
             refused,
             noCandidate,
+            mismatched,
             matcherDecisions: decisions,
             refusalRate: decisions > 0 ? refused / decisions : null,
             byReason,

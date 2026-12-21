@@ -365,6 +365,14 @@ network, no randomness. `CandidateMatcher` has no `require` statement at all, so
 reproducible from its inputs alone, and it reports the per-dimension contributions behind that
 verdict rather than only the result.
 
+**Tier 1 is checked against the same evidence, not just Tier 2.5.** A loose or CSS-class-based
+selector can keep matching after the original control is removed, if a same-label look-alike takes
+its place — `page.waitForSelector` succeeds on the decoy, so a plain live match is not enough. When
+stored evidence exists for that selector's identity, Tier 1 scores the element it is about to act on
+against it with this same matcher before clicking/filling/selecting; a stable-id conflict or a score
+below the accept threshold is recorded as `tier1_evidence_mismatch` and the action does not happen —
+Tier 2.5/3 take over instead. With no stored evidence, Tier 1's behaviour is unchanged.
+
 **It refuses, and the reason is part of the output.** Below the confidence floor, inside the
 required margin between the best and second-best candidate, incompatible with the action,
 contradictory role, or an ambiguous stable identity — each is reported distinctly, written to the
