@@ -357,7 +357,13 @@ class AIHealer {
                             selectOptionAbsent: captured.selectOptionAbsent,
                         };
                         const checked = CandidateMatcher.evaluate({ storedSignature: trusted.signature, liveCandidates: [liveCandidate], action });
-                        if (checked.status !== "accepted") {
+                        // A sparse-evidence element (e.g. a bare input with only id and type)
+                        // can score below the repair threshold while matching its own
+                        // stored signature exactly. Only treat it as a mismatch when
+                        // the evidence actually conflicts, not merely when it is thin.
+                        const ev = checked.winner && checked.winner.evidence;
+                        const conflicting = !ev || (ev.changed && ev.changed.length > 0) || (ev.contradictions && ev.contradictions.length > 0);
+                        if (checked.status !== "accepted" && conflicting) {
                             HealingReport.log({
                                 original: selector, resolved: null, tier: "Tier1", description, action,
                                 status: "tier1_evidence_mismatch",
