@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "note": "External subjects for the two-number healing benchmark (#117). Selection fixed before any Falcon run. See docs/research/external-healing-accuracy-protocol.md.",
+  "subjects": [
+    {
+      "id": "todomvc",
+      "name": "TodoMVC (javascript-es6 build)",
+      "repo": "https://github.com/tastejs/todomvc",
+      "sha": "ff43b02e59dfa604386bb382034b2cd07c2bcd8a",
+      "licence": "MIT",
+      "source": "examples/javascript-es6/dist (served locally, four todos added through the UI)",
+      "authoredByFalconContributor": false,
+      "counted": true
+    },
+    {
+      "id": "sb-admin-2",
+      "name": "SB Admin 2 (Start Bootstrap)",
+      "repo": "https://github.com/StartBootstrap/startbootstrap-sb-admin-2",
+      "sha": "f0309881ef82794a1bd6257cd321801bc38a0f3d",
+      "licence": "MIT",
+      "source": "index.html (markup only)",
+      "authoredByFalconContributor": false,
+      "counted": true
+    },
+    {
+      "id": "pdfjs-viewer",
+      "name": "PDF.js viewer",
+      "repo": "https://github.com/mozilla/pdf.js",
+      "sha": "aab42c6eb21bc45f542eceb7a7dcf27f21044806",
+      "licence": "Apache-2.0",
+      "source": "web/viewer.html (markup only)",
+      "authoredByFalconContributor": false,
+      "counted": true
+    }
+  ]
+}
