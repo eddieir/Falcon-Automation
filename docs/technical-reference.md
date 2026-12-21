@@ -369,9 +369,12 @@ verdict rather than only the result.
 selector can keep matching after the original control is removed, if a same-label look-alike takes
 its place — `page.waitForSelector` succeeds on the decoy, so a plain live match is not enough. When
 stored evidence exists for that selector's identity, Tier 1 scores the element it is about to act on
-against it with this same matcher before clicking/filling/selecting; a stable-id conflict or a score
-below the accept threshold is recorded as `tier1_evidence_mismatch` and the action does not happen —
-Tier 2.5/3 take over instead. With no stored evidence, Tier 1's behaviour is unchanged.
+against it with this same matcher before clicking/filling/selecting; when the matcher reports changed
+or contradicting evidence (for example a stable-id conflict), it is recorded as `tier1_evidence_mismatch`
+and the action does not happen — Tier 2.5/3 take over instead. With no stored evidence, Tier 1's
+behaviour is unchanged. Limit: an element whose evidence is thin but identical to the stored signature
+is not blocked, so a look-alike that is indistinguishable from the original on every captured fact is
+still clicked.
 
 **It refuses, and the reason is part of the output.** Below the confidence floor, inside the
 required margin between the best and second-best candidate, incompatible with the action,

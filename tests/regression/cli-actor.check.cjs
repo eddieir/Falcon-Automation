@@ -106,3 +106,40 @@ test("an unset FALCON_ACTOR falls back to cli:<username>", async (t) => {
   assert.equal(actor, `cli:${os.userInfo().username}`);
   assert.notEqual(actor, "cli");
 });
+
+// AC-6.1: the bulk-approval cap is per resolved actor, so two operators
+// each get their own allowance instead of sharing one "cli" bucket.
+test("AC-6.1: with a 1/60 cap, alice is limited after one approval but bob still gets his own", async (t) => {
+  const dir = temp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ledgerPath = path.join(dir, "review_ledger.jsonl");
+  const s1 = await seed(dir, "#c1");
+  const s2 = await seed(dir, "#c2");
+  const s3 = await seed(dir, "#c3");
+  const base = { FALCON_TEST_LOCATOR_MEMORY_PATH: s1.memoryPath, FALCON_TEST_REVIEW_LEDGER_PATH: ledgerPath, FALCON_REVIEW_BULK_LIMIT: "1/60" };
+  assert.equal(runCLI(["locator-approve", s1.key, s1.proposalId], { ...base, FALCON_ACTOR: "alice" }).status, 0);
+  const second = runCLI(["locator-approve", s2.key, s2.proposalId], { ...base, FALCON_ACTOR: "alice" });
+  assert.notEqual(second.status, 0, "alice's second approval inside the window is refused");
+  const mem = new LocatorMemory({ memoryPath: s1.memoryPath, env: { FALCON_LOCATOR_SALT: TEST_SALT } });
+  assert.equal(mem.getEntry(s2.key).trusted?.selector ?? null, null, "the refused approval wrote nothing");
+  assert.equal(runCLI(["locator-approve", s3.key, s3.proposalId], { ...base, FALCON_ACTOR: "bob" }).status, 0, "bob has his own allowance");
+});
+
+// AC-6.2: the accountability report shows one row per real actor and no
+// row for the retired shared "cli" actor.
+test("AC-6.2: locator-report lists alice and bob separately and no bare cli actor", async (t) => {
+  const dir = temp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ledgerPath = path.join(dir, "review_ledger.jsonl");
+  const s1 = await seed(dir, "#r1");
+  const base = { FALCON_TEST_LOCATOR_MEMORY_PATH: s1.memoryPath, FALCON_TEST_REVIEW_LEDGER_PATH: ledgerPath };
+  assert.equal(runCLI(["locator-approve", s1.key, s1.proposalId], { ...base, FALCON_ACTOR: "alice" }).status, 0);
+  const s2 = await seed(dir, "#r2");
+  assert.equal(runCLI(["locator-approve", s2.key, s2.proposalId], { ...base, FALCON_ACTOR: "bob" }).status, 0);
+  const report = runCLI(["locator-report", "--format=json"], base);
+  assert.equal(report.status, 0, JSON.stringify(report));
+  const text = report.stdout;
+  assert.match(text, /"alice"/);
+  assert.match(text, /"bob"/);
+  assert.doesNotMatch(text, /"(actor|approver)"\s*:\s*"cli"/);
+});
