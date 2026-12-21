@@ -421,7 +421,7 @@ test("CLI: locator-reject discards the candidate; locator-rollback revokes and b
 
   const show = runCLI(["locator-show", key], memoryPath);
   assert.match(show.stdout, /trust: revoked/);
-  assert.match(show.stdout, /by cli — no longer trusted/);
+  assert.match(show.stdout, /by cli(:\S+)? — no longer trusted/);
 
   // Re-seed a pending candidate for the now-revoked identity and confirm the
   // CLI refuses to approve it.

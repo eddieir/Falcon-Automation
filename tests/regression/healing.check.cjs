@@ -661,7 +661,7 @@ test("healing trust bumps occurrences and lastSeen on repeat sightings, keeping 
 test("healing trust approve writes to LocatorStore, clears pending, and records the decision", async (t) => {
   const { trust, added, emitted } = trustAt(t);
   trust.recordPending({ original: "#old", suggested: "#new", description: "Save" });
-  const decision = trust.approve("#old", { approvedBy: "test" });
+  const decision = trust.approve("#old", { reason: "test", approvedBy: "test" });
   await trust._queue;
   assert.deepEqual(added, [["#old", "#new"]]);
   assert.deepEqual(trust.list(), []);
@@ -684,7 +684,7 @@ test("healing trust reject discards the fix without ever touching LocatorStore",
 
 test("healing trust approve/reject of an unknown selector is a no-op that returns null", (t) => {
   const { trust, added } = trustAt(t);
-  assert.equal(trust.approve("#missing"), null);
+  assert.equal(trust.approve("#missing", { reason: "test" }), null);
   assert.equal(trust.reject("#missing", { reason: "wrong element" }), null);
   assert.equal(added.length, 0);
 });
@@ -692,7 +692,7 @@ test("healing trust approve/reject of an unknown selector is a no-op that return
 test("healing trust decisions persist across a reload", async (t) => {
   const { trust } = trustAt(t);
   trust.recordPending({ original: "#old", suggested: "#new" });
-  trust.approve("#old");
+  trust.approve("#old", { reason: "test" });
   await trust._queue;
 
   const reloaded = load("src/core/AIHealer/HealingTrust.js", {
@@ -742,7 +742,7 @@ test("healing trust recovers when pending/decisions files hold the wrong JSON sh
   assert.deepEqual(Trust.decisions, []);
   // Both must still be genuinely usable after falling back, not just present.
   assert.doesNotThrow(() => Trust.recordPending({ original: "#x", suggested: "#y" }));
-  assert.doesNotThrow(() => Trust.approve("#x"));
+  assert.doesNotThrow(() => Trust.approve("#x", { reason: "test" }));
 });
 
 test("healing trust survives null and non-object JSON at the top level", (t) => {
@@ -788,7 +788,7 @@ test("healing trust: a later sighting without a description keeps the one the re
 test("healing trust: approve/reject default decidedBy to \"dashboard\" when not specified", async (t) => {
   const { trust } = trustAt(t);
   trust.recordPending({ original: "#a", suggested: "#a2" });
-  const approved = trust.approve("#a");
+  const approved = trust.approve("#a", { reason: "test" });
   trust.recordPending({ original: "#b", suggested: "#b2" });
   const rejected = trust.reject("#b", { reason: "wrong element" });
   await trust._queue;
@@ -799,8 +799,8 @@ test("healing trust: approve/reject default decidedBy to \"dashboard\" when not 
 test("healing trust: approving twice is a no-op the second time and does not double-write LocatorStore", async (t) => {
   const { trust, added } = trustAt(t);
   trust.recordPending({ original: "#old", suggested: "#new" });
-  const first = trust.approve("#old");
-  const second = trust.approve("#old");
+  const first = trust.approve("#old", { reason: "test" });
+  const second = trust.approve("#old", { reason: "test" });
   await trust._queue;
   assert.equal(first.decision, "approved");
   assert.equal(second, null);
@@ -811,19 +811,19 @@ test("healing trust: approving twice is a no-op the second time and does not dou
 test("healing trust: rejecting after approving (and vice versa) is a no-op — the entry is already gone", async (t) => {
   const { trust, added } = trustAt(t);
   trust.recordPending({ original: "#a", suggested: "#a2" });
-  trust.approve("#a");
+  trust.approve("#a", { reason: "test" });
   assert.equal(trust.reject("#a", { reason: "wrong element" }), null);
 
   trust.recordPending({ original: "#b", suggested: "#b2" });
   trust.reject("#b", { reason: "wrong element" });
-  assert.equal(trust.approve("#b"), null);
+  assert.equal(trust.approve("#b", { reason: "test" }), null);
   await trust._queue;
   assert.deepEqual(added, [["#a", "#a2"]]); // #b was never approved
 });
 
 test("healing trust: approve/reject of an empty string original is a no-op, not a crash", (t) => {
   const { trust, added } = trustAt(t);
-  assert.equal(trust.approve(""), null);
+  assert.equal(trust.approve("", { reason: "test" }), null);
   assert.equal(trust.reject("", { reason: "wrong element" }), null);
   assert.equal(added.length, 0);
 });
@@ -832,7 +832,7 @@ test("healing trust: recordPending with an empty-string original is tracked like
   const { trust } = trustAt(t);
   const entry = trust.recordPending({ original: "", suggested: "#fallback" });
   assert.equal(trust.list().length, 1);
-  assert.equal(trust.approve("").decision, "approved");
+  assert.equal(trust.approve("", { reason: "test" }).decision, "approved");
   void entry;
 });
 
@@ -841,9 +841,9 @@ test("healing trust: decisions ledger preserves insertion order across multiple 
   trust.recordPending({ original: "#1", suggested: "#1x" });
   trust.recordPending({ original: "#2", suggested: "#2x" });
   trust.recordPending({ original: "#3", suggested: "#3x" });
-  trust.approve("#2");
+  trust.approve("#2", { reason: "test" });
   trust.reject("#1", { reason: "wrong element" });
-  trust.approve("#3");
+  trust.approve("#3", { reason: "test" });
   await trust._queue;
   assert.deepEqual(
     trust.decisions.map((d) => [d.original, d.decision]),
@@ -855,7 +855,7 @@ test("healing trust: distinct selectors are tracked independently and don't inte
   const { trust } = trustAt(t);
   trust.recordPending({ original: "#a", suggested: "#a2" });
   trust.recordPending({ original: "#b", suggested: "#b2" });
-  trust.approve("#a");
+  trust.approve("#a", { reason: "test" });
   const remaining = trust.list();
   assert.equal(remaining.length, 1);
   assert.equal(remaining[0].original, "#b");
@@ -879,7 +879,7 @@ test("healing trust: selectors matching Object.prototype keys are tracked safely
     ["__proto__", "constructor", "hasOwnProperty", "toString", "valueOf"].sort(),
   );
 
-  const decision = trust.approve("__proto__");
+  const decision = trust.approve("__proto__", { reason: "test" });
   await trust._queue;
   assert.equal(decision.decision, "approved");
   assert.deepEqual(added, [["__proto__", "#fix-__proto__"]]);
@@ -941,7 +941,7 @@ test("healing trust: concurrent approve calls for different selectors are all pe
     trust.recordPending({ original: `#s${i}`, suggested: `#f${i}` });
   }
   for (let i = 0; i < 20; i++) {
-    trust.approve(`#s${i}`);
+    trust.approve(`#s${i}`, { reason: "test" });
   }
   await trust._queue;
   assert.equal(added.length, 20);
@@ -1556,7 +1556,7 @@ test("healing trust: prototype-like selectors survive the full P13 lifecycle, in
   assert.equal(again.previouslyRejected.count, 1);
   assert.equal(again.previouslyRejected.lastRejectedBy, "reviewer");
 
-  const approved = trust.approve("constructor");
+  const approved = trust.approve("constructor", { reason: "test" });
   await trust._queue;
   assert.equal(approved.decision, "approved");
   assert.deepEqual(added, [["constructor", "#fix-constructor"]]);
@@ -1587,7 +1587,7 @@ test("healing trust: a write failure (ENOTDIR — path points inside an existing
   t.after(() => { RealLogger.warning = realWarning; });
 
   Trust.recordPending({ original: "#old", suggested: "#new" });
-  const decision = Trust.approve("#old"); // queues a decisions write that will fail with ENOTDIR
+  const decision = Trust.approve("#old", { reason: "test" }); // queues a decisions write that will fail with ENOTDIR
   await Trust._queue;
   assert.equal(decision.decision, "approved", "the in-memory decision still succeeds even though persistence fails");
   assert.ok(warnings.length > 0, "the failed write must be logged");
@@ -1595,7 +1595,7 @@ test("healing trust: a write failure (ENOTDIR — path points inside an existing
   // Repoint at a writable path and confirm the (unpoisoned) queue still works.
   Trust.decisionsPath = path.join(dir, "healing_decisions.json");
   Trust.recordPending({ original: "#next", suggested: "#next-fix" });
-  const nextDecision = Trust.approve("#next");
+  const nextDecision = Trust.approve("#next", { reason: "test" });
   await Trust._queue;
   assert.equal(nextDecision.decision, "approved");
   const onDisk = JSON.parse(fs.readFileSync(Trust.decisionsPath, "utf8"));
@@ -1834,7 +1834,7 @@ test("P13-20 FIX B: approve()/reject() write a freshly hydrated previouslyReject
   // The raw persisted pending entry still carries its stale cached value.
   assert.equal(trust.pending["#old8"].previouslyRejected.count, 0);
 
-  const decision = trust.approve("#old8");
+  const decision = trust.approve("#old8", { reason: "test" });
   await trust._queue;
   assert.equal(decision.previouslyRejected.count, 1, "the decision row must reflect the live rejection count, not the stale cache");
 });
@@ -1845,7 +1845,7 @@ test("a Tier 3 proposal ages from firstSeen, restarts on a changed suggestion an
   trust.recordPending({ original: "#a", suggested: "#b" }).firstSeen = old;
   assert.equal(trust.recordPending({ original: "#a", suggested: "#b" }).firstSeen, old);
   assert.equal(trust.list()[0].proposalExpired, true);
-  assert.throws(() => trust.approve("#a", { approvedBy: "cli" }), { status: 409 });
+  assert.throws(() => trust.approve("#a", { reason: "test", approvedBy: "cli" }), { status: 409 });
   assert.notEqual(trust.recordPending({ original: "#a", suggested: "#c" }).firstSeen, old);
 });
 

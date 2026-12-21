@@ -344,7 +344,7 @@ test("Phase 8: approve button POSTs the selector without a token header (cookie 
   assert.equal(fetchCalls[0].options.method, "POST");
   assert.equal(fetchCalls[0].options.headers["X-Dashboard-Token"], undefined);
   assert.deepEqual(storageWrites, [], "the token is never persisted to localStorage");
-  assert.deepEqual(JSON.parse(fetchCalls[0].options.body), { original: "#old", suggested: "#new" });
+  assert.deepEqual(JSON.parse(fetchCalls[0].options.body), { original: "#old", suggested: "#new", reason: "wrong element" });
   assert.equal(button.disabled, true);
 });
 

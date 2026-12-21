@@ -65,7 +65,7 @@ async function seedAllThreeStores(dir, actor) {
   HealingTrust.decisionsPath = decisionsPath;
   HealingTrust._reload();
   HealingTrust.recordPending({ original: "#t3", suggested: "#t3-fixed" });
-  const decided = HealingTrust.approve("#t3", { approvedBy: actor });
+  const decided = HealingTrust.approve("#t3", { reason: "test", approvedBy: actor });
   assert.ok(decided, "tier-3 approval recorded");
   await HealingTrust._queue;
 
