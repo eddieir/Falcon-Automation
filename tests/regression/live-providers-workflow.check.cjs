@@ -175,7 +175,7 @@ describe("live-providers workflow", () => {
     assert.ok(jobMatch, "must find live-providers job body");
     assert.match(
       jobMatch[1],
-      /^ {4}if:\s*github\.ref\s*==\s*'refs\/heads\/main'\s*$/m,
+      /^ {4}if:\s*github\.ref\s*==\s*'refs\/heads\/main'(\s*&&[^\n]*)?\s*$/m,
       "live-providers job must have a job-level 'if: github.ref == \\'refs/heads/main\\'' guard so workflow_dispatch cannot run from another branch",
     );
   });
@@ -189,6 +189,21 @@ describe("live-providers workflow", () => {
       /^ {4}environment:\s*live-providers\s*$/m,
       "live-providers job must declare 'environment: live-providers' so the keys are gated by the environment's reviewers and branch policy",
     );
+  });
+
+  it("F9: keys job gates live-providers so no-keys shows skipped, not green", () => {
+    const content = fs.readFileSync(WORKFLOW_PATH, "utf8");
+    const keysMatch = content.match(/\n {2}keys:[ \t]*\n([\s\S]*?)\n {2}live-providers:/);
+    assert.ok(keysMatch, "must define a keys job before live-providers");
+    assert.match(keysMatch[1], /has_keys:\s*\$\{\{\s*steps\.\w+\.outputs\.has_keys\s*\}\}/, "keys job must output has_keys");
+    for (const k of ["LIVE_OPENAI_API_KEY", "LIVE_ANTHROPIC_API_KEY", "LIVE_GEMINI_API_KEY"]) {
+      assert.match(keysMatch[1], new RegExp(k), `keys job must check ${k}`);
+    }
+    assert.match(keysMatch[1], /^ {4}environment:\s*live-providers\s*$/m, "keys job needs the environment to read its secrets");
+    assert.doesNotMatch(keysMatch[1], /echo[^\n]*\$\{?FALCON_LIVE_\w+_KEY/, "keys job must never echo a key value");
+    const job = content.match(/\n {2}live-providers:[ \t]*\n([\s\S]*)/)[1];
+    assert.match(job, /^ {4}needs:\s*keys\s*$/m, "live-providers must need keys");
+    assert.match(job, /^ {4}if:[^\n]*needs\.keys\.outputs\.has_keys\s*==\s*'true'/m, "live-providers must be skipped unless has_keys == 'true'");
   });
 
   it("AC6: ci.yml has no reference to live-providers or test:live-providers", () => {
