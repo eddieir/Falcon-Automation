@@ -68,8 +68,8 @@ test("IPv6 pinned address works through the { all: true } contract", async (t) =
     res = await run((_q, r) => { r.writeHead(200, { "content-type": "application/json" }); r.end("{}"); },
       { address: "::1", family: 6 });
   } catch (e) {
-    if (e && e.llmCode === "NETWORK_ERROR" && !require("node:os").networkInterfaces().lo0?.some((i) => i.family === "IPv6")) {
-      t.skip("no IPv6 loopback on this host");
+    if (e && (e.code === "EAFNOSUPPORT" || e.code === "EADDRNOTAVAIL")) {
+      t.skip(`no IPv6 loopback on this host (${e.code})`);
       return;
     }
     throw e;

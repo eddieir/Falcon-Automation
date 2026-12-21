@@ -8,6 +8,10 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ## Unreleased
 
+### Changed
+
+- **One unit runner with honest skips.** `npm run test:unit` now runs through `tests/unit/run-all.js`, which executes every `tests/unit/*.check.js` (sorted) in its own process, keeps going after a failure, prints per-file status and totals, and exits 1 if any file failed. This also picks up `SchedulerBudget.check.js`, which the old hand-written chain had dropped. The root-user atomic-write case and the no-IPv6 case now print an explicit SKIP reason instead of counting as a pass.
+
 ### Fixed
 
 - **Tier 1 no longer clicks a same-label look-alike.** When stored LocatorMemory evidence exists for a selector's identity, Tier 1 now scores the live element it is about to act on against that evidence (the same `CandidateMatcher` thresholds Tier 2.5 already uses) before clicking/filling/selecting. A stable-id conflict or a score below the accept threshold is recorded as `tier1_evidence_mismatch` and falls through to Tier 2.5/3 instead of acting; with no stored evidence, behaviour is unchanged. Counted in `healing.refusals.mismatched` and the console summary. See CAP-45.
