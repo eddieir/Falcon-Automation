@@ -127,6 +127,18 @@ const MAX_MANIFEST_BYTES = 1024 * 1024;
 
 const VALID_OUTCOMES = Object.freeze(["no_candidate", "refused", "correct_heal", "false_heal"]);
 
+// T1b (F1): the closed set a fixture's `scenario` must declare. `moved` =
+// the original ground-truth control is still present in post.html, just
+// relocated/restructured/renamed. `gone-lookalike` = the original control is
+// removed or hidden and a visually/semantically similar decoy is present
+// instead. `other` covers a fixture that is neither (e.g. a true removal
+// with no decoy at all) and is never merged into the two headline buckets.
+// A fixture with no `scenario` field defaults to "other" rather than
+// aborting, so older/synthetic manifests built before this field existed
+// (e.g. the ones hand-built in test helpers) keep loading; an EXPLICIT but
+// unrecognised value still aborts (AC-1b.1).
+const SCENARIO_VALUES = Object.freeze(["moved", "gone-lookalike", "other"]);
+
 function _percentile(sortedValues, p) {
   if (sortedValues.length === 0) return 0;
   const idx = Math.min(sortedValues.length - 1, Math.ceil((p / 100) * sortedValues.length) - 1);
@@ -194,6 +206,14 @@ async function loadCorpus(corpusDir = DEFAULT_CORPUS_DIR) {
       throw new Error(`HealingBenchmark: fixture "${entry.id}" has an unknown category "${entry.category}"`);
     }
 
+    // T1b (F1) AC-1b.1: an explicit scenario value outside the closed set is
+    // a hard abort — never silently aggregated as "other". Absent entirely,
+    // it defaults to "other" (see SCENARIO_VALUES comment above).
+    const scenario = entry.scenario === undefined ? "other" : entry.scenario;
+    if (!SCENARIO_VALUES.includes(scenario)) {
+      throw new Error(`HealingBenchmark: fixture "${entry.id}" has an unknown scenario "${entry.scenario}"`);
+    }
+
     const dir = path.join(corpusDir, entry.dir);
     const prePath = path.join(dir, "pre.html");
     const postPath = path.join(dir, "post.html");
@@ -213,6 +233,7 @@ async function loadCorpus(corpusDir = DEFAULT_CORPUS_DIR) {
       id: entry.id,
       mutationClass: entry.mutationClass,
       category: entry.category,
+      scenario,
       action: entry.action,
       expectedSelectValue: entry.expectedSelectValue,
       expectedOutcome: entry.expectedOutcome,
@@ -395,6 +416,7 @@ async function runFixture(page, fixture, { salt = DEFAULT_SALT, config = {} } = 
     id: fixture.id,
     mutationClass: fixture.mutationClass,
     category: fixture.category,
+    scenario: fixture.scenario,
     action: fixture.action,
     mustRefuse: fixture.mustRefuse,
     description: fixture.description,
@@ -635,6 +657,21 @@ function computeMetrics(perCase, fixtures) {
 
   const ratio = (num, den) => ({ num, den, rate: den > 0 ? num / den : null });
 
+  // T1b (F1): Wilson 95% score interval, never a plain normal-approximation
+  // interval — well-behaved at the small n a per-scenario bucket can have,
+  // including n as low as a handful of fixtures. Returns null when den is 0
+  // (nothing to bound) rather than dividing by zero.
+  const wilson95 = (num, den) => {
+    if (den <= 0) return null;
+    const z = 1.959963984540054; // 95% two-sided
+    const phat = num / den;
+    const z2 = z * z;
+    const denom = 1 + z2 / den;
+    const center = (phat + z2 / (2 * den)) / denom;
+    const margin = (z / denom) * Math.sqrt((phat * (1 - phat)) / den + z2 / (4 * den * den));
+    return { low: Math.max(0, center - margin), high: Math.min(1, center + margin) };
+  };
+
   const perCategory = {};
   const categories = [...new Set(fixtures.map((f) => f.category))].sort();
   for (const category of categories) {
@@ -649,6 +686,52 @@ function computeMetrics(perCase, fixtures) {
     perCategory[category] = { n: categoryN, counts: categoryCounts };
   }
 
+  // T1b (F1): the two-number scenario partition — `moved` (recovery rate =
+  // correct_heal/n within fixtures whose original control is still present,
+  // just relocated) and `gone-lookalike` (false-pass rate =
+  // false_heal/n within fixtures whose original control is removed/hidden
+  // and a decoy is present). This benchmark module only drives Tier 2.5
+  // (CandidateMatcher); it never clicks through Tier 1, so the
+  // gone-lookalike rate here is scoped to Tier 2.5 only — Tier 1's own
+  // look-alike check is measured separately (see
+  // tests/regression/removed-control-decoy.check.cjs). Any bucket with
+  // n < 30 is indicative only, never reported as a settled rate.
+  let movedN = 0;
+  let movedCorrect = 0;
+  let goneLookalikeN = 0;
+  let goneLookalikeFalseHeal = 0;
+  for (const row of perCase) {
+    const fixture = fixtureById.get(row.id);
+    const scenario = fixture ? fixture.scenario : row.scenario;
+    if (scenario === "moved") {
+      // Cases that must be refused by design are not recovery attempts;
+      // counting them would understate recall (see review 2026-12-21).
+      if (fixture && fixture.mustRefuse) continue;
+      movedN += 1;
+      if (row.outcome === "correct_heal") movedCorrect += 1;
+    } else if (scenario === "gone-lookalike") {
+      goneLookalikeN += 1;
+      if (row.outcome === "false_heal") goneLookalikeFalseHeal += 1;
+    }
+  }
+
+  const byScenario = {
+    moved: {
+      n: movedN,
+      ...ratio(movedCorrect, movedN),
+      ci95: wilson95(movedCorrect, movedN),
+      indicative: movedN < 30,
+      label: "recovery rate (correct_heal / healable moved cases; must-refuse cases excluded)",
+    },
+    goneLookalike: {
+      n: goneLookalikeN,
+      ...ratio(goneLookalikeFalseHeal, goneLookalikeN),
+      ci95: wilson95(goneLookalikeFalseHeal, goneLookalikeN),
+      indicative: goneLookalikeN < 30,
+      label: "false-pass rate (false_heal / n), Tier 2.5 (CandidateMatcher) only — does not include Tier 1 click-through",
+    },
+  };
+
   return {
     precision: ratio(counts.correct_heal, counts.correct_heal + counts.false_heal),
     recall: ratio(counts.correct_heal, mustRefuseFalseCount),
@@ -656,6 +739,7 @@ function computeMetrics(perCase, fixtures) {
     refusalRate: ratio(counts.refused, N),
     failureRate: ratio(failureCount, N),
     perCategory,
+    byScenario,
     partition: { n: N, counts, sum: partitionSum, valid: partitionValid },
   };
 }
@@ -716,6 +800,7 @@ async function buildMetricsArtifact({ corpusDir, fixtures, perCase, browserVersi
       return {
         id: row.id,
         category: fixture ? fixture.category : row.category,
+        scenario: fixture ? fixture.scenario : row.scenario,
         expectedOutcome: fixture ? fixture.expectedOutcome : row.expectedOutcome,
         actualOutcome: row.outcome,
       };
@@ -825,6 +910,16 @@ async function _main() {
       perCase: report.perCase,
       browserVersion: report.browserVersion,
     });
+    // The gone-lookalike bucket lives in the removed-control corpus. Fold it
+    // into byScenario only; the partition above stays the 29-case run.
+    if (path.resolve(corpusDir) === path.resolve(DEFAULT_CORPUS_DIR) && artifact.metrics) {
+      const rcDir = path.join(path.dirname(DEFAULT_CORPUS_DIR), "benchmark-removed-control");
+      const rcReport = await runBenchmark({ corpusDir: rcDir, headless, measurePerformance: false });
+      const { fixtures: rcFixtures } = await loadCorpus(rcDir);
+      const combined = computeMetrics([...report.perCase, ...rcReport.perCase], [...fixtures, ...rcFixtures]);
+      artifact.metrics.byScenario = combined.byScenario;
+      artifact.combinedCorpusNote = "byScenario folds in tests/fixtures/benchmark-removed-control; all other metrics are the main corpus only.";
+    }
     await writeMetricsOut(metricsTarget, stableStringify(artifact), metricsRoot);
     // eslint-disable-next-line no-console
     console.log(`Deterministic metrics artifact written to ${metricsTarget}`);
@@ -891,6 +986,7 @@ module.exports = {
   GROUND_TRUTH_ATTR,
   DEFAULT_SALT,
   ALLOWED_CATEGORIES,
+  SCENARIO_VALUES,
   VALID_OUTCOMES,
   MAX_MANIFEST_BYTES,
   loadCorpus,

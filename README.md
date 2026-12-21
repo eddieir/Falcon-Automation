@@ -110,7 +110,7 @@ Local matching needs previously captured evidence with a stable identifier. It i
 
 ## Measured so far
 
-Falcon's local recovery is scored on a built-in corpus of 29 locator-change cases (`docs/benchmarks/healing-postchange.json`). Reproduce it with `npm run healing:benchmark`.
+Falcon's local recovery is scored on a built-in corpus of 29 locator-change cases plus 7 removed-control cases, all Falcon-authored fixtures (`docs/benchmarks/healing-postchange.json`). Reproduce it with `npm run healing:benchmark`.
 
 | Outcome | Cases |
 | --- | --- |
@@ -119,7 +119,14 @@ Falcon's local recovery is scored on a built-in corpus of 29 locator-change case
 | Refused (ambiguous or contradictory evidence) | 14 |
 | No candidate found | 1 |
 
-Conditions: the corpus was written by the Falcon team, runs on local fixtures and does not include applications the team did not write. It shows how the matcher behaves on these 29 cases, not what share of a real suite it would repair. External-application accuracy is tracked as [G-05](docs/CAPABILITY-TRUTH-TABLE.md) (CAP-24, PARTIAL).
+Split by scenario, Falcon-authored fixtures only (n below 30 is indicative, not a settled rate):
+
+| Scenario | n | Rate | 95% CI |
+| --- | --- | --- | --- |
+| Moved (original present, relocated/restructured/renamed; healable cases only, must-refuse cases excluded) — recovery rate | 17 | 88.2% | 65.7%–96.7% |
+| Gone + look-alike (original removed/hidden, look-alike present) — false-pass rate, Tier 2.5 only | 5 | 0.0% | 0.0%–43.4% |
+
+Conditions: the corpus was written by the Falcon team, runs on local fixtures and does not include applications the team did not write. It shows how the matcher behaves on these 29 + 7 cases, not what share of a real suite it would repair. The gone-lookalike false-pass rate covers Tier 2.5 (CandidateMatcher) only — it does not include Tier 1's own click-through check, which is measured separately (see `tests/regression/removed-control-decoy.check.cjs`). External-application accuracy is tracked as [G-05](docs/CAPABILITY-TRUTH-TABLE.md) (CAP-24, PARTIAL).
 
 <a id="installation"></a>
 

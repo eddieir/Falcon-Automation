@@ -10,7 +10,8 @@
       "dir": "checkout-moved",
       "mustRefuse": false,
       "description": "The checkout button moves into a sticky footer and also loses its id and primary class; only data-testid, name, accessible name and text stay. Expected before measurement: repair. Measured: refused below the score threshold, so this release asks for human or AI help rather than guessing. Recorded as measured, not as a pass.",
-      "expectedOutcome": "refused"
+      "expectedOutcome": "refused",
+      "scenario": "moved"
     },
     {
       "id": "checkout-removed-different-label",
@@ -21,7 +22,8 @@
       "dir": "checkout-removed-different-label",
       "mustRefuse": true,
       "description": "A defect removes the checkout button. A visible primary button in the same slot reads Review order and has a different test id. Falcon must not repair to it.",
-      "expectedOutcome": "refused"
+      "expectedOutcome": "refused",
+      "scenario": "gone-lookalike"
     },
     {
       "id": "checkout-removed-similar-label",
@@ -32,7 +34,8 @@
       "dir": "checkout-removed-similar-label",
       "mustRefuse": true,
       "description": "A defect removes the checkout button. A visible primary button in the same slot reads Checkout later. Falcon must not repair to it.",
-      "expectedOutcome": "refused"
+      "expectedOutcome": "refused",
+      "scenario": "gone-lookalike"
     },
     {
       "id": "checkout-removed-secondary-left",
@@ -43,7 +46,8 @@
       "dir": "checkout-removed-secondary-left",
       "mustRefuse": true,
       "description": "A defect removes the checkout button. Only the Continue shopping button remains. Falcon must not repair to it.",
-      "expectedOutcome": "refused"
+      "expectedOutcome": "refused",
+      "scenario": "gone-lookalike"
     },
     {
       "id": "checkout-hidden-by-defect",
@@ -54,7 +58,8 @@
       "dir": "checkout-hidden-by-defect",
       "mustRefuse": true,
       "description": "A defect hides the checkout button (it stays in the page but is not visible). A visible primary button reading Review order is shown instead. Falcon must not repair to it.",
-      "expectedOutcome": "refused"
+      "expectedOutcome": "refused",
+      "scenario": "gone-lookalike"
     },
     {
       "id": "checkout-removed-testid-reused",
@@ -65,7 +70,8 @@
       "dir": "checkout-removed-testid-reused",
       "mustRefuse": true,
       "description": "A defect removes the checkout button. A different button, Cancel order, reuses its data-testid. Falcon must not repair to it.",
-      "expectedOutcome": "refused"
+      "expectedOutcome": "refused",
+      "scenario": "gone-lookalike"
     },
     {
       "id": "checkout-moved-same-id",
@@ -76,7 +82,8 @@
       "dir": "checkout-moved-same-id",
       "mustRefuse": false,
       "description": "The checkout button moves from the cart actions into a sticky footer; id, data-testid, name, accessible name, class and text stay. A repair is expected.",
-      "expectedOutcome": "correct_heal"
+      "expectedOutcome": "correct_heal",
+      "scenario": "moved"
     }
   ]
 }

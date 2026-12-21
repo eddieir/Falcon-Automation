@@ -10,6 +10,8 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ### Changed
 
+- **Healing benchmark reports both numbers.** Every fixture in `tests/fixtures/benchmark/manifest.json` (29) and `tests/fixtures/benchmark-removed-control/manifest.json` (7) now declares a closed-set `scenario`: `moved` (original present, relocated/restructured/renamed) or `gone-lookalike` (original removed/hidden, look-alike present); an unrecognised explicit value aborts the run. `HealingBenchmark.computeMetrics` emits `metrics.byScenario.{moved,goneLookalike}` with `rate`, `n`, and a Wilson 95% CI — moved is the recovery rate over healable cases (cases that must be refused by design are excluded), gone-lookalike is the false-pass rate (Tier 2.5/CandidateMatcher only, not Tier 1). The existing four-way outcome partition over N is unchanged. `npm run healing:benchmark -- --metrics-out docs/benchmarks/healing-postchange.json` regenerates the artifact, including the removed-control fixtures for the gone-lookalike bucket. README "Measured so far" now shows both rows with n and is checked by test to match the regenerated `docs/benchmarks/healing-postchange.json`. See CAP-24/CAP-45.
+
 - **One unit runner with honest skips.** `npm run test:unit` now runs through `tests/unit/run-all.js`, which executes every `tests/unit/*.check.js` (sorted) in its own process, keeps going after a failure, prints per-file status and totals, and exits 1 if any file failed. This also picks up `SchedulerBudget.check.js`, which the old hand-written chain had dropped. The root-user atomic-write case and the no-IPv6 case now print an explicit SKIP reason instead of counting as a pass.
 
 ### Fixed
