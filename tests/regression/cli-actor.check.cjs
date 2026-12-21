@@ -39,7 +39,7 @@ async function seed(dir, selector) {
 }
 
 // AC-6.3: an invalid FALCON_ACTOR exits 2 and writes nothing.
-for (const [label, value] of [["too long", "x".repeat(129)], ["control chars", "a\u0001b"], ["reserved", "dashboard"]]) {
+for (const [label, value] of [["too long", "x".repeat(129)], ["control chars", "a\u0001b"], ["reserved", "dashboard"], ["reserved, different case", " Dashboard "], ["cli: prefix", "cli:someone"]]) {
   test(`an invalid FALCON_ACTOR (${label}) exits 2 without acting`, async (t) => {
     const dir = temp();
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

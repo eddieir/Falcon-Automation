@@ -830,11 +830,14 @@ function runLedgerPrune(actor, flags) {
 function resolveActor() {
     const raw = process.env.FALCON_ACTOR;
     if (raw === undefined || raw.trim() === "") {
-        return `cli:${os.userInfo().username}`;
+        let user = "unknown";
+        try { user = os.userInfo().username || user; } catch { /* no passwd entry in some containers */ }
+        return `cli:${user}`;
     }
-    if (typeof raw !== "string" || raw.length > 128 || /[\p{Cc}\p{Cf}]/u.test(raw) || raw === "dashboard") {
+    const lowered = raw.trim().toLowerCase();
+    if (typeof raw !== "string" || raw.length > 128 || /[\p{Cc}\p{Cf}]/u.test(raw) || lowered === "dashboard" || lowered === "cli" || lowered.startsWith("cli:")) {
         console.error(
-            'Invalid FALCON_ACTOR: must be 1-128 characters, contain no control characters, and not be "dashboard".',
+            'Invalid FALCON_ACTOR: must be 1-128 characters, contain no control characters, and not be "dashboard", "cli" or start with "cli:".',
         );
         return null;
     }
