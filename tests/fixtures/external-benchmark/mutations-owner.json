@@ -1,0 +1,296 @@
+{
+ "schemaVersion": 1,
+ "labelRule": "expected correct_heal (mustRefuse=false) only when the target is unique in the pre snapshot by tag plus id, name, text or label and keeps at least one of those after the mutation; targets with an indistinguishable twin, and every gone-lookalike case, are labelled refused (mustRefuse=true). Labels were written before any Falcon run.",
+ "operators": {
+  "drop-id-rename-class": "remove id; append -v2 to every class token; keep all other attributes",
+  "wrap": "wrap the target in a new div.wrapper-x",
+  "reorder": "move the target to the end of its parent",
+  "drop-class": "remove the class attribute; keep id and other attributes",
+  "remove-inject-lookalike": "remove the target and insert at its position a clone with id suffix -2 and any text suffixed with \" later\"; ground-truth attribute moves to the parent",
+  "remove-keep-natural": "remove the target; a same-class twin already on the page is the look-alike; ground-truth attribute moves to the parent"
+ },
+ "apps": {
+  "axon-radar": [
+   {
+    "id": "axon-moved-news-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "News",
+     "index": 0
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-models-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Models",
+     "index": 0
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-benchmarks-reorder",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Benchmarks",
+     "index": 0
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-playground-drop-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Playground",
+     "index": 0
+    },
+    "operator": "drop-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-evaluations-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Evaluations",
+     "index": 0
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-router-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Router",
+     "index": 0
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-operations-reorder",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Operations",
+     "index": 0
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-developers-drop-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Developers",
+     "index": 0
+    },
+    "operator": "drop-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-creators-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Creators",
+     "index": 0
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-moved-compare-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "a",
+     "text": "Compare",
+     "index": 0
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "axon-gone-news",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "News",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-models",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Models",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-benchmarks",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Benchmarks",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-playground",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Playground",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-evaluations",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Evaluations",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-router",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Router",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-operations",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Operations",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-developers",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Developers",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-creators",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Creators",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "axon-gone-compare",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a",
+     "text": "Compare",
+     "index": 0
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   }
+  ]
+ }
+}
