@@ -545,7 +545,7 @@ class LocatorMemory {
    * Returns `null` if there is no entry, no pendingCandidate, or the entry
    * is revoked; otherwise the approved (cloned) entry.
    */
-  _applyApprove(key, { approvedBy = "dashboard", proposalId } = {}) {
+  _applyApprove(key, { approvedBy = "dashboard", proposalId, note } = {}) {
     if(this._decisionInProgress) return null;
     const entry = this.entries.get(key);
     if (!entry || !entry.pendingCandidate || (!proposalId || entry.pendingCandidate.proposalId !== proposalId)) return null;
@@ -559,13 +559,20 @@ class LocatorMemory {
     }
 
     if(!V.string(approvedBy,128)) return null;
+    // `note` is optional for a locator (Tier 2) approval — unlike a reject
+    // or an AI-inferred (Tier 2.5/HealingTrust) approval, no reason is
+    // required to accept evidence that already matched on its own merits.
+    // When present it is cleaned exactly like a rejection reason and stored
+    // on both the decisionHistory row and the approvedAlternative, so it
+    // survives the same way a reject's note does.
+    const cleanedNote = ReviewLedger.cleanReason(note);
     const now = new Date().toISOString();
     const approved = {
       ...entry,
       trust: "trusted",
       signature: _clone(entry.pendingCandidate.signature),
-      approvedAlternative: {..._clone(entry.pendingCandidate),actor:approvedBy,approvedAt:now},
-      decisionHistory: this._boundedHistory([...(entry.decisionHistory || []),{kind:"approve",actor:approvedBy,at:now,proposal:_clone(entry.pendingCandidate),priorTrust:entry.trust}]),
+      approvedAlternative: {..._clone(entry.pendingCandidate),actor:approvedBy,approvedAt:now,...(cleanedNote?{note:cleanedNote}:{})},
+      decisionHistory: this._boundedHistory([...(entry.decisionHistory || []),{kind:"approve",actor:approvedBy,at:now,...(cleanedNote?{note:cleanedNote}:{}),proposal:_clone(entry.pendingCandidate),priorTrust:entry.trust}]),
       pendingCandidate: null,
       lastSeen: now,
     };
@@ -675,7 +682,7 @@ class LocatorMemory {
     return V.hash(substantive(entry));
   }
 
-  async approve(key,{approvedBy="dashboard",proposalId}={}) {const r=await this.decide("approve",key,{actor:approvedBy,proposalId});return r.ok?r.entry:null;}
+  async approve(key,{approvedBy="dashboard",proposalId,note}={}) {const r=await this.decide("approve",key,{actor:approvedBy,proposalId,note});return r.ok?r.entry:null;}
   async reject(key,{rejectedBy="dashboard",proposalId,reason}={}) {const r=await this.decide("reject",key,{actor:rejectedBy,proposalId,note:reason});return r.ok?r.entry:null;}
   async rollback(key,{actor="dashboard",note,expectedRevision,proposalId}={}) {const r=await this.decide("rollback",key,{actor,note,expectedRevision,proposalId});return r.ok?r.entry:null;}
 
@@ -741,7 +748,7 @@ class LocatorMemory {
       this.entries=new Map([...oldEntries].map(([k,v])=>[k,_clone(v)])); this.rejections=_clone(oldRejections);
       const persist=this._persist; this._persist=()=>Promise.resolve();
       let entry;
-      try {entry=kind==="approve"?this._applyApprove(key,{approvedBy:actor,proposalId}):kind==="reject"?this._applyReject(key,{rejectedBy:actor,proposalId,note:ReviewLedger.cleanReason(note)}):this._applyRollback(key,{actor,note});}
+      try {entry=kind==="approve"?this._applyApprove(key,{approvedBy:actor,proposalId,note}):kind==="reject"?this._applyReject(key,{rejectedBy:actor,proposalId,note:ReviewLedger.cleanReason(note)}):this._applyRollback(key,{actor,note});}
       finally {this._persist=persist;}
       const stagedEntries=this.entries,stagedRejections=this.rejections,data=_clone(this._toPersistable());
       this.entries=oldEntries;this.rejections=oldRejections;this._queue=oldQueue;this._buildRejectionIndex();
@@ -753,7 +760,7 @@ class LocatorMemory {
       const dwellMs=kind==="rollback"?null:ReviewLedger.dwellFor({src:"t2",actor,ref:proposalId,since:expected&&expected.firstSeen},path.dirname(this.memoryPath));
       ReviewLedger.append({
         src:"t2",kind,actor,at:new Date().toISOString(),dwellMs,
-        reason:kind==="reject"?note:undefined,
+        reason:kind==="reject"?note:(kind==="approve"?ReviewLedger.cleanReason(note)??undefined:undefined),
         proposedAt:expected?expected.firstSeen:null,
         proposalId:proposalId??(expected&&expected.proposalId)??null,
       },path.dirname(this.memoryPath));

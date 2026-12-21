@@ -840,15 +840,16 @@ class Dashboard {
         app.post("/healing/approve", authLimiter, (req, res) => {
             const actor = this._authorizeAction(req, res, "healing.approve");
             if (!actor) return;
-            const { original, suggested } = req.body || {};
+            const { original, suggested, reason } = req.body || {};
             let decision = null;
             try {
                 decision = typeof original === "string" && typeof suggested === "string"
-                    ? HealingTrust.approve(original, { approvedBy: actor.id, suggested })
+                    ? HealingTrust.approve(original, { approvedBy: actor.id, suggested, reason })
                     : null;
             } catch (error) {
                 if (error && error.status === 429) return res.status(429).json({ error: "Approval rate limit reached; try again later." });
                 if (error && error.status === 409) return res.status(409).json({ error: error.message });
+                if (error && error.status === 400) return res.status(400).json({ error: error.message });
                 throw error;
             }
             if (!decision) return res.status(404).json({ error: "No pending healing entry for that selector." });

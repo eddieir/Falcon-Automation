@@ -120,13 +120,13 @@ test("HealingTrust.approve is rate limited the same way, and reject is not", asy
 
   await withEnv("FALCON_REVIEW_BULK_LIMIT", "1/60", async () => {
     trust.recordPending({ original: "#a", suggested: "#a-fixed" });
-    const first = trust.approve("#a", { approvedBy: "erin" });
+    const first = trust.approve("#a", { approvedBy: "erin", reason: "matches site copy" });
     assert.ok(first && first.decision === "approved", JSON.stringify(first));
     assert.equal(typeof first.proposedAt === "string" || first.proposedAt === null, true);
 
     trust.recordPending({ original: "#b", suggested: "#b-fixed" });
     // Must throw: a truthy return would be read by the dashboard and CLI as an approval.
-    assert.throws(() => trust.approve("#b", { approvedBy: "erin" }), (error) => error.status === 429);
+    assert.throws(() => trust.approve("#b", { approvedBy: "erin", reason: "matches site copy" }), (error) => error.status === 429);
     assert.ok(trust.list().some((e) => e.original === "#b"), "the refused entry stays pending");
 
     trust.recordPending({ original: "#c", suggested: "#c-fixed" });
