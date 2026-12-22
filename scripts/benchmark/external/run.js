@@ -52,7 +52,7 @@ const ci = (c) => (c ? `${pct(c.low)}–${pct(c.high)}` : "n/a");
 
   const row = (name, s) => `| ${name} | ${s.moved.n} | ${s.moved.num} | ${pct(s.moved.rate)} | ${ci(s.moved.ci95)} | ${s.goneLookalike.n} | ${s.goneLookalike.num} | ${pct(s.goneLookalike.rate)} | ${ci(s.goneLookalike.ci95)} |`;
   const reasons = {};
-  for (const r of result.refusals.filter((x) => x.scenario === "moved" && !x.mustRefuse)) reasons[r.reason] = (reasons[r.reason] || 0) + 1;
+  for (const r of result.refusals.filter((x) => x.scenario === "moved" && !x.mustRefuse && counted.has(appOf.get(x.id)))) reasons[r.reason] = (reasons[r.reason] || 0) + 1;
   const md = [
     `# External healing benchmark, ${date}`,
     "",
@@ -68,7 +68,7 @@ const ci = (c) => (c ? `${pct(c.low)}–${pct(c.high)}` : "n/a");
     "",
     "## What the numbers say",
     "",
-    `Refusals among healable moved cases, by reason: ${Object.entries(reasons).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}.`,
+    `Refusals among the healable moved cases of the counted subjects, by reason: ${Object.entries(reasons).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}.`,
     result.falseHeals.length ? `False heals: ${result.falseHeals.join(", ")}.` : "False heals: none, so no look-alike was accepted and no wrong element was chosen in any of the runs.",
     "",
     "The matcher refuses when an element carries no stable identity attribute (for example a test id or name), and the elements in these apps mostly do not. A control on three of the same pages with a `data-testid` added to the target healed 3 of 3, so the harness can heal; these are real refusals, not a harness fault. The control was run once outside the frozen set and is not part of any rate above.",
