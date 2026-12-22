@@ -1608,6 +1608,7 @@ test("healing trust: a write failure (ENOTDIR — path points inside an existing
 const oneCandidate = (id) => async (_fn, args) => (args.verify ? true : [{ tagName: "button", attributes: { id } }]);
 
 function healerWithRealTrust(t, page) {
+  const reviewed = [];
   const dir = temp();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const Trust = load("src/core/AIHealer/HealingTrust.js", {

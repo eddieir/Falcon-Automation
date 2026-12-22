@@ -423,7 +423,11 @@ class ReportManager {
         const reportPath = path.join(reportsDir, "test-report.json");
         fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
 
-        // Human-readable summary to stdout
+        // Human-readable summary to stdout — this is the CLI's output
+        // contract (the operator-facing run summary), not debug logging, so
+        // console.log is used directly rather than Logger (which also
+        // writes to reports/execution.log, which would duplicate the file).
+        /* eslint-disable no-console */
         const icon = overallResult === "PASSED" ? "✅" : overallResult === "FAILED" ? "❌" : "⚠️";
         console.log(`\n${icon} Test Run Complete — ${overallResult}`);
         console.log(
@@ -476,6 +480,7 @@ class ReportManager {
             }
         }
         console.log(`   Report written to: ${reportPath}\n`);
+        /* eslint-enable no-console */
 
         // Anything other than a clean PASSED must fail the process — this is
         // what actually lets CI gate merges on real test outcomes rather

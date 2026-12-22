@@ -145,7 +145,7 @@ function containsKeyValueInOutput(capturedOutput, keyValue) {
 /** @returns {string} best-effort installed package version, or "unknown". */
 function safePackageVersion(packageName) {
     try {
-        // eslint-disable-next-line global-require, import/no-dynamic-require
+        // eslint-disable-next-line global-require
         return require(`${packageName}/package.json`).version || "unknown";
     } catch {
         return "unknown";

@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "checkJs": false, "module": "commonjs", "target": "es2023", "noEmit": true },
+  "exclude": ["node_modules", "reports"]
+}

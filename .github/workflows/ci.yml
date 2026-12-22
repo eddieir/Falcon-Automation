@@ -106,6 +106,9 @@ jobs:
       - name: Verify Playwright pin
         run: node scripts/playwright/verify-pin.js
 
+      - name: Lint
+        run: npm run lint
+
       # ── Regression test for the Phase 6 exit-code fix ───────────────────────
       # No browser, no DB — runs first and fast. Locks in that
       # ReportManager.generateReport() actually sets process.exitCode, so a

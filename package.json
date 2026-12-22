@@ -85,7 +85,9 @@
     "llm:profile:show": "node scripts/llm/profile.js show",
     "llm:profile:set": "node scripts/llm/profile.js set",
     "llm:profile:delete": "node scripts/llm/profile.js delete",
-    "benchmark:external": "node scripts/benchmark/external/run.js"
+    "benchmark:external": "node scripts/benchmark/external/run.js",
+    "lint": "eslint .",
+    "format:check": "prettier --check eslint.config.js scripts/benchmark/external/strip-markup.js"
   },
   "keywords": [
     "AI",
@@ -111,8 +113,12 @@
     "typescript": "6.0.3"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.0",
     "allure": "^3.33.0",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
     "socket.io-client": "^4.8.4",
     "yaml": "2.9.1"
   },
