@@ -29,10 +29,10 @@ function writeReference(name, mutate) {
   return file;
 }
 
-test("reference pins Playwright 1.66.0, Chromium revision 1259 and browser 160.0.8195.19", () => {
-  assert.equal(reference.playwright, "1.66.0");
-  assert.equal(reference.chromium.revision, "1259");
-  assert.equal(reference.chromium.browserVersion, "160.0.8195.19");
+test("reference pins Playwright 1.66.1, Chromium revision 1260 and browser 161.0.8219.4", () => {
+  assert.equal(reference.playwright, "1.66.1");
+  assert.equal(reference.chromium.revision, "1260");
+  assert.equal(reference.chromium.browserVersion, "161.0.8219.4");
 });
 
 test("package.json declares both Playwright packages as the exact version, with no range", () => {
@@ -57,7 +57,7 @@ test("the lockfile root records the same exact specifiers and resolves all three
 test("the verifier passes against the installed packages and the launched browser", () => {
   const result = run([]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /launched browser version 160\.0\.8195\.19/);
+  assert.match(result.stdout, /launched browser version 161\.0\.8219\.4/);
   assert.match(result.stdout, /playwright pin verified/);
 });
 
@@ -65,15 +65,15 @@ test("a wrong expected Chromium revision fails verification", () => {
   const file = writeReference("wrong-revision.json", (r) => { r.chromium.revision = "1223"; });
   const result = run([`--expected=${file}`, "--no-launch"]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /FAIL: browsers\.json chromium is revision 1259/);
+  assert.match(result.stderr, /FAIL: browsers\.json chromium is revision 1260/);
 });
 
 test("a wrong expected browser version fails verification, with and without launching", () => {
-  const file = writeReference("wrong-version.json", (r) => { r.chromium.browserVersion = "160.0.8195.20"; });
+  const file = writeReference("wrong-version.json", (r) => { r.chromium.browserVersion = "161.0.8219.5"; });
   assert.equal(run([`--expected=${file}`, "--no-launch"]).status, 1);
   const launched = run([`--expected=${file}`]);
   assert.equal(launched.status, 1);
-  assert.match(launched.stderr, /launched browser reports 160\.0\.8195\.19, expected 160\.0\.8195\.20/);
+  assert.match(launched.stderr, /launched browser reports 161\.0\.8219\.4, expected 160\.0\.8195\.20/);
 });
 
 test("a wrong expected Playwright version fails verification", () => {

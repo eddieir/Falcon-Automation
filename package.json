@@ -106,11 +106,11 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "allure": "^3.33.0",
     "eslint": "10.17.0",
     "globals": "17.15.1",
-    "playwright": "1.66.0",
+    "playwright": "1.66.1",
     "prettier": "3.10.3",
     "socket.io-client": "^4.8.4",
     "yaml": "2.9.1"
