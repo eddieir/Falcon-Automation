@@ -600,6 +600,17 @@ class Dashboard {
         });
         app.use(express.static(path.join(__dirname, "..", "dashboard")));
 
+        // The same exchange for a token given in the URL fragment (#token=),
+        // which the page posts here as a header.
+        app.post("/session", authLimiter, (req, res) => {
+            const candidate = req.headers["x-dashboard-token"];
+            if (!this._token || typeof candidate !== "string" || !this._isAuthorized(candidate)) {
+                return res.status(401).json({ error: "Unauthorized — missing or invalid DASHBOARD_TOKEN." });
+            }
+            res.setHeader("Set-Cookie", `${COOKIE_NAME}=${encodeURIComponent(candidate)}; HttpOnly; SameSite=Strict; Path=/`);
+            res.status(204).end();
+        });
+
         require("./dashboard/routes-events").call(this, app, authLimiter);
         require("./dashboard/routes-healing").call(this, app, authLimiter);
         require("./dashboard/routes-locator").call(this, app, authLimiter);
