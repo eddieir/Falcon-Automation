@@ -25,7 +25,7 @@ Everything since 1.2.1. This release changes behaviour, so read "Upgrading from 
 - **Unapproved heals hold the run.** `FALCON_REQUIRE_APPROVED_HEALS` is on by default.
 - **Approvals carry reasons.** AI-inferred approvals require one, checked before anything is approved. Locator approvals take an optional note, stored on the decision history and ledger.
 - **CLI decisions use a real actor**, so the per-person bulk-approval limit and approver statistics mean something outside the dashboard. Existing `cli` rows are unchanged.
-- **Lighter install.** `openai`, `pg`, `typescript`, `allure-playwright`, `express`, `express-rate-limit` and `socket.io` are optional dependencies: installed by default, left out by `--omit=optional`, and named in the error of the feature that needs them.
+- **Lighter install.** `openai`, `pg`, `typescript`, `allure-playwright`, `express`, `express-rate-limit` and `socket.io` are optional dependencies: installed by default, left out by `--omit=optional`, and named in the error of the feature that needs them. Without `allure-playwright`, `npm test` prints the install hint and runs with the other reporters.
 
 ### Added
 

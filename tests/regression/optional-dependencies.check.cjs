@@ -58,3 +58,26 @@ test("--help prints usage and exits 0 without starting a run", () => {
     assert.equal(child.status, 0, child.stderr);
     assert.match(child.stdout, /^Usage: node falcon\.js/);
 });
+
+const loadConfig = (absent) => spawnSync(process.execPath, ["-e", `
+    const Module = require("module");
+    const real = Module._resolveFilename;
+    Module._resolveFilename = function (request, ...rest) {
+        if (${absent} && request === "allure-playwright") throw Object.assign(new Error("Cannot find module 'allure-playwright'"), { code: "MODULE_NOT_FOUND" });
+        return real.call(this, request, ...rest);
+    };
+    process.stdout.write(JSON.stringify(require("./playwright.config.js").reporter.map((r) => r[0])));
+`], { cwd: root, encoding: "utf8", timeout: 30000 });
+
+test("without allure-playwright the config says what to install and keeps the other reporters", () => {
+    const child = loadConfig(true);
+    assert.equal(child.status, 0, child.stderr);
+    assert.deepEqual(JSON.parse(child.stdout), ["list", "json"]);
+    assert.match(child.stderr, /Allure reporting needs the optional package "allure-playwright"\. Install it with: npm install allure-playwright/);
+});
+
+test("with allure-playwright installed the Allure reporter stays", () => {
+    const child = loadConfig(false);
+    assert.equal(child.status, 0, child.stderr);
+    assert.deepEqual(JSON.parse(child.stdout), ["list", "json", "allure-playwright"]);
+});
