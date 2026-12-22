@@ -1,3 +1,4 @@
+const { optionalRequire } = require("../util/optionalRequire");
 const Logger = require("../../../utils/Logger");
 const HealingReport = require("./HealingReport");
 const HealingTrust = require("./HealingTrust");
@@ -1117,7 +1118,7 @@ class AIHealer {
         if (!apiKey) {
             throw new Error("OPENAI_API_KEY is not set");
         }
-        const OpenAI = require("openai");
+        const OpenAI = optionalRequire("openai", "AI healing with OpenAI", require);
         // Legacy compat seam only: explicit, fixed connection settings so no
         // ambient OPENAI_BASE_URL/OPENAI_ORG_ID/OPENAI_PROJECT_ID env value
         // can redirect or relabel this pre-Phase-17 path, and no SDK-level

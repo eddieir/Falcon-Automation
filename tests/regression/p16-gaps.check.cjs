@@ -29,10 +29,12 @@ function startServer() {
 }
 async function env(t) {
   const { server, base } = await startServer();
+  // Registered before the launch, so a missing browser fails instead of hanging.
+  t.after(() => server.close());
   const browser = await chromium.launch();
   const context = await browser.newContext();
   const dir = tmp();
-  t.after(async () => { await browser.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => { await browser.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   return { base, browser, context, dir };
 }
 const opts = (e, extra = {}) => ({

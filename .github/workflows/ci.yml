@@ -700,3 +700,39 @@ jobs:
       - run: timeout 300 npx playwright install --with-deps chromium firefox webkit || npx playwright install chromium firefox webkit
       - run: node scripts/playwright/verify-pin.js
       - run: npm run test:engines
+
+  playwright-peer:
+    # playwright is a peer dependency: install the packed tarball into a project
+    # that already has its own @playwright/test, on both supported minors.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        playwright: ["1.65", "1.66"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: One Playwright copy, default and lean installs
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+          PW: ${{ matrix.playwright }}
+        run: |
+          tarball="$PWD/$(npm pack --silent | tail -1)"
+          mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          npm init -y > /dev/null
+          npm install -D "@playwright/test@$PW"
+          npm install "$tarball"
+          npx --no-install falcon --help
+          copies=$(npm ls playwright --parseable --all | grep -c '/node_modules/playwright$')
+          [ "$copies" = "1" ] || { npm ls playwright; echo "expected one Playwright copy, found $copies"; exit 1; }
+          rm -rf node_modules package-lock.json
+          npm install --omit=optional
+          npx --no-install falcon --help
+

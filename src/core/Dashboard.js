@@ -8,6 +8,7 @@ const RbacPolicy = require("./auth/RbacPolicy");
 const authMethods = require("./dashboard/auth");
 const { validateHealingStage } = require("./dashboard/events-shape");
 const ConfigManager = require("./ConfigManager");
+const { optionalRequire } = require("./util/optionalRequire");
 const { validateIntSetting } = require("./util/ConfigValidation");
 const { RunLedger, MAX_BYTES: RUN_LEDGER_MAX_BYTES, DEFAULT_FILE: RUN_LEDGER_DEFAULT_FILE } = require("./history/RunLedger");
 const { validateRecord, computeMetrics, SCHEMA_VERSION } = require("./history/RunRecord");
@@ -545,9 +546,9 @@ class Dashboard {
             throw error;
         }
         // Lazy-require to avoid crashing processes that don't need the dashboard
-        const express   = require("express");
-        const socketIO  = require("socket.io");
-        const rateLimit = require("express-rate-limit");
+        const express   = optionalRequire("express", "The dashboard", require);
+        const socketIO  = optionalRequire("socket.io", "The dashboard", require);
+        const rateLimit = optionalRequire("express-rate-limit", "The dashboard", require);
         const Middleware = require("./Middleware");
 
         const app = express();

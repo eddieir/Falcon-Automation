@@ -21,7 +21,10 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const ts = require("typescript");
+const { optionalRequire } = require("../util/optionalRequire");
+// Loaded on first use, so importing this module does not need the compiler.
+let compiler = null;
+const ts = new Proxy({}, { get: (_, key) => (compiler ||= optionalRequire("typescript", "Playwright import", require))[key] });
 
 const SCHEMA_VERSION = 1;
 const MAX_FILES = 500;
@@ -132,19 +135,19 @@ function constDeclarations(stmt, consts) {
 }
 
 const KIND_NAMES = [
-  [ts.isVariableStatement, "VariableStatement"],
-  [ts.isFunctionDeclaration, "FunctionDeclaration"],
-  [ts.isClassDeclaration, "ClassDeclaration"],
-  [ts.isExpressionStatement, "ExpressionStatement"],
-  [ts.isIfStatement, "IfStatement"],
-  [ts.isForStatement, "ForStatement"],
-  [ts.isForOfStatement, "ForOfStatement"],
-  [ts.isTryStatement, "TryStatement"],
+  "VariableStatement",
+  "FunctionDeclaration",
+  "ClassDeclaration",
+  "ExpressionStatement",
+  "IfStatement",
+  "ForStatement",
+  "ForOfStatement",
+  "TryStatement",
 ];
 
 /** `ts.SyntaxKind[kind]` returns an alias for some kinds (FirstStatement), so name the common ones directly. */
 function kindName(node) {
-  for (const [check, name] of KIND_NAMES) if (check(node)) return name;
+  for (const name of KIND_NAMES) if (ts[`is${name}`](node)) return name;
   return ts.SyntaxKind[node.kind];
 }
 
