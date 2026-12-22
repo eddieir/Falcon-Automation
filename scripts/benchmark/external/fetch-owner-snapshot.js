@@ -7,14 +7,13 @@
  */
 const fs = require("node:fs");
 const path = require("node:path");
+const { strip } = require("./strip-markup.js");
 const dir = path.join(__dirname, "..", "..", "..", "tests", "fixtures", "external-benchmark");
 const { url } = JSON.parse(fs.readFileSync(path.join(dir, "owner-subject.json"), "utf8")).subject;
 (async () => {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  const html = (await res.text())
-    .replace(/<!--[\s\S]*?-->/g, "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<link\b[^>]*>/gi, "").replace(/<noscript[\s\S]*?<\/noscript>/gi, "");
+  const html = strip(await res.text());
   fs.writeFileSync(path.join(dir, "snapshots-owner", "axon-radar.html"), html);
   console.log(`axon-radar: ${html.length} bytes`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

@@ -35,3 +35,22 @@ test("the corpus builds and loads through the benchmark loader", async (t) => {
   const { fixtures } = await HB.loadCorpus(out);
   assert.equal(fixtures.length, n);
 });
+
+test("snapshot stripping leaves no active markup behind, whatever the nesting or end-tag spelling", () => {
+  const { strip } = require("../../scripts/benchmark/external/strip-markup.js");
+  const hostile = [
+    "<script>a()</script >",
+    "<script>a()</script\t\n bar>",
+    "<scr<script></script>ipt>a()</script>",
+    "<sty<style></style>le>b{}</style>",
+    "<!<!-- x -->-- y -->",
+    "<SCRIPT src=x></SCRIPT>",
+    "<li<link>nk rel=x>",
+    "<script>never closed",
+  ];
+  for (const html of hostile) {
+    assert.doesNotMatch(strip(`<p>keep</p>${html}`), /<(script|style|link|noscript)[\s\/>]|<!--/i, html);
+    assert.match(strip(`<p>keep</p>${html}`), /<p>keep<\/p>/);
+  }
+  assert.equal(strip("<scripts>x</scripts><linkage>"), "<scripts>x</scripts><linkage>");
+});

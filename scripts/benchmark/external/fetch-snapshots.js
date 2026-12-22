@@ -12,6 +12,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const { strip } = require("./strip-markup.js");
 
 const root = path.join(__dirname, "..", "..", "..");
 const dir = path.join(root, "tests", "fixtures", "external-benchmark");
@@ -22,15 +23,6 @@ async function get(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
-}
-
-function strip(html) {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<link\b[^>]*>/gi, "")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, "");
 }
 
 async function todomvc(s, browser) {
