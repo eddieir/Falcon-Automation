@@ -6,24 +6,49 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
-## Unreleased
+## 1.2.2: safer defaults, lighter install
+
+Everything since 1.2.1. This release changes behaviour, so read "Upgrading from 1.2.x" first even though the version number is a patch.
+
+### Upgrading from 1.2.x
+
+| What changed | What you might need to do | To switch it off |
+| --- | --- | --- |
+| A pass that rests on an unapproved heal is now **PARTIAL and exits 1** | Review and approve pending heals, or opt out in CI | `FALCON_REQUIRE_APPROVED_HEALS=0` |
+| An approval counts only when it names a person | With `DASHBOARD_RBAC_MODE=off`, dashboard approvals are recorded as `dashboard` and the run stays PARTIAL: configure `DASHBOARD_IDENTITIES` or approve from the CLI | `FALCON_REQUIRE_APPROVED_HEALS=0` |
+| Approving an AI-inferred fix needs a reason (1-500 characters) | Pass a reason to `approve`, `approve-all --reason="<text>"` and `POST /healing/approve` | No switch |
+| CLI decisions are recorded as `FALCON_ACTOR` or `cli:<os user>` | Set `FALCON_ACTOR` in shared or CI accounts; an invalid value exits 2 | No switch |
+| `playwright` is a peer dependency (`>=1.65.0 <1.67.0`) | Nothing with a normal `npm install`; add it yourself if your npm setup skips peer dependencies | No switch |
 
 ### Changed
 
-- **Lighter install.** `playwright` is now a peer dependency (`>=1.65.0 <1.67.0`). `openai`, `pg`, `typescript`, `allure-playwright`, `express`, `express-rate-limit` and `socket.io` are optional dependencies: installed by default, left out by `--omit=optional`, and named in the error of the feature that needs them. **Action needed** only if you install with `--omit=optional` or with legacy peer handling: add the packages you use.
-- **Safer dashboard sign-in.** Opening `/#token=<value>` signs in without the token appearing in a request URL, so proxy and server logs never see it. `?token=` still works.
-- **`FALCON_REQUIRE_APPROVED_HEALS` is now on by default.** A run that passes only because of a heal nobody named as approved reports PARTIAL (exit 1) instead of PASSED. Set `FALCON_REQUIRE_APPROVED_HEALS=0` to opt out and keep the old PASSED. **Migration:** CI or scripts that relied on the old default passing despite unapproved heals must either review and approve those heals or set `FALCON_REQUIRE_APPROVED_HEALS=0` explicitly. An approval counts only when it names a person: with `DASHBOARD_RBAC_MODE=off`, dashboard approvals are recorded as the shared `dashboard` actor and the run stays PARTIAL. Configure `DASHBOARD_IDENTITIES` or approve from the CLI. See [healed results](docs/healed-results-review.md).
-- **External healing benchmark.** `npm run benchmark:external` builds a corpus from frozen snapshots of TodoMVC, SB Admin 2 and the PDF.js viewer (pinned commits, 69 authored mutations locked by digest) and reports recovery and look-alike false-pass rates per app and pooled, with n and Wilson 95% intervals. First result, 2026-12-21: 0 of 30 healable moved cases healed, 0 of 30 look-alikes accepted; refusals are mostly `insufficient_identity_evidence`. See CAP-24 and `docs/benchmarks/external-2026-12-21.md`.
-- **Approving an AI-inferred fix needs a reason.** `review.js approve <selector> <reason>`, `approve-all --reason="<text>"` (checked before anything is approved) and `POST /healing/approve` (400 without `reason`) refuse a missing or invalid reason (1-500 characters) and leave the store untouched. The dashboard asks for the reason. Locator approvals take an optional note, which is now stored on the decision history and ledger; `POST /locator/approve` previously dropped it. **Migration:** scripts that call `approve` or `approve-all` without a reason now fail.
-- **CLI decisions use a real actor.** The actor is `FALCON_ACTOR` or `cli:<os username>` instead of the shared `cli`, so the per-person bulk-approval limit and approver statistics mean something outside the dashboard. An invalid `FALCON_ACTOR` exits 2. Existing `cli` rows are unchanged. See CAP-41/CAP-43.
+- **Unapproved heals hold the run.** `FALCON_REQUIRE_APPROVED_HEALS` is on by default.
+- **Approvals carry reasons.** AI-inferred approvals require one, checked before anything is approved. Locator approvals take an optional note, stored on the decision history and ledger.
+- **CLI decisions use a real actor**, so the per-person bulk-approval limit and approver statistics mean something outside the dashboard. Existing `cli` rows are unchanged.
+- **Lighter install.** `openai`, `pg`, `typescript`, `allure-playwright`, `express`, `express-rate-limit` and `socket.io` are optional dependencies: installed by default, left out by `--omit=optional`, and named in the error of the feature that needs them.
 
-- **Healing benchmark reports both numbers.** Every fixture in `tests/fixtures/benchmark/manifest.json` (29) and `tests/fixtures/benchmark-removed-control/manifest.json` (7) now declares a closed-set `scenario`: `moved` (original present, relocated/restructured/renamed) or `gone-lookalike` (original removed/hidden, look-alike present); an unrecognised explicit value aborts the run. `HealingBenchmark.computeMetrics` emits `metrics.byScenario.{moved,goneLookalike}` with `rate`, `n`, and a Wilson 95% CI — moved is the recovery rate over healable cases (cases that must be refused by design are excluded), gone-lookalike is the false-pass rate (Tier 2.5/CandidateMatcher only, not Tier 1). The existing four-way outcome partition over N is unchanged. `npm run healing:benchmark -- --metrics-out docs/benchmarks/healing-postchange.json` regenerates the artifact, including the removed-control fixtures for the gone-lookalike bucket. README "Measured so far" now shows both rows with n and is checked by test to match the regenerated `docs/benchmarks/healing-postchange.json`. See CAP-24/CAP-45.
+### Added
 
-- **One unit runner with honest skips.** `npm run test:unit` now runs through `tests/unit/run-all.js`, which executes every `tests/unit/*.check.js` (sorted) in its own process, keeps going after a failure, prints per-file status and totals, and exits 1 if any file failed. This also picks up `SchedulerBudget.check.js`, which the old hand-written chain had dropped. The root-user atomic-write case and the no-IPv6 case now print an explicit SKIP reason instead of counting as a pass.
+- **Safer dashboard sign-in.** `/#token=<value>` signs in without the token appearing in a request URL. `?token=` still works.
+- **Healing benchmark reports two numbers**: recovery rate when the control moved, and false-pass rate when it is gone and a look-alike remains, each with its sample size and 95% interval.
+- **External healing benchmark** (`npm run benchmark:external`, source checkout only) on frozen snapshots of TodoMVC, SB Admin 2 and the PDF.js viewer. First result: 0 of 30 moved controls healed and 0 of 30 look-alikes accepted. Pages without stable identity attributes are refused rather than guessed.
 
 ### Fixed
 
-- **Tier 1 no longer clicks a same-label look-alike.** When stored LocatorMemory evidence exists for a selector's identity, Tier 1 now scores the live element it is about to act on against that evidence (the same `CandidateMatcher` thresholds Tier 2.5 already uses) before clicking/filling/selecting. A stable-id conflict or other changed or contradicting evidence is recorded as `tier1_evidence_mismatch` and falls through to Tier 2.5/3 instead of acting; with no stored evidence, behaviour is unchanged. Counted in `healing.refusals.mismatched` and the console summary. See CAP-45.
+- **Tier 1 no longer clicks a same-label look-alike** when stored evidence for the selector contradicts it. An identical look-alike is still clicked (CAP-45).
+- **A locator approval note is no longer dropped** by `POST /locator/approve`.
+- **The scheduled live-provider check reports skipped** instead of green when no keys are set.
+
+### Project and tooling
+
+- ESLint runs in CI (`npm run lint`); `no-console` is an error under `src/`. Prettier and `// @ts-check` are opt-in for new files.
+- The dashboard's auth and routes moved out of `Dashboard.js` into `src/core/dashboard/`, with no behaviour change.
+- `npm run test:unit` runs every check, continues past failures and prints why a check was skipped.
+- CI installs the packed tarball next to Playwright 1.65 and 1.66.
+- Governance and phase documents moved to `docs/governance/`.
+- Added a pilot script, outreach note, scope proposal and post drafts under `docs/customer/`, and corrected the role-based access row in the capability table.
+
+---
 
 ## 1.2.1: npm page
 
