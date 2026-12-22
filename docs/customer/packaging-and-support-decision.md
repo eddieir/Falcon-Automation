@@ -8,7 +8,7 @@ Status: **DECISION PENDING. No licence change is proposed.** Tracks issue #98 (`
 
 - `package.json` declares `"license": "Apache-2.0"`.
 - `LICENSE` at the repository root is the Apache License, Version 2.0 text.
-- The package is published to npm as `falcon-automation` (see recent release history: 1.1.0 and 1.1.2).
+- `package.json` version is `1.2.1`. The package is published to npm as `falcon-automation`; earlier releases 1.1.0 and 1.1.2 are history only. Confirm the published npm version before quoting it.
 - No paid support, SLA, or hosted offering exists in this repository. Do not describe one.
 
 ## 2. Options compared
