@@ -292,8 +292,8 @@ class ReportManager {
             ? summarizeHealing(healingEvents, { lookup: healingLookup, now: Number.isFinite(healingNow) ? healingNow : Date.now() })
             : null;
         const healing = rawHealing && (rawHealing.healedCount > 0 || rawHealing.refusals.refused + rawHealing.refusals.noCandidate + rawHealing.refusals.mismatched > 0) ? rawHealing : null;
-        // Opt-in gate (FALCON_REQUIRE_APPROVED_HEALS=1): a run that relies on
-        // a heal nobody named as approved cannot report PASSED.
+        // On-by-default gate (FALCON_REQUIRE_APPROVED_HEALS=0 opts out): a run
+        // that relies on a heal nobody named as approved cannot report PASSED.
         if (requireApprovedHeals && healing && healing.unapprovedCount > 0 && overallResult === "PASSED") overallResult = "PARTIAL";
 
         const report = {
@@ -406,7 +406,7 @@ class ReportManager {
             : "unknown";
         const report = ReportManager.buildReport({
             tests, uiIssues, healingEvents, coverage, pages, journeyEntries, requireRevalidation, runSummary,
-            requireApprovedHeals: process.env.FALCON_REQUIRE_APPROVED_HEALS === "1",
+            requireApprovedHeals: process.env.FALCON_REQUIRE_APPROVED_HEALS !== "0",
             healingLookup: ReportManager.reviewLookup(),
             runId: new Date().toISOString(),
             duration: `${durationSeconds}s`,

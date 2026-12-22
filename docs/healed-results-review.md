@@ -16,7 +16,7 @@ Each unapproved heal carries `proposedAt` and `waitingMs`. The summary, console 
 
 ## Gate
 
-`FALCON_REQUIRE_APPROVED_HEALS=1` makes a run with any heal that lacks a named approver report PARTIAL instead of PASSED. It is off by default.
+A run with any heal that lacks a named approver reports PARTIAL instead of PASSED. This is on by default; set `FALCON_REQUIRE_APPROVED_HEALS=0` to opt out and keep the old PASSED.
 
 `verification.level` is unchanged: it grades business correctness, and healing review is its own signal.
 
