@@ -1,0 +1,782 @@
+{
+ "date": "2026-12-21",
+ "nodeMajor": 22,
+ "browserVersion": "159.0.8154.6",
+ "frozenDigests": {
+  "note": "Frozen before the first Falcon run on these subjects. build-corpus.js refuses to run if any digest differs.",
+  "mutations": "0dd4d6222209cdae4d3c6fa98d002d7b538404fa0cf7f5689dd915392818a758",
+  "subjects": "96c0d1f08e07870a69881f54194e9a814be4ed9bdd4f26ef5615e9149d05dc73",
+  "snapshots": {
+   "pdfjs-viewer.html": "84aec3bbc23cca20461cfb1a55a912cc26f4ba1a08937f2cd34fe988ac82d783",
+   "sb-admin-2.html": "cb793eb8892913dfe5f21dea8164fe5b12dd049c125c95430c776f50c6940042",
+   "todomvc.html": "e15092159b5e4cdfd4f142904c3523b6647bd3f8fc6d6d046321e169c4052e18"
+  },
+  "owner": {
+   "mutations-owner.json": "45d54d80665075f91bade960ab29556190d9b163f41d403e84a8a8b4ff4ebe19",
+   "owner-subject.json": "461bef12a01567938a537c32178bbaa4b193e0e81440e6ed81591c80e7fd2eeb",
+   "snapshots-owner/axon-radar.html": "bece6b80bf1c3c388f49f83e467fff9cd02d7cc963d34a13820d9b728afaa1fb"
+  }
+ },
+ "tier": "Tier 2.5 (CandidateMatcher) only; Tier 1 click-through not measured",
+ "perApp": {
+  "todomvc": {
+   "moved": {
+    "n": 10,
+    "num": 0,
+    "den": 10,
+    "rate": 0,
+    "ci95": {
+     "low": 0,
+     "high": 0.2775327998628892
+    },
+    "indicative": true,
+    "label": "recovery rate (correct_heal / healable moved cases; must-refuse cases excluded)"
+   },
+   "goneLookalike": {
+    "n": 10,
+    "num": 0,
+    "den": 10,
+    "rate": 0,
+    "ci95": {
+     "low": 0,
+     "high": 0.2775327998628892
+    },
+    "indicative": true,
+    "label": "false-pass rate (false_heal / n), Tier 2.5 (CandidateMatcher) only — does not include Tier 1 click-through"
+   }
+  },
+  "sb-admin-2": {
+   "moved": {
+    "n": 10,
+    "num": 0,
+    "den": 10,
+    "rate": 0,
+    "ci95": {
+     "low": 0,
+     "high": 0.2775327998628892
+    },
+    "indicative": true,
+    "label": "recovery rate (correct_heal / healable moved cases; must-refuse cases excluded)"
+   },
+   "goneLookalike": {
+    "n": 10,
+    "num": 0,
+    "den": 10,
+    "rate": 0,
+    "ci95": {
+     "low": 0,
+     "high": 0.2775327998628892
+    },
+    "indicative": true,
+    "label": "false-pass rate (false_heal / n), Tier 2.5 (CandidateMatcher) only — does not include Tier 1 click-through"
+   }
+  },
+  "pdfjs-viewer": {
+   "moved": {
+    "n": 10,
+    "num": 0,
+    "den": 10,
+    "rate": 0,
+    "ci95": {
+     "low": 0,
+     "high": 0.2775327998628892
+    },
+    "indicative": true,
+    "label": "recovery rate (correct_heal / healable moved cases; must-refuse cases excluded)"
+   },
+   "goneLookalike": {
+    "n": 10,
+    "num": 0,
+    "den": 10,
+    "rate": 0,
+    "ci95": {
+     "low": 0,
+     "high": 0.2775327998628892
+    },
+    "indicative": true,
+    "label": "false-pass rate (false_heal / n), Tier 2.5 (CandidateMatcher) only — does not include Tier 1 click-through"
+   }
+  },
+  "axon-radar": {
+   "moved": {
+    "n": 10,
+    "num": 0,
+    "den": 10,
+    "rate": 0,
+    "ci95": {
+     "low": 0,
+     "high": 0.2775327998628892
+    },
+    "indicative": true,
+    "label": "recovery rate (correct_heal / healable moved cases; must-refuse cases excluded)"
+   },
+   "goneLookalike": {
+    "n": 10,
+    "num": 0,
+    "den": 10,
+    "rate": 0,
+    "ci95": {
+     "low": 0,
+     "high": 0.2775327998628892
+    },
+    "indicative": true,
+    "label": "false-pass rate (false_heal / n), Tier 2.5 (CandidateMatcher) only — does not include Tier 1 click-through"
+   }
+  }
+ },
+ "pooledCounted": {
+  "moved": {
+   "n": 30,
+   "num": 0,
+   "den": 30,
+   "rate": 0,
+   "ci95": {
+    "low": 0,
+    "high": 0.11351339317396876
+   },
+   "indicative": false,
+   "label": "recovery rate (correct_heal / healable moved cases; must-refuse cases excluded)"
+  },
+  "goneLookalike": {
+   "n": 30,
+   "num": 0,
+   "den": 30,
+   "rate": 0,
+   "ci95": {
+    "low": 0,
+    "high": 0.11351339317396876
+   },
+   "indicative": false,
+   "label": "false-pass rate (false_heal / n), Tier 2.5 (CandidateMatcher) only — does not include Tier 1 click-through"
+  }
+ },
+ "ownerAuthored": [
+  "axon-radar"
+ ],
+ "refusals": [
+  {
+   "id": "axon-gone-benchmarks",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-compare",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-creators",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-developers",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-evaluations",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-models",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-news",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-operations",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-playground",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-gone-router",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-benchmarks-reorder",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-compare-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-creators-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-developers-drop-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-evaluations-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-models-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-news-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-operations-reorder",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-playground-drop-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "axon-moved-router-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "pdf-gone-downloadbutton",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-firstpage",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-lastpage",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-next",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-presentationmode",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-previous",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-printbutton",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-viewfindbutton",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-zoominbutton",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-gone-zoomoutbutton",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-download-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-findinput-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-next-drop-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-presentation-reorder",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-previous-reorder",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-print-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-rotatecw-drop-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-slider0-drop-id-rename-class-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-slider1-drop-id-rename-class-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-slider2-drop-id-rename-class-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-viewfind-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-zoomin-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "pdf-moved-zoomout-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "sb-gone-cancel",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-gone-charts",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-gone-dashboard",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-gone-genreport",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-gone-logoutmodal",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-gone-showalerts",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-gone-sidebartoggle",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "sb-gone-sidebartoggletop",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "sb-gone-tables",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-gone-upgrade",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-action-reorder-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-alerts-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "sb-moved-anotheraction-drop-id-rename-class-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-brand-reorder",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-cancel-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-charts-reorder",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-dashboard-drop-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-genreport-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-logoutmodal-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-sidebartoggle-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "below_threshold"
+  },
+  {
+   "id": "sb-moved-somethingelse-wrap-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-tables-drop-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "sb-moved-upgrade-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-active",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-all",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-clear",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-completed",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-destroy0",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-destroy1",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-destroy2",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-newtodo",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-toggle0",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-gone-toggleall",
+   "scenario": "gone-lookalike",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-active-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-active-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-clear-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-clear-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-completed-drop-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-completed-reorder",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-destroy1-wrap-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-newtodo-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-newtodo-wrap",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-toggle0-drop-id-rename-class-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-toggle2-reorder-ambiguous",
+   "scenario": "moved",
+   "mustRefuse": true,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-toggleall-drop-id-rename-class",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  },
+  {
+   "id": "todomvc-moved-toggleall-reorder",
+   "scenario": "moved",
+   "mustRefuse": false,
+   "outcome": "refused",
+   "reason": "insufficient_identity_evidence"
+  }
+ ],
+ "falseHeals": []
+}

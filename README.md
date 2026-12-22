@@ -126,7 +126,9 @@ Split by scenario, Falcon-authored fixtures only (n below 30 is indicative, not 
 | Moved (original present, relocated/restructured/renamed; healable cases only, must-refuse cases excluded) — recovery rate | 17 | 88.2% | 65.7%–96.7% |
 | Gone + look-alike (original removed/hidden, look-alike present) — false-pass rate, Tier 2.5 only | 5 | 0.0% | 0.0%–43.4% |
 
-Conditions: the corpus was written by the Falcon team, runs on local fixtures and does not include applications the team did not write. It shows how the matcher behaves on these 29 + 7 cases, not what share of a real suite it would repair. The gone-lookalike false-pass rate covers Tier 2.5 (CandidateMatcher) only — it does not include Tier 1's own click-through check, which is measured separately (see `tests/regression/removed-control-decoy.check.cjs`). External-application accuracy is tracked as [G-05](docs/CAPABILITY-TRUTH-TABLE.md) (CAP-24, PARTIAL).
+On three open-source applications the team did not write (TodoMVC, SB Admin 2, PDF.js viewer; mutations authored by the team and frozen before the first run), Tier 2.5 healed 0 of 30 healable moved cases (95% CI 0.0%–11.4%) and accepted a look-alike in 0 of 30 gone-look-alike cases (95% CI 0.0%–11.4%). The refusals come from the matcher requiring stable identity attributes that these pages mostly lack. Details, limits and reproduction: [docs/benchmarks/external-2026-12-21.md](docs/benchmarks/external-2026-12-21.md).
+
+Conditions for the table above: the corpus was written by the Falcon team, runs on local fixtures and does not include applications the team did not write. It shows how the matcher behaves on these 29 + 7 cases, not what share of a real suite it would repair. The gone-lookalike false-pass rate covers Tier 2.5 (CandidateMatcher) only — it does not include Tier 1's own click-through check, which is measured separately (see `tests/regression/removed-control-decoy.check.cjs`). External-application accuracy is tracked as [G-05](docs/CAPABILITY-TRUTH-TABLE.md) (CAP-24, PARTIAL).
 
 <a id="installation"></a>
 

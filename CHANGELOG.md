@@ -10,6 +10,7 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ### Changed
 
+- **External healing benchmark.** `npm run benchmark:external` builds a corpus from frozen snapshots of TodoMVC, SB Admin 2 and the PDF.js viewer (pinned commits, 69 authored mutations locked by digest) and reports recovery and look-alike false-pass rates per app and pooled, with n and Wilson 95% intervals. First result, 2026-12-21: 0 of 30 healable moved cases healed, 0 of 30 look-alikes accepted; refusals are mostly `insufficient_identity_evidence`. See CAP-24 and `docs/benchmarks/external-2026-12-21.md`.
 - **Approving an AI-inferred fix needs a reason.** `review.js approve <selector> <reason>`, `approve-all --reason="<text>"` (checked before anything is approved) and `POST /healing/approve` (400 without `reason`) refuse a missing or invalid reason (1-500 characters) and leave the store untouched. The dashboard asks for the reason. Locator approvals take an optional note, which is now stored on the decision history and ledger; `POST /locator/approve` previously dropped it. **Migration:** scripts that call `approve` or `approve-all` without a reason now fail.
 - **CLI decisions use a real actor.** The actor is `FALCON_ACTOR` or `cli:<os username>` instead of the shared `cli`, so the per-person bulk-approval limit and approver statistics mean something outside the dashboard. An invalid `FALCON_ACTOR` exits 2. Existing `cli` rows are unchanged. See CAP-41/CAP-43.
 

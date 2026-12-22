@@ -1,6 +1,6 @@
 # External healing accuracy protocol (#117, CAP-24, G-05)
 
-Status as of 2026-12-15: **0 external applications run.** CAP-24 is unchanged in [CAPABILITY-TRUTH-TABLE.md](../CAPABILITY-TRUTH-TABLE.md) (status column still `PARTIAL`; the brief asked for `UNVERIFIED`, and the status was not changed here; owner to decide). This protocol defines how to measure healing accuracy on applications the Falcon authors did not write. It does not report any accuracy result.
+Status as of 2026-12-21: **3 external applications run** (TodoMVC, SB Admin 2, PDF.js viewer) under the two-number design below; results in [docs/benchmarks/external-2026-12-21.md](../benchmarks/external-2026-12-21.md). Earlier status, 2026-12-15: 0 external applications run. CAP-24 is unchanged in [CAPABILITY-TRUTH-TABLE.md](../CAPABILITY-TRUTH-TABLE.md) (status column still `PARTIAL`; the brief asked for `UNVERIFIED`, and the status was not changed here; owner to decide). This protocol defines how to measure healing accuracy on applications the Falcon authors did not write. It does not report any accuracy result.
 
 ## Why
 
