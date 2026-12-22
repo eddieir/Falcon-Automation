@@ -104,13 +104,13 @@
     "openai": "^7.62.0",
     "pg": "^8.23.1",
     "pixelmatch": "^8.0.0",
-    "playwright": "1.66.0",
+    "playwright": "1.66.1",
     "pngjs": "^7.0.0",
     "socket.io": "^4.8.4",
     "typescript": "6.0.3"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "allure": "^3.33.0",
     "socket.io-client": "^4.8.4",
     "yaml": "2.9.1"
