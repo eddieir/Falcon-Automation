@@ -139,8 +139,9 @@ async function baseline(plan, baseVersion = "base") {
 test("a moved control is repaired as a proposal that still needs a person", async () => {
   await baseline("path");
   ctx.shop.state.version = "moved";
-  assert.equal(await run("path"), 0);
+  assert.equal(await run("path"), 1, "an unapproved repair holds the run");
   const r = report();
+  assert.equal(r.result, "PARTIAL");
   assert.equal(r.summary.passed, 2);
   const heal = r.healingEvents.find((e) => e.resolved);
   assert.ok(heal && /checkout/.test(heal.resolved), "the repair points at the moved Checkout button");

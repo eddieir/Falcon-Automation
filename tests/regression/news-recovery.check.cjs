@@ -20,6 +20,11 @@ const freePort = () => new Promise((resolve) => {
 });
 
 let ctx;
+// Approvals are made by a named reviewer: the approved-heals gate does not count
+// an approval nobody is named on. Throwaway token for this loopback dashboard.
+const REVIEWER_TOKEN = "test-reviewer-token";
+const REVIEWER_ENV = { DASHBOARD_TOKEN: REVIEWER_TOKEN, DASHBOARD_IDENTITIES: JSON.stringify([{ token: REVIEWER_TOKEN, id: "test-reviewer", role: "approver" }]) };
+
 test.before(async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-news-recovery-"));
   const falcon = path.join(dir, "falcon");
@@ -95,11 +100,11 @@ test("renamed test hook with stable identity: recovered, pending, approved throu
   assert.equal(probe["#news-category-agents"], 1, "the preserved id matches exactly one control");
 
   const port = await freePort();
-  const run = E.startFalcon(ctx.falcon, [`--plan=${planFile}`], { log: new E.OutputLog(), env: { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: "15000", DASHBOARD_RBAC_MODE: "off" } });
+  const run = E.startFalcon(ctx.falcon, [`--plan=${planFile}`], { log: new E.OutputLog(), env: { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: "15000", ...REVIEWER_ENV } });
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1400, height: 2400 } });
-  for (let i = 0; i < 100; i++) { try { await page.goto(`http://127.0.0.1:${port}/`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
+  for (let i = 0; i < 100; i++) { try { await page.goto(`http://127.0.0.1:${port}/?token=${REVIEWER_TOKEN}`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
   await page.locator("#nav-review").click();
   await page.locator("#locator-entries-list .btn-approve").first().waitFor({ state: "visible", timeout: 30000 });
   assert.match(await page.locator("#locator-entries-list").innerText(), /Pending review/);
@@ -117,8 +122,9 @@ test("renamed test hook with stable identity: recovered, pending, approved throu
     approved = /Approved for scoped reuse/.test(await page.locator("#locator-entries-list").innerText());
   }
   assert.ok(approved, "approval was made through the real dashboard control");
-  assert.equal(await run.exit, 0, "the unchanged journey completes");
+  assert.equal(await run.exit, 1, "the journey completes, held by the approved-heals gate");
   const healed = report();
+  assert.equal(healed.result, "PARTIAL", "the repair was unapproved when the report was written");
   assert.equal(healed.summary.passed, 2);
   assert.ok(healed.healingEvents.some((e) => e.resolved === '[data-testid="news-filter-agents"]' && e.original === locator));
   const entry = memory()[0];
