@@ -19,7 +19,8 @@ let passed = 0;
 
 async function test(name, fn) {
     try {
-        await fn();
+        const skipReason = await fn();
+        if (skipReason) { console.log(`SKIP ${name}: ${skipReason}`); return; }
         passed++;
         console.log(`✅ ${name}`);
     } catch (e) {
@@ -446,7 +447,10 @@ async function main() {
                 s.once("error", reject);
                 s.listen(0, "::1", () => resolve(s));
             });
-        } catch { console.log("   (IPv6 loopback unavailable on this host; skipped)"); return; }
+        } catch (error) {
+            if (error.code !== "EAFNOSUPPORT" && error.code !== "EADDRNOTAVAIL") throw error;
+            return "IPv6 loopback is unavailable on this host";
+        }
         const r = await BackendEvaluator.evaluate(
             { check: "backendEquals", locator: "backend:state", expected: "V6-OK", source: { kind: "http-json", url: `http://[::1]:${server.address().port}/`, pointer: "/v" } },
             { timeoutMs: 400 }
