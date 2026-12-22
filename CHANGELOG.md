@@ -23,19 +23,19 @@ Everything since 1.2.1. This release changes behaviour, so read "Upgrading from 
 ### Changed
 
 - **Unapproved heals hold the run.** `FALCON_REQUIRE_APPROVED_HEALS` is on by default.
-- **Approvals carry reasons.** AI-inferred approvals require one, checked before anything is approved. Locator approvals take an optional note, stored on the decision history and ledger.
+- **Approvals carry reasons.** AI-inferred approvals require one, checked before anything is approved. Locator approvals take an optional note, stored on the decision history and ledger. The dashboard asks for both.
 - **CLI decisions use a real actor**, so the per-person bulk-approval limit and approver statistics mean something outside the dashboard. Existing `cli` rows are unchanged.
 - **Lighter install.** `openai`, `pg`, `typescript`, `allure-playwright`, `express`, `express-rate-limit` and `socket.io` are optional dependencies: installed by default, left out by `--omit=optional`, and named in the error of the feature that needs them. Without `allure-playwright`, `npm test` prints the install hint and runs with the other reporters.
 
 ### Added
 
-- **Safer dashboard sign-in.** `/#token=<value>` signs in without the token appearing in a request URL. `?token=` still works.
+- **Safer dashboard sign-in.** `/#token=<value>` signs in without the token appearing in a request URL. `?token=` still works. A failed `#token=` sign-in shows a message.
 - **Healing benchmark reports two numbers**: recovery rate when the control moved, and false-pass rate when it is gone and a look-alike remains, each with its sample size and 95% interval.
 - **External healing benchmark** (`npm run benchmark:external`, source checkout only) on frozen snapshots of TodoMVC, SB Admin 2 and the PDF.js viewer. First result: 0 of 30 moved controls healed and 0 of 30 look-alikes accepted. Pages without stable identity attributes are refused rather than guessed.
 
 ### Fixed
 
-- **Tier 1 no longer clicks a same-label look-alike** when stored evidence for the selector contradicts it. An identical look-alike is still clicked (CAP-45).
+- **Tier 1 no longer clicks a same-label look-alike** when stored evidence for the selector contradicts it. The run report counts these refusals. An identical look-alike is still clicked (CAP-45).
 - **A locator approval note is no longer dropped** by `POST /locator/approve`.
 - **The scheduled live-provider check reports skipped** instead of green when no keys are set.
 

@@ -8,12 +8,33 @@ Technical preview · Node.js 22+ · Apache 2.0
 
 ## What's new in 1.2.2
 
-- **Unapproved repairs now hold the run.** A pass that rests on a repair nobody approved is PARTIAL and exits 1. `FALCON_REQUIRE_APPROVED_HEALS=0` keeps the old behaviour.
-- **Approving an AI-inferred fix needs a reason**, and CLI decisions are recorded under a real user name.
-- **Lighter install.** `playwright` is a peer dependency, and the packages behind the dashboard, database, AI, import and Allure features are optional (`--omit=optional`).
-- **Safer repairs and sign-in.** Stored evidence can now stop a same-label look-alike from being clicked, and `/#token=` keeps the dashboard token out of request URLs.
+Changes since 1.2.1. **Some defaults changed**, although this is a patch version.
 
-Upgrading: read [the 1.2.2 changelog](https://github.com/eddieir/Falcon-Automation/blob/main/CHANGELOG.md#122-safer-defaults-lighter-install) first; some defaults changed.
+**Behaviour changes**
+
+- **Unapproved repairs now hold the run.** A pass that rests on a repair nobody approved is PARTIAL and exits 1. `FALCON_REQUIRE_APPROVED_HEALS=0` keeps the old behaviour.
+- **An approval counts only when it names a person.** With `DASHBOARD_RBAC_MODE=off`, dashboard approvals do not clear the run.
+- **Approving an AI-inferred fix needs a reason**, on the command line and in the dashboard. Locator approvals take an optional note.
+- **Command-line decisions are recorded as `FALCON_ACTOR`** or `cli:<os user>`, so the bulk-approval limit applies per person.
+- **`playwright` is a peer dependency** (1.65 or 1.66), so your own `@playwright/test` is not duplicated.
+- **Optional packages** for the dashboard, database, AI, import and Allure features are left out by `--omit=optional`, and each feature names what it needs.
+
+**Added**
+
+- **`/#token=` dashboard sign-in**, which keeps the token out of request URLs and says so when sign-in fails.
+- **A two-number healing benchmark**: recovery when a control moved, and false passes when it is gone and a look-alike remains. On three apps Falcon's team did not write, 0 of 30 moved controls were healed and 0 of 30 look-alikes accepted.
+
+**Fixed**
+
+- A same-label look-alike is no longer clicked on the first try when stored evidence contradicts it, and the run summary counts these. An identical look-alike is still clicked.
+- The optional note on a dashboard locator approval is no longer dropped.
+
+**Project**
+
+- Playwright 1.66.1 and openai 7.79.0.
+- The dashboard server code is split into smaller modules with no behaviour change, lint runs in CI, one runner reports every unit check, and the scheduled live-provider check shows as skipped when no keys are set.
+
+Upgrading: read [the 1.2.2 changelog](https://github.com/eddieir/Falcon-Automation/blob/main/CHANGELOG.md#122-safer-defaults-lighter-install) first.
 
 ## Quick start
 
