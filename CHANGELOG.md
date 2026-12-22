@@ -86,7 +86,7 @@ Exploring and running tests needs no new setup. 1.2.0 tightens how repairs are r
 - A mistyped `DASHBOARD_RBAC_MODE` enforces roles instead of turning them off.
 - `locator-report` exits 1 on a corrupt, oversized or wrong-version store.
 - Dependabot PRs now get a CodeQL analysis, and any unsuppressed finding blocks them.
-- Playwright 1.66.0 and TypeScript 6.0.3.
+- Playwright 1.66.1, openai 7.79.0 and TypeScript 6.0.3.
 
 ### Known limits
 
