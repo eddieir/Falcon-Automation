@@ -509,7 +509,7 @@ test("flakiness: a live end-to-end 'flakyDetected' broadcast reaches a connected
 
 // ── Phase 10: whole-app coverage HTTP surface (real Dashboard, real sweep events) ──
 
-/** The pageComplete payload SiteSweep emits, as specified in docs/PHASE-PLANS.md. */
+/** The pageComplete payload SiteSweep emits, as specified in docs/governance/PHASE-PLANS.md. */
 function pageComplete(url, summary = {}) {
   return { url, summary: { status: "tested", scenariosGenerated: 3, scenariosDeduplicated: 1, durationMs: 120, ...summary } };
 }

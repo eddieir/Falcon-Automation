@@ -296,7 +296,7 @@ Implemented on branch `phase-17/pluggable-llm-providers` (base commit `023917306
 4. Proxies unsupported; dedicated Agent per transport.
 5. Azure: key-based auth only; Entra ID managed identity unsupported.
 
-See `docs/phase-17-operations.md` for operator guide and troubleshooting.
+See `docs/governance/phase-17-operations.md` for operator guide and troubleshooting.
 
 ---
 
@@ -810,7 +810,7 @@ Against `axonradar.netlify.app`, same command, `--max-pages=6`:
 
 ### Defects found by review of the merged work
 
-Three engineers implemented this in parallel against a written contract (`docs/PHASE-PLANS.md`) in separate worktrees. Integration and an independent code review caught the following, all fixed before merge.
+Three engineers implemented this in parallel against a written contract (`docs/governance/PHASE-PLANS.md`) in separate worktrees. Integration and an independent code review caught the following, all fixed before merge.
 
 **A run whose scenarios were all deduped exited 0.** `ReportManager` counted `deduped` rows in `total`, and both result branches gated on `total > 0`. A sweep that executed nothing therefore reported `PASSED` where an empty run would have reported `NO_TESTS_RUN` and exited 1. `quarantined` and `deduped` look similar and are not: a quarantined scenario ran and we agreed not to block on it; a deduped scenario never ran. The branches now count executed rows.
 
@@ -846,7 +846,7 @@ Total regression suite after this phase: 383 `node:test` cases (up from 308) and
 
 ## Phase 10 follow-up — the defects the Phase 10 verification found elsewhere
 
-Re-verifying Phases 8 and 9 on real browsers, a real Postgres and real HTTP (written up in [docs/PHASE-PLANS.md](docs/PHASE-PLANS.md) §1) produced twelve findings. Seven of them are the substance of the phases that follow this one. These five were small enough to close immediately, and one of them was a live hole in the safety story quarantine exists to protect.
+Re-verifying Phases 8 and 9 on real browsers, a real Postgres and real HTTP (written up in [docs/governance/PHASE-PLANS.md](docs/governance/PHASE-PLANS.md) §1) produced twelve findings. Seven of them are the substance of the phases that follow this one. These five were small enough to close immediately, and one of them was a live hole in the safety story quarantine exists to protect.
 
 ### A scenario that has never passed could be quarantined, which turns a red run green
 
@@ -1081,7 +1081,7 @@ Both ledgers and the pending queue are capped on load and persisted to disk, so 
 
 ### CI integration: soft-warning mode, not a hard gate
 
-The review status check runs in the `test` job with no flag (soft-warning mode). It exits 0 whether or not anything is stale — findings are printed, but the run continues. This is a deliberate choice (see [docs/PHASE-PLANS.md](docs/PHASE-PLANS.md#phase-13)) because the state cache is branch-scoped and restores only from the same `ref_name` — on a PR's first run or an orphan branch, nothing exists in the cache yet, and gating would be vacuous. Promotion to hard-gate mode (`--fail-on-stale`) is appropriate once the check runs in a `main`-scoped or scheduled context.
+The review status check runs in the `test` job with no flag (soft-warning mode). It exits 0 whether or not anything is stale — findings are printed, but the run continues. This is a deliberate choice (see [docs/governance/PHASE-PLANS.md](docs/governance/PHASE-PLANS.md#phase-13)) because the state cache is branch-scoped and restores only from the same `ref_name` — on a PR's first run or an orphan branch, nothing exists in the cache yet, and gating would be vacuous. Promotion to hard-gate mode (`--fail-on-stale`) is appropriate once the check runs in a `main`-scoped or scheduled context.
 
 ---
 
@@ -1093,7 +1093,7 @@ External review identified capability claims that overstated what is AI, what is
 
 **Problem:** README title, key feature descriptions, and test-generation terminology implied machine learning or LLM calls throughout the platform. In reality, `PageAnalyser`, `TestGenerator`, and `ClickExplorer` make zero model calls; they are deterministic DOM-driven interaction generators. The scanner is pure heuristics. Only Tier 3 locator inference uses an LLM.
 
-**Fix:** Retitled README to "Self-Healing Test Automation with AI-Assisted Locator Recovery" to accurately reflect one tier's AI involvement. Replaced "AI test generation" with "DOM-driven interaction generation" to describe the actual mechanism. Split into separate capabilities: "DOM-driven interaction generation" and "AI-assisted locator recovery", clarifying which part uses the LLM. Renamed `ExploratoryAI` class to `DOMIssueScanner` (with references updated in `docs/PHASE-PLANS.md`) and describe it as a rule-based DOM scanner running heuristic checks that produce false positives, never as AI or confirmed-defect detection.
+**Fix:** Retitled README to "Self-Healing Test Automation with AI-Assisted Locator Recovery" to accurately reflect one tier's AI involvement. Replaced "AI test generation" with "DOM-driven interaction generation" to describe the actual mechanism. Split into separate capabilities: "DOM-driven interaction generation" and "AI-assisted locator recovery", clarifying which part uses the LLM. Renamed `ExploratoryAI` class to `DOMIssueScanner` (with references updated in `docs/governance/PHASE-PLANS.md`) and describe it as a rule-based DOM scanner running heuristic checks that produce false positives, never as AI or confirmed-defect detection.
 
 ### Browser coverage claim was inaccurate
 
@@ -1482,5 +1482,5 @@ Trend flags for heal-rate spikes, pass-rate decay, duration regression, review b
 - Added a CI shard matrix, an aggregate merge job, a missing-shard negative job. Security evidence comes from the repository's GitHub checks (code scanning, secret scanning) and `npm audit` in CI.
 - Sequential behaviour is unchanged when no parallel flags are passed.
 
-See [docs/phase-16-operations.md](docs/phase-16-operations.md) for usage, limitations and rollback.
+See [docs/governance/phase-16-operations.md](docs/governance/phase-16-operations.md) for usage, limitations and rollback.
 

@@ -3,10 +3,10 @@
 /**
  * Phase 15 traceability. Run directly with `node --test`.
  *
- * 1. The acceptance-criteria register (docs/phase-15-acceptance-criteria.json):
+ * 1. The acceptance-criteria register (docs/governance/phase-15-acceptance-criteria.json):
  *    AC-01..AC-36 present exactly once, every implementation path exists, and
  *    every named test is registered as a live test(...) in the named file.
- * 2. Static checks the plan assigns here (docs/phase-15-plan.md sections 12-13):
+ * 2. Static checks the plan assigns here (docs/governance/phase-15-plan.md sections 12-13):
  *    no history module reaches a shell (AC-33), and the CI workflow keeps the
  *    ledger cache, the advisory check and the main-only artifact as designed
  *    (AC-28, AC-29, AC-30).
@@ -22,7 +22,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { root } = require("./helpers.cjs");
 
-const REGISTER_PATH = path.join(root, "docs", "phase-15-acceptance-criteria.json");
+const REGISTER_PATH = path.join(root, "docs", "governance", "phase-15-acceptance-criteria.json");
 const CI_YML_PATH = path.join(root, ".github", "workflows", "ci.yml");
 const VERIFIED_BY = new Set(["test", "platform", "review"]);
 const COUNT = 36;
@@ -70,7 +70,7 @@ function findMissingTests(criteria) {
 test("AC-36: all 36 criteria are present exactly once, numbered AC-01 to AC-36 with no gaps", () => {
   const reg = loadRegister();
   assert.equal(reg.phase, 15);
-  assert.equal(reg.criteriaSource, "docs/phase-15-plan.md section 12");
+  assert.equal(reg.criteriaSource, "docs/governance/phase-15-plan.md section 12");
   assert.deepEqual(reg.criteria.map((c) => c.id), Array.from({ length: COUNT }, (_, i) => idOf(i + 1)));
   for (const c of reg.criteria) {
     assert.ok(c.text && c.text.trim().length > 10, `${c.id} must carry the criterion text`);

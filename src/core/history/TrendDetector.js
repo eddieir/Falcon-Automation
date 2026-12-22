@@ -1,7 +1,7 @@
 /**
  * src/core/history/TrendDetector.js — advisory trend flags over the run ledger.
  *
- * Implements docs/phase-15-plan.md section 8. evaluate() is pure: it reads its
+ * Implements docs/governance/phase-15-plan.md section 8. evaluate() is pure: it reads its
  * arguments, never mutates them, never touches the clock, the filesystem or the
  * environment, and never throws (SEC-14). Flags are advisory only (SEC-12).
  *

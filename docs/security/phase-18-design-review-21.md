@@ -1,6 +1,6 @@
 # Phase 18 Security Design Confirmation 21 (SEC-22)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `435c23b` on `docs/phase-18-architecture` (rev 22 on top of `41af699`). Scope: focused confirmation of the rev 22 delta (`74768d8..435c23b`). The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `435c23b` on `docs/governance/phase-18-architecture` (rev 22 on top of `41af699`). Scope: focused confirmation of the rev 22 delta (`74768d8..435c23b`). The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings.
 
 **Verdict: APPROVE WITH CONDITIONS. Blockers: 0. Majors: 0. Minors: 3 (m-79, m-80, m-81). The design review stays PARTIAL until the implementation checker runs.** Accepting any residual risk is the owner's decision.
 

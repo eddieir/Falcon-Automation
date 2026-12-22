@@ -10,7 +10,7 @@ Status: **PROPOSAL for owner review.** Nothing here changes a GitHub milestone, 
 | M0 is complete: #74, #75, #76 closed, 0 open. M1–M9 have 3 open issues each, except M6 with 4 (#92–#95). | `gh api milestones` |
 | No open PRs. CI (Falcon CI and CodeQL) succeeded on `f910c66`. | `gh pr list`, `gh run list` |
 | Validation gaps #113–#117 (G-01..G-05) are all open and have **no milestone**. | `gh issue list` |
-| Phase 18 is a design draft (rev 3 with patches to rev 25). Implementation is blocked pending Security review SEC-21, SPIKE-W7, an Ubuntu CI measurement, and explicit owner authorisation. OWNER-24 and OWNER-25 (how an authenticated run may ever be armed) are open. On the pinned Chromium, the `SharedWorker` rule refuses every configuration measured, so there is **no armed authenticated path** today. | `docs/phase-18-plan.md` header |
+| Phase 18 is a design draft (rev 3 with patches to rev 25). Implementation is blocked pending Security review SEC-21, SPIKE-W7, an Ubuntu CI measurement, and explicit owner authorisation. OWNER-24 and OWNER-25 (how an authenticated run may ever be armed) are open. On the pinned Chromium, the `SharedWorker` rule refuses every configuration measured, so there is **no armed authenticated path** today. | `docs/governance/phase-18-plan.md` header |
 | Agent models in `.claude/agents/*.md` match the `CLAUDE.md` routing table. | `grep ^model` |
 
 Capability truth table (`docs/CAPABILITY-TRUTH-TABLE.md`, 30 rows) is the scope authority for every claim below.

@@ -57,7 +57,7 @@ lines=["# Falcon — Live GitHub milestone links","",
 "|---|---|---|---|"]
 for key,name,due,url,first,last in links:
     lines.append(f"| {key} | [{name}]({url}) | {due} | [#{first}–#{last}](https://github.com/{repo}/issues?q=is%3Aissue+milestone%3A%22{urllib.parse.quote(key+' — '+name)}%22) |")
-path=pathlib.Path("docs/FALCON-MILESTONE-LINKS.md")
+path=pathlib.Path("docs/governance/FALCON-MILESTONE-LINKS.md")
 path.write_text("\n".join(lines)+"\n",encoding="utf-8")
 print(f"\nSaved {path}. Review, then commit this file to the documentation PR.")
 print(f"Milestones: https://github.com/{repo}/milestones")

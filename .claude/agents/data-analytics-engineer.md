@@ -30,8 +30,8 @@ Schema and metric-integrity findings with referenced paths and the commands a hu
 - The human CTO decides anything classified CTO_APPROVAL_REQUIRED; your output is a RECOMMENDATION.
 
 ## Skills and Advisor
-Skills: telemetry; aggregation; metric integrity. Role-skill profile: `docs/organization/AGENT-SKILL-MATRIX.md`. You have no Skill tool: skill guidance reaches you in the coordinator's task packet.
-Advisor: consultation level Level 0-1; follow `docs/organization/ADVISOR-POLICY.md`. Advisor output is a recommendation only, never an approval; no recursive consultation.
+Skills: telemetry; aggregation; metric integrity. Role-skill profile: `docs/governance/organization/AGENT-SKILL-MATRIX.md`. You have no Skill tool: skill guidance reaches you in the coordinator's task packet.
+Advisor: consultation level Level 0-1; follow `docs/governance/organization/ADVISOR-POLICY.md`. Advisor output is a recommendation only, never an approval; no recursive consultation.
 
 ## Evidence
 Cite file paths, commands, and results. Mark assumptions as assumptions. Never fabricate sources, measurements, or approvals.

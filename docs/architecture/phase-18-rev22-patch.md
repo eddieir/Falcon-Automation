@@ -1,6 +1,6 @@
 # Phase 18 architecture patch — revision 22 (ARCH-22)
 
-Base: architecture rev 2 plus the rev 3..rev 21 patches, at `74768d8` on `docs/phase-18-architecture`.
+Base: architecture rev 2 plus the rev 3..rev 21 patches, at `74768d8` on `docs/governance/phase-18-architecture`.
 Inputs: SEC-21 (`docs/security/phase-18-design-review-20.md`) — M-24 (major), m-76, m-77, m-78.
 Scope: design text only. No production source file, `package.json` script or workflow step is edited by rev 22.
 Machine-applicable edits: `docs/architecture/phase-18-rev22-edits.json`; this document is normative for intent.

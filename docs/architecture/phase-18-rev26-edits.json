@@ -1,6 +1,6 @@
 {
  "schema": "phase-18-rev23-edits/1",
- "revision": "0063e78 on docs/phase-18-architecture",
+ "revision": "0063e78 on docs/governance/phase-18-architecture",
  "producedBy": "ARCH-26 rev 26 patch; apply with a script; docs/architecture/phase-18-rev26-patch.md is normative",
  "notes": [
   "Same schema as phase-18-rev25-edits.json: ac[] with set/replaceText/appendText {field,text}, openItems/openItemsAdd, counts, exitCodes, docEdits[{file,replace[{old,new}],append,after}].",
@@ -8,7 +8,7 @@
   "OWNER-24 and OWNER-25 are DECIDED by the owner and replace the rev 25 OPEN items of the same ids. OWNER-24: Phase 18 supports only an exact browser binary and launch configuration that passes the complete W6-T SharedWorker conformance gate, probed in the SAME browser process, context configuration, executable, arguments, environment and security posture the pilot run will use; the current Chromium build is UNSUPPORTED for arming; the supported-browser set is EMPTY today; a safe refusal is an acceptable Phase 18 result. OWNER-25: NO runtime exception or bypass of any kind.",
   "Rev 26 weakens nothing: counts stay 98/89/6/3, C6-T stays 27/5 sourced from rev 23 section D.4, M-23 and M-24 stay closed, M-25 stays OPEN (closure needs the executed W6-T conformance measurement plus Security), O-1 and the PILOT_APPROVAL_RUN_TOKEN text are untouched, the Linux admission position stays 'nothing admitted', scope stays Chromium only.",
   "The only inventory change is inside table W6-T: FC8 and IC5 are added for the closed decide() contract, so the single-source total moves from 34 rows to 36 rows (21 F + 1 informational F22 + 8 FC + 5 IC + 1 FW-1). SPIKE-W6 coverage is unchanged (15 decision realms plus FC1, FC2, IC1, IC2).",
-  "Rev 26 consumes docs/security/phase-18-design-review-23.md (SEC-24: M-26, M-25 carried, m-87..m-90), docs/architecture/phase-18-rev25-patch.md and phase-18-rev25-edits.json, docs/phase-18-spike-w6-findings.md with its coordinator note, and docs/architecture/phase-18-rev23-patch.md.",
+  "Rev 26 consumes docs/security/phase-18-design-review-23.md (SEC-24: M-26, M-25 carried, m-87..m-90), docs/architecture/phase-18-rev25-patch.md and phase-18-rev25-edits.json, docs/governance/phase-18-spike-w6-findings.md with its coordinator note, and docs/architecture/phase-18-rev23-patch.md.",
   "The untracked docs/architecture/phase-18-rev24-* drafts are ignored: superseded drafts on the rejected CDP assumption, not applied and not copied."
  ],
  "ac": [
@@ -158,7 +158,7 @@
    ]
   },
   {
-   "file": "docs/phase-18-spike-w6-findings.md",
+   "file": "docs/governance/phase-18-spike-w6-findings.md",
    "replace": [
     {
      "old": "`frame.evaluate` in an isolated world, reading `typeof SharedWorker`, the property",

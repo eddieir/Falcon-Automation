@@ -98,7 +98,7 @@ const Logger = require("../../utils/Logger");
  * status.
  *
  * `coverage` and `pages` are persisted verbatim as the sweep reported them
- * (see the SweepResult shape in docs/PHASE-PLANS.md). Nothing here derives or
+ * (see the SweepResult shape in docs/governance/PHASE-PLANS.md). Nothing here derives or
  * second-guesses them: the run's tally comes from `tests`, and a report that
  * recomputed coverage from a different source could disagree with itself.
  */

@@ -345,12 +345,12 @@ function lintDocument(text) {
 // competitors — not just the two Phase 14 research documents. Round 2 of
 // this review found four real prohibited-claim violations that this lint
 // could not see because it only ever opened the two research documents;
-// every one of the four lived in docs/PHASE-PLANS.md, which was never on
+// every one of the four lived in docs/governance/PHASE-PLANS.md, which was never on
 // this list.
 const SCANNED_DOCS = [
   path.join(root, "docs", "research", "phase-14-competitive-analysis.md"),
   path.join(root, "docs", "research", "phase-14-gap-analysis.md"),
-  path.join(root, "docs", "PHASE-PLANS.md"),
+  path.join(root, "docs", "governance", "PHASE-PLANS.md"),
   path.join(root, "README.md"),
   path.join(root, "HANDOFF.md"),
   path.join(root, "CHANGELOG.md"),
@@ -543,8 +543,8 @@ test("AC-69 doc-lint negative control (round 3): the real phase-14-gap-analysis.
 // real file is ever written to.
 // ---------------------------------------------------------------------------
 
-test("AC-69 doc-lint round 3: a scratch copy of docs/PHASE-PLANS.md with an injected uniqueness claim is caught, and the real file is untouched and still passes", () => {
-  const realPath = path.join(root, "docs", "PHASE-PLANS.md");
+test("AC-69 doc-lint round 3: a scratch copy of docs/governance/PHASE-PLANS.md with an injected uniqueness claim is caught, and the real file is untouched and still passes", () => {
+  const realPath = path.join(root, "docs", "governance", "PHASE-PLANS.md");
   const realText = fs.readFileSync(realPath, "utf8");
 
   const injected = realText + "\n\nFalcon is the only one of these tools that ships this feature at all.\n";

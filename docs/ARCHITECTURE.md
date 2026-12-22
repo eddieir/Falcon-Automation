@@ -142,7 +142,7 @@ Falcon is self-hosted in the customer's runtime or CI account. The repository do
 | --- | --- |
 | Locator evidence, approval, privacy, concurrency, and rollback | [Phase 14 correction decisions](architecture/phase-14-correction-decisions.md) |
 | Parallel workers, sharding, journals, reducers, and trust boundaries | [Phase 16 parallel-execution architecture](architecture/phase-16-parallel-execution.md) |
-| Operating workers and shard merges | [Phase 16 operations guide](phase-16-operations.md) |
+| Operating workers and shard merges | [Phase 16 operations guide](governance/phase-16-operations.md) |
 | Provider interface, endpoint controls, budgets, and telemetry | [Phase 17 pluggable-provider architecture](architecture/phase-17-pluggable-llm-providers.md) |
 | Invocation-scoped BYOK profiles and credential isolation | [ADR-0019: Invocation-scoped providers](architecture/maintenance-byok-invocation-scoped-providers.md) |
 | Full historical implementation and operational reference | [Historical technical reference](technical-reference.md) |

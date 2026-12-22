@@ -1,6 +1,6 @@
 # Phase 18 architecture — revision 14 patch (ARCH-14)
 
-Author role: Solution Architect (`claude-opus-5`). Base revision: `aec30f8` on `docs/phase-18-architecture` (architecture rev 2 plus the [rev 3](phase-18-rev3-patch.md) to [rev 13](phase-18-rev13-patch.md) patches). Purpose: close [security re-review 12 / SEC-13](../security/phase-18-design-review-12.md) — **major M-17** and **minors m-46, m-47, m-48** — in the design.
+Author role: Solution Architect (`claude-opus-5`). Base revision: `aec30f8` on `docs/governance/phase-18-architecture` (architecture rev 2 plus the [rev 3](phase-18-rev3-patch.md) to [rev 13](phase-18-rev13-patch.md) patches). Purpose: close [security re-review 12 / SEC-13](../security/phase-18-design-review-12.md) — **major M-17** and **minors m-46, m-47, m-48** — in the design.
 
 **This patch is design only. Nothing in it authorises implementation of any Phase 18 PR.** It records no owner decision, selects no R-7 option and accepts no residual. Where SEC-13 ruled, the ruling is adopted as written; where SEC-13 left a choice to the owner, the choice is left open.
 
@@ -177,7 +177,7 @@ F23 follows the L20 pattern: the limit is encoded in the suite so it cannot sile
 
 ## 8e. Exact edit list
 
-### A. `docs/phase-18-acceptance-criteria.json`
+### A. `docs/governance/phase-18-acceptance-criteria.json`
 
 **A1. Metadata**
 - `designRevision`: `"aec30f8 (architecture rev 2 plus rev 3..rev 14 patches)"` (corrects the SEC-13 nit, which found `5a8f152` recorded while the patch was at `ffb1ecd`).
@@ -220,7 +220,7 @@ F23 follows the L20 pattern: the limit is encoded in the suite so it cannot sile
 - **§8 gates table** — 18C: add `AC-096 and cases 18C-M17-1 to 18C-M17-4 of rev 14 section 8a.5, including the inversion that must record a POST`; 18D: add `cases F18 to F23 of rev 14 section 8c.4 and the relabelled L18 and extended L20 of rev 14 section 8b`; 18B: add `the manifest-load refusal of a declared cross-origin protected route`; DOC: add `the rev 14 section 8a.2 limitation text (absent Sec-Fetch headers, the 204 divergence, the discarded Set-Cookie) and the withdrawal annotations for the rev 13 fidelity and cookie-divergence sentences`.
 - **§9** — append: `Rev 14 closes SEC-13's major M-17 by scope restriction (origin equality before arming for every routed protected request, with no cross-origin routed protected request in Phase 18), adopts SEC-13's R-10 ruling verbatim in effect, completes the residual-difference list with SEC-13 items 1 to 5, and re-presents the three R-7 options without choosing. m-46 is closed by removing the integrity claim rather than by strengthening the check, and the architecture now states plainly that a behaviour-preserving pre-load tamper is accepted. m-47 is closed for the four demonstrated routes and for server.setTimeout by assertion, with five named residuals under R-8. m-48 is closed as two stated SPIKE-R extension conditions and by striking an overstated gain. Node 24 remains UNVERIFIED (H-8). m-21, m-23, m-24, m-26, m-27, m-28, m-30, H-1, H-3 and H-7 are unchanged and remain open merge conditions; nothing here risk-accepts them.`
 
-### D. `docs/phase-18-decision-traceability.md`
+### D. `docs/governance/phase-18-decision-traceability.md`
 
 - **D4 row** — tests append `cases F18 to F23 of rev 14 section 8c.4; the relabelled L18 and the extended L20 of rev 14 section 8b`. Note append: `SEC-13 m-46 closed by rev 14 section 8b (claim removed, not check strengthened); m-47 closed in part by rev 14 section 8c with five residuals under R-8.`
 - **D7 row** — AC(s) add `AC-096 (new)`; append: `Rev 14 adopts SEC-13's M-17 ruling: origin equality before arming for every routed protected request, a rewritten 6j.1(7) permitting route.fetch solely as the same-origin hop-zero performer, a completed residual-difference list, and R-7 options A-prime, B-prime and C re-presented and not chosen. R-10 is RULED.`
@@ -237,7 +237,7 @@ F23 follows the L20 pattern: the limit is encoded in the suite so it cannot sile
 
 - **New named-test map table** — extend the rev 13 reproduction with `18C-M17-1` to `18C-M17-4`, `F18` to `F23`, and the relabelled `L18` / extended `L20`, under the same header sentence.
 
-### E. `docs/phase-18-owner-decisions.md` (pointer only; no decision is recorded or changed here)
+### E. `docs/governance/phase-18-owner-decisions.md` (pointer only; no decision is recorded or changed here)
 
 - **Status line** — append: `Rev 14 closes SEC-13's major M-17 and minors m-46, m-47 and m-48 in the design. R-10 is RULED by Security: M1 as rev 13 specified it is not accepted, and a same-origin-only form is. R-7 is still NOT decided; rev 14 section 8a.4 re-presents the three options with M-17 applied (A-prime, B-prime, C) and chooses none. R-8 gains the m-47 scope with five named residuals. R-9 is unchanged and still awaits the owner's confirmation. H-8 is extended to the rev 14 probes; Node 24 remains UNVERIFIED. Design revision: architecture rev 2 plus patches rev 3 to rev 14.`
 - **R-7** — append to the item body: `Rev 14 applies M-17 to every option: a routed protected request is armed only when the hop-zero target origin equals both the page's top-level origin and the approved origin, otherwise it is refused before arming (POLICY_PROTECTED_CROSS_ORIGIN_UNSUPPORTED, exit 18), and no cross-origin routed protected request exists in Phase 18 under any option. Option A becomes A-prime (subresource fetch and XHR only, via M1, same-origin only; navigation refused before arming). Option B becomes B-prime (A-prime plus navigation under five named conditions, accepting an unprevented transmission on a manifest violation, detection only). Option C is unchanged and is the only option with no M-17 dependency, no 6j.1(7) restatement and no SPIKE-R extension condition. The Option A gain "no cross-origin body leak in those cells" is struck as unsupported. Security has ruled; the choice is the owner's.`
@@ -246,7 +246,7 @@ F23 follows the L20 pattern: the limit is encoded in the suite so it cannot sile
 - **Residual 26 (R-8)** — append: `Rev 14 closes by assertion the four repurposing routes Security demonstrated against rev 13 (prototype swap, post-load emit prototype patch, _handle owner swap, class-symbol swap) and the server.setTimeout listener gap. Five residuals remain under R-8, stated and not accepted: any pre-load tamper of the same references; a tamper applied after the consume check, because checking is point-in-time and not continuous; a FIXTURE_HANDLER whose own body was edited in the fixture source; socket-level interception from Node's own connection listener or the clientError path that preserves the listener snapshot; and a compatible substituted _handle that preserves the owner linkage.`
 - **New residual note under the redirect residuals** — `Rev 14, section 8a.3 row 3: in the permitted same-origin case a routed protected request carries no Sec-Fetch-Site, Sec-Fetch-Mode, Sec-Fetch-Dest or Sec-Fetch-User header. Against a server that requires Fetch Metadata this fails safe, because the server rejects the request. Against a server that treats absence as a legacy non-browser client it is not a protection. Disclosed in the limitation text, not accepted as a residual and not claimed as a control.`
 
-### F. `docs/phase-18-plan.md`
+### F. `docs/governance/phase-18-plan.md`
 
 - `:3` status line — append: `SEC-13 has reviewed the rev 13 delta and reports zero blockers, one major (M-17) and three minors (m-46 to m-48), closed in the design by the rev 14 patch, which awaits SEC-14 on the rev 14 delta.` and `rev 3..rev 13 patches` → `rev 3..rev 14 patches`.
 - 18C row — append `; rev 14 adds: the origin-equality gate before arming (POLICY_PROTECTED_CROSS_ORIGIN_UNSUPPORTED, exit 18), the hop-zero re-check as detection only, AC-096 and cases 18C-M17-1 to 18C-M17-4`.

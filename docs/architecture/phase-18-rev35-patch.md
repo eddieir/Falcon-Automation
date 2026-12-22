@@ -1,6 +1,6 @@
 # Phase 18 rev 35 — FW-2 mechanism FAILED, OPEN-BID-27 reconciled with MEASB-03, two-layer top-level caller (m-104/m-107), CI check corrected (m-106)
 
-Narrow addendum on rev 34 (`0418106`) and rev 33 (`183e341`). **Docs-only.** Reviewed-against findings: Security SEC-29 (`docs/security/phase-18-design-review-28.md`, m-104/m-105) and SEC-30 (`docs/security/phase-18-design-review-29.md`, m-106/m-107); measurement inputs `docs/phase-18-fw2-csp-containment-findings.md` (FW2SP-01), `docs/phase-18-measb3-open-bid-27-findings.md` (+ MEASB-02, MEASB-01), `docs/phase-18-conf09-gate-results.md`.
+Narrow addendum on rev 34 (`0418106`) and rev 33 (`183e341`). **Docs-only.** Reviewed-against findings: Security SEC-29 (`docs/security/phase-18-design-review-28.md`, m-104/m-105) and SEC-30 (`docs/security/phase-18-design-review-29.md`, m-106/m-107); measurement inputs `docs/governance/phase-18-fw2-csp-containment-findings.md` (FW2SP-01), `docs/governance/phase-18-measb3-open-bid-27-findings.md` (+ MEASB-02, MEASB-01), `docs/governance/phase-18-conf09-gate-results.md`.
 
 It **supersedes**: rev 33 section 2.3 row FW2-C1 and the FW-2 candidate ranking; rev 33 section 4's BID-M1/M5/M6 states; rev 34 section 2's MG-1 wording; rev 34 section 3a's CI check wording. Everything else in rev 33/rev 34 stands. `decide32.js` unchanged (sha256 `e197ec58f6084f03508cac198e21630eb31eb3f2218023c227642fb898b3a522`); `gate34.js` unchanged (sha256 `92ad5650c386f8a37d5f7caa6c25255f100711f61e6a86860c758639f04ca95f`). **No implementation, merge, tag, release or customer claim is authorised by this document.**
 
@@ -16,7 +16,7 @@ Wording discipline: **OBSERVED** = measured on the pinned environment with the r
 
 ### 1.1 Observed result (BLOCKER for the mechanism)
 
-**OBSERVED** (`docs/phase-18-fw2-csp-containment-findings.md`; macOS Darwin 25.5.0 arm64, Playwright 1.64.0, Chromium 156.0.8078.4 headless, `chromium.launchPersistentContext`, loopback fixtures, REPS=3, Node 22.19.0 and Node 24.21.0):
+**OBSERVED** (`docs/governance/phase-18-fw2-csp-containment-findings.md`; macOS Darwin 25.5.0 arm64, Playwright 1.64.0, Chromium 156.0.8078.4 headless, `chromium.launchPersistentContext`, loopback fixtures, REPS=3, Node 22.19.0 and Node 24.21.0):
 
 - `context.route('**/*')` + `route.fetch()` + `route.fulfill()` with an injected `Content-Security-Policy: connect-src` header **does not intercept the script fetch of a worker instantiated from inside another worker**. The inner worker realm receives no Falcon CSP and its `new WebSocket(...)` reached the non-allowlisted origin **3 of 3 reps, in all five route phases (`allowlist`, `none`, `skip-worker-script`, `meta-weaken`, `double-csp`), on both Nodes**. This is an **ESCAPE**.
 - **OBSERVED:** in route mode the allowed-page control returned **0** handshakes where the bare control returned 3 of 3. The route handler itself suppresses top-level WebSocket upgrades. Consequence: **every route-mode "CONTAINED" cell is UNVERIFIED, not a pass** — the counts cannot distinguish CSP containment from routing interference. (The findings' explanation that the handler fulfils an HTTP 200 in place of a 101 is **INFERENCE**, not measured.)

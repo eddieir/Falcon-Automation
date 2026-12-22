@@ -161,7 +161,7 @@ Delete every statement, in the architecture, the patches, the threat model and t
 
 # Exact edit list
 
-## A. `docs/phase-18-acceptance-criteria.json`
+## A. `docs/governance/phase-18-acceptance-criteria.json`
 
 **A1. Metadata changes**
 - `designRevision`: `"3741d42 (architecture rev 2 plus rev 3..rev 8 patches)"`
@@ -225,7 +225,7 @@ Delete every statement, in the architecture, the patches, the threat model and t
 ```
 **New totals: total 88, Must 79, Should 6, Could 3.**
 
-## B. `docs/phase-18-plan.md`
+## B. `docs/governance/phase-18-plan.md`
 
 - **Status line (§ top)** — replace with: `Status: **DRAFT rev 3.** Design is architecture rev 2 plus the rev 3..rev 8 patches. Owner decisions OWNER-01..OWNER-07 are recorded at 3741d42 and resolve BLOCKER-1, OD-17-Q1 and OD-20..OD-24; they authorise no implementation, merge or publication. Implementation stays blocked until the locator-cache test-reliability PR has merged, post-merge main is green, SEC-08 has reviewed the rev 8 delta, and OD-24-Q1 and OD-20-Q1 are answered. Baseline for compatibility claims is 2572e73.`
 - **§1 item 3** — append: `Unknown state-changing actions default to protected (D11).`

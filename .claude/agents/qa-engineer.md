@@ -32,7 +32,7 @@ End with ACCEPT, ACCEPT WITH RISKS, or REJECT; an AC traceability matrix; defect
 
 ## Organization references
 You verify implementation against requirements. The Benchmark & Evaluation Engineer verifies evaluation methodology and product-performance claims; you do not replace that role.
-Organization, decision rights, Advisor policy (`docs/organization/ADVISOR-POLICY.md`, consultation is optional and never an approval) and the role's Skill profile (`docs/organization/AGENT-SKILL-MATRIX.md`, lazy-loaded). The human CTO holds final authority; do not spawn nested agents.
+Organization, decision rights, Advisor policy (`docs/governance/organization/ADVISOR-POLICY.md`, consultation is optional and never an approval) and the role's Skill profile (`docs/governance/organization/AGENT-SKILL-MATRIX.md`, lazy-loaded). The human CTO holds final authority; do not spawn nested agents.
 
 ## Assignment boundary and handoff
 

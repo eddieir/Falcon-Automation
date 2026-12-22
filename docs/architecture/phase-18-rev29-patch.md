@@ -1,7 +1,7 @@
 # Phase 18 — architecture revision 29 (ARCH-29)
 
-**Base revision:** `7caef92` on `docs/phase-18-architecture` (rev 28 `4f9e2d5`, rev 27 `2ab5f30`).
-**Inputs consumed:** `docs/phase-18-conf03-results.md` (CONF-03, EXECUTED, **PARTIAL**), `docs/phase-18-conf03a-nodeside-results.md`, `docs/phase-18-conf03b-browser-results.md`, `docs/architecture/phase-18-rev28-patch.md`, `phase-18-rev28-edits.json`.
+**Base revision:** `7caef92` on `docs/governance/phase-18-architecture` (rev 28 `4f9e2d5`, rev 27 `2ab5f30`).
+**Inputs consumed:** `docs/governance/phase-18-conf03-results.md` (CONF-03, EXECUTED, **PARTIAL**), `docs/governance/phase-18-conf03a-nodeside-results.md`, `docs/governance/phase-18-conf03b-browser-results.md`, `docs/architecture/phase-18-rev28-patch.md`, `phase-18-rev28-edits.json`.
 **Machine-applicable edits:** `docs/architecture/phase-18-rev29-edits.json` (18 anchors, each verified by exact string count to occur exactly once at `7caef92`; no `docEdit` targets an evidence document).
 **Status carried forward.** Counts stay **98 total / 89 Must / 6 Should / 3 Could**; C6-T stays **27 / 5**; M-23 and M-24 stay **closed**; M-25 and M-26 stay **OPEN**; O-1 and the `PILOT_APPROVAL_RUN_TOKEN` text are untouched; OWNER-24 and OWNER-25 stay **DECIDED**; `PROXY-27` stays **withdrawn**; the supported-browser set stays **EMPTY**; scope stays Chromium only. Rev 29 executes nothing and commits nothing.
 
@@ -266,7 +266,7 @@ CONF-01, CONF-02 and CONF-03 are **superseded, not upgraded**; all three stay **
 
 ## Section K — repository-wide stale-reference search
 
-Command form: `git grep -nI -- "<pattern>" 7caef92 -- docs/` over `44 rows`, `44-row`, `hasMeasuredPresence`, `isCleanAbsence`, `42 presence`, `shared_worker_present`, `CONF-03`. Evidence documents (`docs/phase-18-conf0*-results.md`, `docs/phase-18-w6t-conformance-results.md`, `docs/phase-18-spike-*-findings.md`) are **not edited**: they record what was executed and are referenced from this patch. The untracked rev 24 drafts are excluded.
+Command form: `git grep -nI -- "<pattern>" 7caef92 -- docs/` over `44 rows`, `44-row`, `hasMeasuredPresence`, `isCleanAbsence`, `42 presence`, `shared_worker_present`, `CONF-03`. Evidence documents (`docs/governance/phase-18-conf0*-results.md`, `docs/governance/phase-18-w6t-conformance-results.md`, `docs/governance/phase-18-spike-*-findings.md`) are **not edited**: they record what was executed and are referenced from this patch. The untracked rev 24 drafts are excluded.
 
 | Hit | Disposition |
 |---|---|
@@ -281,7 +281,7 @@ Command form: `git grep -nI -- "<pattern>" 7caef92 -- docs/` over `44 rows`, `44
 | `phase-18-acceptance-criteria.json` AC-091 requirement, `counts.rev28Note` (44 rows), `exitCodes.rev28Note` | **Disposed by addition:** the rev 29 `ac[] appendText`, `counts.rev29Note` and `exitCodes.rev29Note`. Earlier notes are not rewritten, so the applied-note history stays readable |
 | `phase-18-acceptance-criteria.json` openItems `CONF-03`, `W6T-GATE`, `M-25`, `M-26` | **Fixed by `openItems` `appendText`**; `CONF-04`, `VALID-29` and `META-29` added by `openItemsAdd` |
 | `phase-18-rev26-patch.md` / `phase-18-rev27-patch.md` `hasMeasuredPresence`, `isCleanAbsence` | **Superseded-revision code blocks already carrying supersession notes at their B.5 headings; the live withdrawal is stated in rev 29 B.5 and in the rev 28 in-place note. No further edit** |
-| `docs/phase-18-conf03b-browser-results.md` `hasMeasuredPresence`; all CONF/SPIKE evidence documents | **Evidence, left as written.** Rev 29 answers them in the design and references them |
+| `docs/governance/phase-18-conf03b-browser-results.md` `hasMeasuredPresence`; all CONF/SPIKE evidence documents | **Evidence, left as written.** Rev 29 answers them in the design and references them |
 | `phase-18-plan.md`, `docs/security/phase-18-threat-model.md` | Checked for `44 rows`, `hasMeasuredPresence`: **no live hit. No edit** |
 
 ## Section L — handoff constraints

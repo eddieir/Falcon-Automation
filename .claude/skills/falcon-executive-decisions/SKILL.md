@@ -5,7 +5,7 @@ description: Prepare a CTO decision brief and classify a decision as DELEGATED, 
 
 # Executive decisions
 
-Authority map: `docs/organization/DECISION-RIGHTS.md`. The CTO is human; you recommend only.
+Authority map: `docs/governance/organization/DECISION-RIGHTS.md`. The CTO is human; you recommend only.
 
 ## Use when
 A decision touches spending, model/provider policy, security or privacy risk acceptance, public claims, external contact, licensing, release, agent permissions, or an installation the registry marks `NEEDS_CTO_AUTHORIZATION`.

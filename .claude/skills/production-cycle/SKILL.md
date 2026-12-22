@@ -40,7 +40,7 @@ For QA, Code Review and Release Manager gates, build one self-contained packet i
 
 ## Decision router (27-role catalog)
 
-Two independent choices. **Task class** (MICRO, STANDARD, ARCHITECTURAL, STRATEGIC) decides the accountable owner and likely specialists; `docs/organization/AGENT-ROUTING.md` is the class-to-role map. **Cycle tier** (FAST, STANDARD, FULL) decides the dispatch budget and applies only once work enters /production-cycle.
+Two independent choices. **Task class** (MICRO, STANDARD, ARCHITECTURAL, STRATEGIC) decides the accountable owner and likely specialists; `docs/governance/organization/AGENT-ROUTING.md` is the class-to-role map. **Cycle tier** (FAST, STANDARD, FULL) decides the dispatch budget and applies only once work enters /production-cycle.
 
 | Task class | Handling |
 |---|---|
@@ -57,7 +57,7 @@ Two independent choices. **Task class** (MICRO, STANDARD, ARCHITECTURAL, STRATEG
 
 Every cycle, at any tier, ends with Release Manager.
 
-The catalog in `docs/organization/` is opt-in; dispatch ceilings and the single routing table in `CLAUDE.md` are unchanged. Per task: (1) classify as MICRO, STANDARD, ARCHITECTURAL or STRATEGIC, then select a FAST, STANDARD or FULL tier if a cycle runs; (2) name the accountable owner (`docs/organization/DECISION-RIGHTS.md`); (3) pick only the specialists the risk needs (`docs/organization/AGENT-ROUTING.md`); (4) keep Developer, QA and Code Reviewer independent, plus Security/DevOps when triggered; (5) reuse existing evidence for the same revision; (6) check the dispatch budget; (7) delegate only necessary work and collect compact handoffs; (8) validate evidence against the exact revision; (9) classify material decisions DELEGATED, RECOMMENDATION, CTO_APPROVAL_REQUIRED or BLOCKED and escalate the latter two to the human CTO, optionally via a Chief of Staff brief; (10) stop at authorization boundaries. The Chief of Staff, Chief Architect, Solution Designer, Benchmark Engineer and other strategic or specialist roles are not called for ordinary source changes. Advisor consultation follows `docs/organization/ADVISOR-POLICY.md` and never replaces a gate.
+The catalog in `docs/governance/organization/` is opt-in; dispatch ceilings and the single routing table in `CLAUDE.md` are unchanged. Per task: (1) classify as MICRO, STANDARD, ARCHITECTURAL or STRATEGIC, then select a FAST, STANDARD or FULL tier if a cycle runs; (2) name the accountable owner (`docs/governance/organization/DECISION-RIGHTS.md`); (3) pick only the specialists the risk needs (`docs/governance/organization/AGENT-ROUTING.md`); (4) keep Developer, QA and Code Reviewer independent, plus Security/DevOps when triggered; (5) reuse existing evidence for the same revision; (6) check the dispatch budget; (7) delegate only necessary work and collect compact handoffs; (8) validate evidence against the exact revision; (9) classify material decisions DELEGATED, RECOMMENDATION, CTO_APPROVAL_REQUIRED or BLOCKED and escalate the latter two to the human CTO, optionally via a Chief of Staff brief; (10) stop at authorization boundaries. The Chief of Staff, Chief Architect, Solution Designer, Benchmark Engineer and other strategic or specialist roles are not called for ordinary source changes. Advisor consultation follows `docs/governance/organization/ADVISOR-POLICY.md` and never replaces a gate.
 
 ## Phase 0 — Intake and risk
 

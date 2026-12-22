@@ -1,7 +1,7 @@
 # Phase 18 architecture patch — revision 25 (ARCH-25)
 
-Base: architecture rev 2 plus the rev 3..rev 23 patches, at `e75cad0` on `docs/phase-18-architecture`.
-Inputs: `docs/phase-18-spike-w6-findings.md` (SPIKE-W6, executed, with its coordinator note), `docs/phase-18-spike-w5-findings.md` (SPIKEW-05, INCONCLUSIVE), `docs/phase-18-spike-w4-findings.md` (SPIKEW-04, PARTIAL), `docs/phase-18-spike-w2-findings.md` (SPIKEW-03, harness negative), `docs/phase-18-spike-w-findings.md` (SPIKE-W, BLOCKER), `docs/phase-18-linux-runner-evidence-findings.md` (FS-RUNNER-01), `docs/security/phase-18-design-review-22.md` (SEC-23: M-25, m-82..m-86), plus the owner decisions recorded in the ARCH-25 task packet.
+Base: architecture rev 2 plus the rev 3..rev 23 patches, at `e75cad0` on `docs/governance/phase-18-architecture`.
+Inputs: `docs/governance/phase-18-spike-w6-findings.md` (SPIKE-W6, executed, with its coordinator note), `docs/governance/phase-18-spike-w5-findings.md` (SPIKEW-05, INCONCLUSIVE), `docs/governance/phase-18-spike-w4-findings.md` (SPIKEW-04, PARTIAL), `docs/governance/phase-18-spike-w2-findings.md` (SPIKEW-03, harness negative), `docs/governance/phase-18-spike-w-findings.md` (SPIKE-W, BLOCKER), `docs/governance/phase-18-linux-runner-evidence-findings.md` (FS-RUNNER-01), `docs/security/phase-18-design-review-22.md` (SEC-23: M-25, m-82..m-86), plus the owner decisions recorded in the ARCH-25 task packet.
 Scope: design text only. No production source file, `package.json` script or workflow step is edited by rev 25.
 Machine-applicable edits: `docs/architecture/phase-18-rev25-edits.json`; this document is normative for intent.
 

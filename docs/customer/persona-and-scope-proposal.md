@@ -17,7 +17,7 @@ Evidence limit: the first external benchmark (`docs/benchmarks/external-2026-12-
 | Generated interaction scenarios and DOM scanning (CAP-04) | Opt-in | `tests/regression/core.check.cjs`; partial, structural checks only |
 | Firefox and WebKit (CAP-02) | Opt-in | `tests/engines/browser-engines.check.cjs`; non-gating CI job |
 | Dashboard review roles via `DASHBOARD_IDENTITIES` (CAP-29) | Opt-in | `src/core/auth/RbacPolicy.js`, `tests/unit/RbacPolicy.check.js` |
-| Team control plane, SSO, identity service | Separate package (not built) | `docs/PHASE-PLANS.md`; CAP-29 states none ships |
+| Team control plane, SSO, identity service | Separate package (not built) | `docs/governance/PHASE-PLANS.md`; CAP-29 states none ships |
 | Design-partner evaluation kit | Keep docs only | `docs/customer/design-partner-evaluation-kit.md`; 0 evaluations run |
 
 Open question for the owner: whether to keep the pilot focused on Chromium-only selector repair before any multi-browser claim.

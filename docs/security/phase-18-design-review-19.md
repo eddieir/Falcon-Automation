@@ -1,6 +1,6 @@
 # Phase 18 Security Design Re-review 19 (SEC-20)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `cdc75ee` on `docs/phase-18-architecture` (rev 20 on top of `5c355cb`). This record supersedes SEC-19. The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings. Task status as reported: **PARTIAL**. The design review is complete; the executable prototype covered only part of what was requested (see "Not executed").
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `cdc75ee` on `docs/governance/phase-18-architecture` (rev 20 on top of `5c355cb`). This record supersedes SEC-19. The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings. Task status as reported: **PARTIAL**. The design review is complete; the executable prototype covered only part of what was requested (see "Not executed").
 
 **Verdict: APPROVE WITH CONDITIONS for 18A, 18B, 18C, 18D, 18E, 18F and DOC, as design only. Blockers: 0. Majors: 0 (M-23 closed as design, subject to m-73).** New minors: m-73, m-74, m-75. A small piece of m-68 is open. **The reachability checker does not exist yet and has not been run. It stays a mandatory implementation gate for 18D and 18F. No current-tree pass of it is claimed.** The zero-blockers, zero-majors requirement is met on design text only. Implementation authorisation belongs to the owner. **Node 24, Firefox and WebKit UNVERIFIED.**
 

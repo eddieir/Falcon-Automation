@@ -1,6 +1,6 @@
 # Phase 18 Research Summary
 
-Date: 2026-10-15. Scope: the Phase 18 research gate in docs/PHASE-PLANS.md ("Forward strategy"). This package is documentation only; it changes no product code.
+Date: 2026-10-15. Scope: the Phase 18 research gate in docs/governance/PHASE-PLANS.md ("Forward strategy"). This package is documentation only; it changes no product code.
 
 ## Contents
 

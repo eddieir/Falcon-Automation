@@ -1,6 +1,6 @@
 # Phase 18 Security Design Review 23 (SEC-24)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `9bedb43` on `docs/phase-18-architecture` (rev 25, applied on top of `e75cad0`). Scope: the first Security review of everything after rev 23 (`96b1b84`): `git diff 96b1b84..9bedb43`, the rev 25 patch and edits JSON, and the SPIKE and evidence documents. The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings. Status: **PARTIAL**.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `9bedb43` on `docs/governance/phase-18-architecture` (rev 25, applied on top of `e75cad0`). Scope: the first Security review of everything after rev 23 (`96b1b84`): `git diff 96b1b84..9bedb43`, the rev 25 patch and edits JSON, and the SPIKE and evidence documents. The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings. Status: **PARTIAL**.
 
 **Verdict: APPROVE WITH CONDITIONS, PARTIAL. Blockers: 0. Majors: 2 open (M-25 carried: superseded by the design but not closed; M-26 new). Minors: 4 new (m-87 to m-90).** m-83 and m-84 are closed. m-82 is closed in the prose only. m-85 is accepted but was not checked in depth. m-86 is only partly closed. The checker and the W6-T conformance measurement have not been run. Accepting any residual risk is the owner's decision.
 

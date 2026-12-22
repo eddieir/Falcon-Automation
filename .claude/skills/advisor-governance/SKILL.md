@@ -5,7 +5,7 @@ description: Write and record a scoped advisory request when a decision warrants
 
 # Advisor governance
 
-Policy: `docs/organization/ADVISOR-POLICY.md`. Read it for levels and cost rules; do not restate them.
+Policy: `docs/governance/organization/ADVISOR-POLICY.md`. Read it for levels and cost rules; do not restate them.
 
 ## Use when
 Level 1+ applies (uncertainty, repeated failures, architecture, security boundary). Skip for routine edits (Level 0).

@@ -11,7 +11,7 @@ Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `42a0c6
 - **Journals transport the types OD-17 excludes.** `Schemas.js:14-17,296-330` admits `healing.pending/tier3/log`, `locatorStore.use` and `locatorMemory.evidence/candidate`, which carry selectors, descriptions and element identity or signature objects. `ShardMerge.js:325-354` applies them to `healing_pending.json`, `locator_store.json` and `locator_memory.json`. `ci.yml:475-493` caches `healing_pending.json` on main.
 - **Each shard discovers its frontier independently** (`ParallelSweep.js:73-80`). `frontierDigest` and `planDigest` are in `COMMON`, and `buildPageTable` refuses an assigned page that has no fragment (`ShardMerge.js:148-149`).
 - `ShardMerge` today derives its exit code only from `report.result` (`:381`). Shard manifest exit codes are not aggregated.
-- AC text (`docs/phase-18-acceptance-criteria.json`): AC-021 covers worker mode only; AC-051 does not mention shards; AC-073 is loopback-only egress; AC-077 is the npm-script/CI wiring.
+- AC text (`docs/governance/phase-18-acceptance-criteria.json`): AC-021 covers worker mode only; AC-051 does not mention shards; AC-073 is loopback-only egress; AC-077 is the npm-script/CI wiring.
 - The patches contain no CJK characters.
 
 ## Answers

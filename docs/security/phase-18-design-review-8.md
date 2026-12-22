@@ -1,6 +1,6 @@
 # Phase 18 Security Design Re-review 8 (SEC-09)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `35a64c7` on `docs/phase-18-architecture` (architecture rev 2 plus the [rev 3](../architecture/phase-18-rev3-patch.md) to [rev 9](../architecture/phase-18-rev9-patch.md) patches; base `2572e73`). Scope: the rev 9 delta only. That is the rev 9 patch (ARCH-09) and the edits it caused in the acceptance criteria, plan, threat model, [decision traceability](../phase-18-decision-traceability.md), [owner decision packet](../phase-18-owner-decisions.md) residual 4 and the rev 8 provenance lines. These are checked against [re-review 7](phase-18-design-review-7.md) (SEC-08). This record supersedes re-review 7.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `35a64c7` on `docs/governance/phase-18-architecture` (architecture rev 2 plus the [rev 3](../architecture/phase-18-rev3-patch.md) to [rev 9](../architecture/phase-18-rev9-patch.md) patches; base `2572e73`). Scope: the rev 9 delta only. That is the rev 9 patch (ARCH-09) and the edits it caused in the acceptance criteria, plan, threat model, [decision traceability](../governance/phase-18-decision-traceability.md), [owner decision packet](../governance/phase-18-owner-decisions.md) residual 4 and the rev 8 provenance lines. These are checked against [re-review 7](phase-18-design-review-7.md) (SEC-08). This record supersedes re-review 7.
 
 **Verdict: APPROVE WITH CONDITIONS.** No P0 or P1. **Blockers: 0. Majors: 0 open.** M-13 and M-14 are CLOSED in the design. **New minors: 5 (m-24..m-28).** Two carried minors are PARTIAL (m-21, m-23), both documentation only. No Must criterion and no owner decision (OD-01..OD-19, OWNER-01..07) is weakened. No risk is accepted here.
 
@@ -41,7 +41,7 @@ Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `35a64c
 ### (3) Minors from SEC-08
 
 - **m-20: CLOSED (design).** The design re-validates `entryId`, route, method, `actionKey` and digest at load and at perform. A pattern `actionKey` is schema-invalid outside P2. The refusal codes are specified as `PLAN_PERMIT_UNJUSTIFIED`/`PLAN_DRIFT` exit 2, `MANIFEST_INVALID`, and exit 18 at perform.
-- **m-21: PARTIAL (DOC).** (b) and (c) are closed in rev 9 and in AC-085/OD-20-Q1. (a) is **not applied in place**: the incorrect "`tmpfs` and `ramfs` share magic `0x01021994`" claim still stands in `docs/architecture/phase-18-rev8-patch.md:140` and `docs/phase-18-decision-traceability.md:46`. Rev 9 says "DELETE", but neither file was edited. See m-28.
+- **m-21: PARTIAL (DOC).** (b) and (c) are closed in rev 9 and in AC-085/OD-20-Q1. (a) is **not applied in place**: the incorrect "`tmpfs` and `ramfs` share magic `0x01021994`" claim still stands in `docs/architecture/phase-18-rev8-patch.md:140` and `docs/governance/phase-18-decision-traceability.md:46`. Rev 9 says "DELETE", but neither file was edited. See m-28.
 - **m-22: CLOSED (design).** The four hop rules and the chain deadline (`windowMs + 5000`, hard maximum 30000 ms) are in place. Merge still depends on SPIKE-R (unchanged).
 - **m-23: PARTIAL (DOC).** Closed:
   - the plan lines 32 and 91;

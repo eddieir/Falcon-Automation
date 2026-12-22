@@ -4,7 +4,7 @@
 **Milestone:** M0 — Competitive evidence baseline  
 **GitHub issues:** [#74](https://github.com/eddieir/Falcon-Automation/issues/74), [#75](https://github.com/eddieir/Falcon-Automation/issues/75), [#76](https://github.com/eddieir/Falcon-Automation/issues/76)  
 **Priority:** P0. **Status:** APPROVAL-READY PLAN, not implementation evidence.  
-**Reference:** `CLAUDE.md`, `.claude/skills/production-cycle/SKILL.md`, `docs/PHASE-PLANS.md`, `docs/research/competitor-matrix.json`, README, architecture docs.  
+**Reference:** `CLAUDE.md`, `.claude/skills/production-cycle/SKILL.md`, `docs/governance/PHASE-PLANS.md`, `docs/research/competitor-matrix.json`, README, architecture docs.  
 **Milestone gate:** The project can make comparative claims only when grounded in a versioned evidence register, a reproducible evaluation protocol, and a capability claim audit.
 
 > **Hard separation:** Producing evidence and planning a benchmark is not the same as demonstrating competitive superiority. The existing Phase 18 security controls and C2 human-review prerequisite remain independent and unresolved unless separately evidenced. No M0 acceptance implies approval of later phases or customer pilots.
@@ -21,7 +21,7 @@
 8. No paid vendor trials, paid API benchmarks, external app credentials, website login, uncontrolled crawling, or additional subscription purchases without a separate owner decision. Public competitor facts may be fetched from official pages and targeted independent sources. No secrets, DOM/customer data or private assets leave the repo.
 9. Branch from current `main`, verify clean/dirty tree before editing, and stage only explicitly authorized paths. Open **Draft PRs**; do not merge, publish claims, accept residual risks or change governance without owner approval. Commit messages and PR bodies are human and concise.
 10. Avoid full tests for pure Markdown/JSON editing unless a relevant gate or changed executable code requires them. Validate source URLs, Markdown links, schema and JSON parsing; run focused regression on newly added benchmark code, then required wider verification and CI.
-11. Existing `docs/PHASE-PLANS.md` is the engineering planning authority; do not rewrite existing phase definitions or mark planned capabilities as shipped. M0 notes are companions. Resolve inconsistencies in small reviewed changes.
+11. Existing `docs/governance/PHASE-PLANS.md` is the engineering planning authority; do not rewrite existing phase definitions or mark planned capabilities as shipped. M0 notes are companions. Resolve inconsistencies in small reviewed changes.
 12. Completion means evidence + independent review + Release Manager verdict **on the final revision**, not just agent completion.
 
 ## M0 delivery dependencies and roadmap
@@ -163,7 +163,7 @@ Competitive dimensions: suite creation method, code portability, stable semantic
 ### Method
 
 **76.1 Extract claims from Falcon-owned docs, not memory.**
-- Read only the relevant sections of README, `docs/ARCHITECTURE.md`, `docs/PHASE-PLANS.md`, `CHANGELOG.md`, current CLI help and representative focused tests.
+- Read only the relevant sections of README, `docs/ARCHITECTURE.md`, `docs/governance/PHASE-PLANS.md`, `CHANGELOG.md`, current CLI help and representative focused tests.
 - Search by feature heading/keyword before reading entire large documents.
 - Include generation, scoped locator recovery, approval/rollback, AI BYOK, code portability, multi-browser, auth/stateful flows, reports, parallel workers/shards, CI, visual regression, API/database, access controls and enterprise readiness.
 
@@ -189,7 +189,7 @@ Competitive dimensions: suite creation method, code portability, stable semantic
 **76.4 Edit only proven inaccuracies.**
 - Create `docs/research/falcon-capability-claims.md` with concise table and evidence links.
 - Suggest small README/architecture corrections where the evidence is adequate; avoid wholesale marketing rewrite.
-- Correct broad or stale competitor statements in `docs/PHASE-PLANS.md` by adding explicit historical context and a link to issue #74 evidence rather than deleting important engineering design history.
+- Correct broad or stale competitor statements in `docs/governance/PHASE-PLANS.md` by adding explicit historical context and a link to issue #74 evidence rather than deleting important engineering design history.
 - Preserve user-facing product positioning while removing absolute, inaccurate or unsupported comparisons.
 - For claims lacking evidence, mark UNVERIFIED and create follow-up work; do not run a full test suite just to make a claim look green.
 

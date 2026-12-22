@@ -145,12 +145,12 @@ Added to `neg-n2-arming` as cases (k)–(n), with inversions. **OD-22-Q1 (250 ms
 | D8, D9, D10 | OWNER-06 |
 | D11 | OWNER-07 |
 
-Therefore: rev 8 2c.10 reads `(D10/OWNER-06)`, not `OWNER-10`; ADR-0043 reads "accepted (owner D11/OWNER-07)", not `OWNER-11`; ADR-0041 reads `(owner D4/OWNER-03)`; ADR-0042 reads `(owner D7/OWNER-05)`. **Note recorded for audit:** the owner decision packet at `3741d42` does not contain D11's text; D11 exists in the owner's message recorded in the production-cycle ledger as OWNER-07, and `docs/phase-18-owner-decisions.md` residual 4 ("Novel vocabulary not in the manifest may classify as permit") is **superseded** by it. DOC must edit that residual in place with a pointer to ADR-0043 so the packet no longer contradicts the design.
+Therefore: rev 8 2c.10 reads `(D10/OWNER-06)`, not `OWNER-10`; ADR-0043 reads "accepted (owner D11/OWNER-07)", not `OWNER-11`; ADR-0041 reads `(owner D4/OWNER-03)`; ADR-0042 reads `(owner D7/OWNER-05)`. **Note recorded for audit:** the owner decision packet at `3741d42` does not contain D11's text; D11 exists in the owner's message recorded in the production-cycle ledger as OWNER-07, and `docs/governance/phase-18-owner-decisions.md` residual 4 ("Novel vocabulary not in the manifest may classify as permit") is **superseded** by it. DOC must edit that residual in place with a pointer to ADR-0043 so the packet no longer contradicts the design.
 
 Other m-23 edits:
 
-- `docs/phase-18-plan.md:32` — replace "approval flags incl. `--approval-run-token=`" with "approval flags (`--approve-action`, `--emit-token-to`; `--approval-run-token=` never ships)".
-- `docs/phase-18-plan.md:91` — `.gitignore` sentence gains `run/plans/` (line 96 already lists all three; the two lines must agree).
+- `docs/governance/phase-18-plan.md:32` — replace "approval flags incl. `--approval-run-token=`" with "approval flags (`--approve-action`, `--emit-token-to`; `--approval-run-token=` never ships)".
+- `docs/governance/phase-18-plan.md:91` — `.gitignore` sentence gains `run/plans/` (line 96 already lists all three; the two lines must agree).
 - `docs/security/phase-18-threat-model.md:256` — 18B row add `neg-b06-permit-traceability`, `neg-plan-mode-scope`, `neg-c02-no-lowering`. `:258` — 18D row add `neg-shard-protected-action`, `neg-fixture-approval-scope`. `:257` — 18C row add `neg-n1-script-dispatch`.
 - **`neg-d1-boot-identity` has one owner: 18E** (it is a filesystem/host-identity behaviour test and belongs with `neg-fs-behaviour`). The threat-model 18A row and the plan 18D row drop it; the rev 8 "18E/18D" phrasing is corrected to 18E.
 
@@ -160,7 +160,7 @@ Other m-23 edits:
 
 ## 3d. Exact edit list
 
-### A. `docs/phase-18-acceptance-criteria.json`
+### A. `docs/governance/phase-18-acceptance-criteria.json`
 
 **A1. Metadata**
 - `designRevision`: `"fbb1712 (architecture rev 2 plus rev 3..rev 9 patches)"`
@@ -199,7 +199,7 @@ Other m-23 edits:
 ```
 **New totals: total 91, Must 82, Should 6, Could 3.**
 
-### B. `docs/phase-18-plan.md`
+### B. `docs/governance/phase-18-plan.md`
 
 - **Status line** — replace the revision range with `rev 3..rev 9 patches`, and `SEC-08 has reviewed the rev 8 delta` with `SEC-09 has reviewed the rev 9 delta`.
 - **§1 item 3** — replace the rev 8 append with: `Classification is total by inversion: only an exact manifest permit entry or a frozen read-only action is permitted; everything else is protected (D11/OWNER-07, rev 9 3a).`
@@ -225,7 +225,7 @@ Other m-23 edits:
 - **AMEND ADR-0030** (filesystem allowlist) — append: `admission is evaluated per root (auth, plans, approvals) with a per-root admitted-id set; if OD-20-Q1 is accepted, tmpfs appears in the auth and plans sets and never in the approvals set. No numeric id is admissible from a kernel header, documentation or reviewer knowledge — only an observed, committed SPIKE-FS value, which must also record whether the platform's tmpfs id is shared with ramfs. Behaviour tests establish atomicity, rename semantics and fsync success with consistent read-back; they cannot establish durability, and no document may claim they do.` Provenance corrected: owner D5/OWNER-04. Status: accepted (amended).
 - **ADR-0044 (new) — fixture-scoped approvals are a process-local capability, not a label.** Context: the narrow reading of OD-24 exempts a hermetic in-process test that mints an approval through the `ApprovalStore` module API, but `approver: "test-fixture"` is a string any caller can supply, so the CI self-approval prohibition would be policy-only. Decision: fixture-scoped minting requires a live `net.Server` handle in a non-exported `FixtureServer` module registry bound to a loopback **literal**, a per-run in-memory capability, a loopback-only manifest digest, and — when `CI` or `GITHUB_ACTIONS` is true — both the dedicated test-runner flag and a `tests/` entry point; the approval is in-memory only, creates no `run/approvals` artifact, and is refused at consumption for any non-loopback destination. The static workflow check resolves script indirection transitively and fails closed on unresolvable commands. Consequences: a process that has not started a loopback fixture cannot mint, by construction; production code paths cannot reach the mint function without importing an approval module the static check forbids; the residual is an in-repo test authored by someone with write access, bounded to loopback. Alternative rejected: a shared secret or an env-var test mode, both forgeable from a workflow step. Status: proposed, pending the owner's OD-24-Q1 choice; **if the owner takes the strict reading this ADR is withdrawn and AC-074 is amended instead.**
 
-### E. `docs/phase-18-decision-traceability.md` — mapping rows
+### E. `docs/governance/phase-18-decision-traceability.md` — mapping rows
 
 - Correct the header note to: `maps each recorded owner decision (OWNER-01..OWNER-07; D1=OWNER-01, D2=OWNER-02, D3 and D4=OWNER-03, D5=OWNER-04, D6 and D7=OWNER-05, D8/D9/D10=OWNER-06, D11=OWNER-07) ...` and record that D11's text is in the owner's message recorded as OWNER-07, not in the owner decision packet.
 - **D4 row** — AC(s) `AC-084, AC-051, AC-074, AC-090 (new)`; ADR `ADR-0041 (amended), ADR-0044 (new)`; tests add `neg-fixture-approval-scope` (U/R/S: mint without a registered server; `localhost` host; hostname host; wrong capability; non-loopback manifest origin; `CI=true` without the runner flag; `CI=true` with the flag but a non-`tests/` entry; consumption against a staging origin; assertion that no `run/approvals` path exists) and the transitive reachability inversions of 3b.3(6).

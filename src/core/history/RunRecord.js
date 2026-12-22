@@ -2,7 +2,7 @@
  * src/core/history/RunRecord.js — the Phase 15 run record.
  *
  * One record per falcon.js run, built from a fixed allow-list of fields
- * (docs/phase-15-plan.md section 6). Nothing outside that list is ever copied
+ * (docs/governance/phase-15-plan.md section 6). Nothing outside that list is ever copied
  * from the inputs: not URLs, selectors, page text, error messages, scenario
  * names, identities, or environment values. buildRunRecord() reads each
  * allowed field explicitly and coerces it to a bounded type; it never spreads

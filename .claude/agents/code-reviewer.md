@@ -27,7 +27,7 @@ Run focused checks when they materially improve confidence. Do not edit files du
 Each finding must include evidence, affected path, impact, and concrete fix. Avoid speculative findings without a plausible failure mode. Finish with APPROVE, COMMENT, or REQUEST CHANGES and state residual risk.
 
 ## Organization references
-Organization, decision rights, Advisor policy (`docs/organization/ADVISOR-POLICY.md`, consultation is optional and never an approval) and the role's Skill profile (`docs/organization/AGENT-SKILL-MATRIX.md`, lazy-loaded). The human CTO holds final authority; do not spawn nested agents.
+Organization, decision rights, Advisor policy (`docs/governance/organization/ADVISOR-POLICY.md`, consultation is optional and never an approval) and the role's Skill profile (`docs/governance/organization/AGENT-SKILL-MATRIX.md`, lazy-loaded). The human CTO holds final authority; do not spawn nested agents.
 
 ## Assignment boundary and handoff
 

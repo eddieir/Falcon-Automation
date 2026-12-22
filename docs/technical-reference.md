@@ -6,7 +6,7 @@
 
 ## Previous README
 
-> **Status:** Active development · Phases 1–17 and the invocation-scoped BYOK maintenance release are merged on `main`. Phase 16 added parallel execution and deterministic CI sharding. Phase 17 added pluggable LLM providers and a local production-cycle dashboard. The BYOK release in pull request #50 lets each Falcon invocation select OpenAI, Anthropic, Gemini, Azure OpenAI, or an approved OpenAI-compatible endpoint while keeping credentials in the operator's environment. See [Bring your own provider key](#bring-your-own-provider-key), [Roadmap](#roadmap), [docs/PHASE-PLANS.md](../docs/PHASE-PLANS.md), and [CHANGELOG.md](../CHANGELOG.md).
+> **Status:** Active development · Phases 1–17 and the invocation-scoped BYOK maintenance release are merged on `main`. Phase 16 added parallel execution and deterministic CI sharding. Phase 17 added pluggable LLM providers and a local production-cycle dashboard. The BYOK release in pull request #50 lets each Falcon invocation select OpenAI, Anthropic, Gemini, Azure OpenAI, or an approved OpenAI-compatible endpoint while keeping credentials in the operator's environment. See [Bring your own provider key](#bring-your-own-provider-key), [Roadmap](#roadmap), [docs/governance/PHASE-PLANS.md](governance/PHASE-PLANS.md), and [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
@@ -1038,7 +1038,7 @@ Without a provider configured (by flag, profile, or environment), Falcon runs Ti
 
 **Approval gate:** unchanged from Phase 8. An inferred selector is a proposal, not trusted evidence. It runs once in the current test and awaits human review before being stored for reuse. See [Healing trust: reviewing and approving Tier 3 fixes (Phase 8)](#healing-trust-reviewing-and-approving-tier-3-fixes-phase-8).
 
-For detailed configuration and operations, see [docs/phase-17-operations.md](../docs/phase-17-operations.md) and [docs/architecture/phase-17-pluggable-llm-providers.md](../docs/architecture/phase-17-pluggable-llm-providers.md). Maintainers preparing a public update should also use the factual boundary and checklist in [docs/ANNOUNCEMENT-READINESS.md](../docs/ANNOUNCEMENT-READINESS.md).
+For detailed configuration and operations, see [docs/governance/phase-17-operations.md](governance/phase-17-operations.md) and [docs/architecture/phase-17-pluggable-llm-providers.md](../docs/architecture/phase-17-pluggable-llm-providers.md). Maintainers preparing a public update should also use the factual boundary and checklist in [docs/ANNOUNCEMENT-READINESS.md](../docs/ANNOUNCEMENT-READINESS.md).
 
 ---
 
@@ -1270,7 +1270,7 @@ node falcon.js merge --input=reports/shards/local-run-1 --expect-total=2
 - Only pages run in parallel. Pages must be independent. `storageState` is copied into each worker context and is not synchronized across contexts.
 - Parallel and shard runs use a different link-discovery pass from the sequential crawl, so the page set can differ on unusual sites.
 
-Limitations, merge exit codes and CI details: [docs/phase-16-operations.md](../docs/phase-16-operations.md).
+Limitations, merge exit codes and CI details: [docs/governance/phase-16-operations.md](governance/phase-16-operations.md).
 
 ## Running Tests
 
@@ -1375,7 +1375,7 @@ npx allure open allure-report
 
 Falcon's differentiator is genuine self-healing, not a hardcoded selector list, but "AI healed this selector" is only as trustworthy as the visibility behind it, and a red build is only as trustworthy as the data behind why it's red. That's the throughline for what's next.
 
-Detailed plans for the phases ahead, with implementation specifications and acceptance criteria, are in [docs/PHASE-PLANS.md](../docs/PHASE-PLANS.md).
+Detailed plans for the phases ahead, with implementation specifications and acceptance criteria, are in [docs/governance/PHASE-PLANS.md](governance/PHASE-PLANS.md).
 
 ✅ Shipped since the last update:
 - **Run history and trend analysis.** A QA lead's question is "are we getting better or worse?" Falcon now records a bounded ledger of aggregate data from each run (`data/run_history.json`, ≤500 records): pass rate, heal rate, duration, review queue depth, quarantine count, and commit/branch metadata. Advisory trend signals flag heal-rate spikes, pass-rate decay, duration regression, review backlog growth, and quarantine growth, raising a flag only after 10 complete baseline runs on the same branch. `npm run history:list|export|check` provides CLI access; `npm run dashboard` serves the history panel without a test run. CI caches the ledger per branch, exports it to the reports artifact, and uploads a 90-day recovery copy on main. Flags are advisory and never change the test run's exit code.

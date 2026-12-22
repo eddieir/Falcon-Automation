@@ -3,7 +3,7 @@
 > **For:** Any engineer or Claude Code session continuing this work
 > **Author:** Peyman Iravani — QA Manager / Tech Lead
 > **Last updated:** Phase 16 ("Parallel execution") merged on `main` via #48. Phases 1–16 are merged and verified.
-> **Phase 17 (Pluggable LLM providers): implemented** on branch `phase-17/pluggable-llm-providers`; the owner decides the merge. Operations guide: `docs/phase-17-operations.md`.
+> **Phase 17 (Pluggable LLM providers): implemented** on branch `phase-17/pluggable-llm-providers`; the owner decides the merge. Operations guide: `docs/governance/phase-17-operations.md`.
 > **Post-Phase-17 maintenance (invocation-scoped BYOK providers, Anthropic/Gemini): implemented** on branch `maintenance/byok-frontier-providers`, submitted as PR #50 — pending review and the owner's merge decision. Operations guide: `docs/maintenance-byok-operations.md`.
 > **Repo:** https://github.com/eddieir/Falcon-Automation
 
@@ -25,7 +25,7 @@ Falcon is a Node.js test automation framework built on Playwright. Its different
 
 | Item | Value |
 |---|---|
-| `main` | Phases 1–15 merged and verified at `6e7f5f1`. Phase 15's plan of record, including definitions, trend rules, acceptance criteria and release gates, is [docs/phase-15-plan.md](docs/phase-15-plan.md). |
+| `main` | Phases 1–15 merged and verified at `6e7f5f1`. Phase 15's plan of record, including definitions, trend rules, acceptance criteria and release gates, is [docs/governance/phase-15-plan.md](docs/governance/phase-15-plan.md). |
 | Node version | 24 in CI (`node-version: "24"` in `ci.yml`, bumped in Phase 6). **Node 22+ required locally** — `package.json` declares `engines.node`. The floor was 20.19 (for the `node:test` flags used by `test:regression`/`test:coverage`) until the openai SDK 7 upgrade, which declares Node 22; Node 20 reached end of life in April 2026. |
 | Test target | https://www.saucedemo.com (UI/DB scenarios), https://jsonplaceholder.typicode.com (API scenarios), https://www.google.com (GoogleSearchTest — not run in CI, see §9), plus inline HTML fixtures for `tests/regression/*` suite (no real target site, deterministic) |
 
@@ -181,7 +181,7 @@ npm install
 npx playwright install --with-deps chromium
 
 cp .env.example .env
-# Tier 3 is optional and needs FALCON_LLM_PROVIDER — see docs/phase-17-operations.md.
+# Tier 3 is optional and needs FALCON_LLM_PROVIDER — see docs/governance/phase-17-operations.md.
 
 node tests/ui/LoginTest.js
 node tests/ui/CheckoutTest.js

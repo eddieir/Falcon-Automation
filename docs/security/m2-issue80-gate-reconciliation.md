@@ -5,8 +5,8 @@ Scope: issue #80, "Resolve Phase 18 security gates and independent review prereq
 ## 1. Baseline
 
 - Base: `origin/main` at `229816e` (2026-11-10).
-- Sources read: `docs/phase-18-plan.md` (header and sections 1 to 6), `docs/architecture/phase-18-implementation-readiness.md` (sections 5 to 9), `docs/security/phase-18-residual-risk-T1.md` in full and the status lines of T2 and T3, `docs/roadmap/ROADMAP.md`, `README.md`, and the live issue #80.
-- Not re-read: the 39 design reviews, the spike and conformance result files, `docs/phase-18-owner-decisions.md` and `docs/phase-18-h8-node24-findings.md`. Their conclusions are taken from the two summaries above and are labelled historical.
+- Sources read: `docs/governance/phase-18-plan.md` (header and sections 1 to 6), `docs/architecture/phase-18-implementation-readiness.md` (sections 5 to 9), `docs/security/phase-18-residual-risk-T1.md` in full and the status lines of T2 and T3, `docs/roadmap/ROADMAP.md`, `README.md`, and the live issue #80.
+- Not re-read: the 39 design reviews, the spike and conformance result files, `docs/governance/phase-18-owner-decisions.md` and `docs/governance/phase-18-h8-node24-findings.md`. Their conclusions are taken from the two summaries above and are labelled historical.
 - The readiness package was last synced at `main` `2f31076` (2026-10-22). Merges since then (M1 work, #135) do not touch Phase 18 gate material, which `git log` on the two gate documents confirms: their last commit is `cdd58d7`.
 - The plan header still reads "DRAFT rev 3" while carrying rev 21 to 25 text. The binding content is the later text; the header is stale.
 - No memory-retrieval tool was available in this session, so no memory retrieval was done. Graphify was not needed: reachability was checked directly (section 5).
@@ -102,7 +102,7 @@ Reachability check on main (run in this change): `src/core/pilot/` does not exis
 
 | # | Action | Owner | Depends on | Verified by |
 |---|---|---|---|---|
-| 1 | Name the independent reviewer in `docs/phase-18-owner-decisions.md` | CTO | A person | The record names someone other than the author |
+| 1 | Name the independent reviewer in `docs/governance/phase-18-owner-decisions.md` | CTO | A person | The record names someone other than the author |
 | 2 | Apply `CODEOWNERS` and the ruleset; remove admin bypass | CTO, DevOps | 1 | The five effectiveness tests of readiness s3, recorded with dates |
 | 3 | Record decisions on C1 limits, failure code, container and OWNER-24/25 | CTO | None | Dated entries in the owner-decision record |
 | 4 | Record accept, mitigate or close for T1 to T3 | CTO | 1 for option (c) | Status line of each record changes; the regression check is then updated in the same change |

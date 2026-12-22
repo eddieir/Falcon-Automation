@@ -1,6 +1,6 @@
 # Phase 18 Security Threat Model (initial, pre-design)
 
-Status: **DRAFT for SEC-02 design review.** Author role: Security Engineer (`claude-opus-5-5`). Reviewed revision: `99bd7c5` (branch `docs/phase-18-architecture`). Code baseline: `2572e73`.
+Status: **DRAFT for SEC-02 design review.** Author role: Security Engineer (`claude-opus-5-5`). Reviewed revision: `99bd7c5` (branch `docs/governance/phase-18-architecture`). Code baseline: `2572e73`.
 
 The owner decisions OD-01..OD-19 are binding. Approval binds plan digest, manifest digest and version, role, target origin, action ID and Falcon build revision. Approval is run-scoped and the approver is an operator-supplied string; there is no SSO. Digests are SHA-256 over canonical JSON. Screenshots are off by default for authenticated roles. The storageState file is 0600, lives outside tracked source and is deleted after use, and no cookie names are recorded. The manifest is mandatory in authenticated mode. Cross-origin subresources are blocked unless allowlisted. MFA, CAPTCHA and manual login are out of scope. A manifest deny overrides both protection and approval. Literal credentials are rejected without echo. Shard bundles exclude storage state, locator memory and healing evidence. Phase 18 is Chromium only.
 

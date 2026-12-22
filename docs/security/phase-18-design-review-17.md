@@ -1,6 +1,6 @@
 # Phase 18 Security Design Re-review 17 (SEC-18)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `0fbe099` on `docs/phase-18-architecture`. That is architecture rev 2 plus the rev 3 to rev 18 patches; the rev 18 content is `dd8b3da`, and `0fbe099` only trims whitespace.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `0fbe099` on `docs/governance/phase-18-architecture`. That is architecture rev 2 plus the rev 3 to rev 18 patches; the rev 18 content is `dd8b3da`, and `0fbe099` only trims whitespace.
 
 Scope: the complete Phase 18 design after rev 18. That means `docs/architecture/phase-18-rev18-patch.md`, `phase-18-rev18-edits.json`, and their effect on six documents: the AC JSON, plan, threat model, traceability, owner decisions and architecture document. It is checked against re-review 16 (SEC-17) and supersedes it.
 

@@ -196,7 +196,7 @@ test("docs contain no AI attribution text", () => {
 const FLAG_DOC_PATHS = [
     "docs/maintenance-byok-operations.md",
     "docs/architecture/maintenance-byok-invocation-scoped-providers.md",
-    "docs/phase-17-operations.md",
+    "docs/governance/phase-17-operations.md",
     "README.md",
     "CHANGELOG.md",
     ".env.example",

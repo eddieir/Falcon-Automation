@@ -324,7 +324,7 @@ Run these from the repository root after installation:
 | Run the recorded third-party UI demo suite | `npm run test:demo` |
 | Generate and open an Allure report from existing results | `npm run report` |
 
-Keep the local fixture running for commands targeting port 4173. The recorded third-party suite needs network access and is intentionally excluded from CI. For sharding, merge validation, and worker limitations, see [parallel execution operations](docs/phase-16-operations.md).
+Keep the local fixture running for commands targeting port 4173. The recorded third-party suite needs network access and is intentionally excluded from CI. For sharding, merge validation, and worker limitations, see [parallel execution operations](docs/governance/phase-16-operations.md).
 
 ## Deployment and data handling
 
@@ -342,7 +342,7 @@ The current review audit records decision channels such as CLI and dashboard, no
 | [Environment configuration](.env.example) | Browser, dashboard, database, provider, and history settings. |
 | [BYOK operations](docs/maintenance-byok-operations.md) | Invocation-scoped providers, profiles, and credentials. |
 | [Provider architecture](docs/architecture/maintenance-byok-invocation-scoped-providers.md) | Provider context and isolation design. |
-| [Parallel execution operations](docs/phase-16-operations.md) | Workers, shards, merge behavior, and constraints. |
+| [Parallel execution operations](docs/governance/phase-16-operations.md) | Workers, shards, merge behavior, and constraints. |
 | [Historical technical reference](docs/technical-reference.md) | The previous detailed README, including demo walkthroughs, operational background, and phase history. |
 | [Capability truth table](docs/CAPABILITY-TRUTH-TABLE.md) | Every promised capability tagged SHIPPED, PARTIAL, PLANNED or UNVERIFIED, with evidence, limits and open gaps. |
 | [Competitive evidence register](docs/research/competitive-evidence-method.md) | How competitor claims are sourced, dated and graded; unknown is not the same as absent. |
@@ -352,7 +352,7 @@ The current review audit records decision channels such as CLI and dashboard, no
 | [Playwright migration](docs/playwright-migration.md) | The supported TypeScript subset, export rules and diagnostics. |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Demo, import and export failures. |
 | [Release history](CHANGELOG.md) | Delivered changes and fixes. |
-| [Development plans](docs/PHASE-PLANS.md) | Phase plans and implementation context. |
+| [Development plans](docs/governance/PHASE-PLANS.md) | Phase plans and implementation context. |
 | [Delivery plan](docs/roadmap/ROADMAP.md) | Milestone timeline, decision gates, risks, and the full delivery chart. |
 | [Contributing](CONTRIBUTING.md) | Development and contribution guidance. |
 

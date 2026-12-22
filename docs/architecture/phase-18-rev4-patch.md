@@ -318,7 +318,7 @@ Flags: **BLOCKER-1** (AC-033 vs AC-076 — owner must confirm the scoping; uncha
 | lock break guard staleness | 2 × `staleMs` | — | D-1 (i) |
 
 =====================================================================
-PLAN PATCH — docs/phase-18-plan.md  (rev 4)
+PLAN PATCH — docs/governance/phase-18-plan.md  (rev 4)
 =====================================================================
 
 --- REPLACE the status line (line 3) ---
