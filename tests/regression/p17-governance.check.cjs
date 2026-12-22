@@ -3,7 +3,7 @@
  * Validates:
  *  - all 12 required production-cycle agent files are present; optional specialist agents are permitted;
  *  - each agent's front-matter model matches CLAUDE.md routing table AND
- *    docs/CLAUDE_CODE_PRODUCTION_HOUSE.md house-doc table;
+ *    docs/governance/CLAUDE_CODE_PRODUCTION_HOUSE.md house-doc table;
  *  - every model id is version-specific (claude-(haiku|sonnet|opus)-\d);
  *  - no routing/fallback mention of 'fable' outside the prohibition line(s);
  *  - no 'inherit' alias or bare 'sonnet|haiku|opus' value is used;
@@ -21,7 +21,7 @@ const path = require("node:path");
 const ROOT = path.join(__dirname, "..", "..");
 const AGENTS_DIR = path.join(ROOT, ".claude", "agents");
 const CLAUDE_MD = path.join(ROOT, "CLAUDE.md");
-const HOUSE = path.join(ROOT, "docs", "CLAUDE_CODE_PRODUCTION_HOUSE.md");
+const HOUSE = path.join(ROOT, "docs", "governance", "CLAUDE_CODE_PRODUCTION_HOUSE.md");
 const SKILL = path.join(ROOT, ".claude", "skills", "production-cycle", "SKILL.md");
 
 const MODEL_RE = /^claude-(haiku|sonnet|opus)-\d[\w.-]*$/;

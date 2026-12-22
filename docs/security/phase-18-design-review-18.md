@@ -1,6 +1,6 @@
 # Phase 18 Security Design Re-review 18 (SEC-19)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `91e05b0` on `docs/phase-18-architecture` (rev 19 applied on top of `63f80e4`). Scope: `phase-18-rev19-patch.md`, `phase-18-rev19-edits.json`, and their effect on the AC JSON, plan, threat model, traceability, owner decisions and architecture document. This record supersedes SEC-18. It applies the owner decisions relayed during the task (OWNER-13-Q1, OWNER-14-Q1, run-token rejection, no tag, executable prototype); none is reopened. The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report. The condensed form below keeps every finding, verdict and the prototype result table.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `91e05b0` on `docs/governance/phase-18-architecture` (rev 19 applied on top of `63f80e4`). Scope: `phase-18-rev19-patch.md`, `phase-18-rev19-edits.json`, and their effect on the AC JSON, plan, threat model, traceability, owner decisions and architecture document. This record supersedes SEC-18. It applies the owner decisions relayed during the task (OWNER-13-Q1, OWNER-14-Q1, run-token rejection, no tag, executable prototype); none is reopened. The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report. The condensed form below keeps every finding, verdict and the prototype result table.
 
 **Verdict: BLOCK for 18D and 18F. APPROVE WITH CONDITIONS for 18A (unchanged), 18B, 18C, 18E and DOC. Blockers: 0. Majors: 1 (M-23 still open). The owner's zero-blockers, zero-majors requirement is NOT met.** New minors: m-70, m-71, m-72. m-68 stays open.
 
@@ -39,7 +39,7 @@ A Python model (scratchpad `reach_proto.py`, not committed) of rev 19 C1 to C7: 
 - E5 Garbled text: AC-090 components and plan line 32 read "rev 18 section C, of rev 19 section C"; AC-084 still cites "rev 18 section C".
 - E6 AC-090 live requirement: "every non-literal such edge in src/, scripts/ and falcon.js fails closed".
 - E7 AC-089 requirement says exit 18 for identity drift; its current clause says exit 13 `POLICY_PLAN_IDENTITY_DRIFT`.
-- E8 No `phase-18*` tag. `909d794` is contained only in the local `docs/phase-18-architecture` branch.
+- E8 No `phase-18*` tag. `909d794` is contained only in the local `docs/governance/phase-18-architecture` branch.
 - E9 README, `src/`, `scripts/`, `.github/`, `package.json`, `.env.example`, `falcon.js` have zero token or literal hits. `docs/pilot/` has no tracked files.
 
 ## M-23 (Major): still OPEN, narrowed. The check does not pass the current tree as specified

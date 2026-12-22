@@ -42,7 +42,7 @@ Each agent has an explicit, version-specific model ID in its front matter and a 
 | Customer Validation Strategist | `claude-haiku-5-5` | low | 8 |
 | Technical Product Marketing | `claude-haiku-5-5` | low | 8 |
 
-The human CTO holds final authority; there is no AI CTO. The catalog has 27 on-demand roles (see `docs/organization/`), but the Production Director remains the sole routine delivery coordinator and the default dispatch ceilings below do not grow with the catalog.
+The human CTO holds final authority; there is no AI CTO. The catalog has 27 on-demand roles (see `docs/governance/organization/`), but the Production Director remains the sole routine delivery coordinator and the default dispatch ceilings below do not grow with the catalog.
 
 Fable models are prohibited: never select, invoke, probe, or fall back to one. Never use `inherit`, aliases, extended-context variants, or a premium fallback for a role. Cost policy (Pro plan): Opus is reserved for Security Engineer; all other roles run on Sonnet or Haiku. Model reuse is allowed, but Developer, QA Engineer, and Code Reviewer must keep mutually distinct models so verification stays independent. Verify each role's effective model from runtime metadata at its first real dispatch and record it in the ledger. If a model is unsupported, remapped, or unverifiable, stop before accepting that agent's output and report the exact error; never substitute silently. Check effective session/provider overrides before dispatch. This is a routing policy, not a billing cap.
 

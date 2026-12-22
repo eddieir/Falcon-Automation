@@ -1,6 +1,6 @@
 # Upstream and patch record
 
-- Source: `playwright-core@1.66.0` npm tarball, `lib/tools/skills/playwright-cli/` (Microsoft, Apache-2.0). This is the version pinned in Falcon's `package-lock.json`; the tarball sha512 (`sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==`) was verified equal to the lockfile integrity before copying.
+- Source: `playwright-core@1.66.1` npm tarball, `lib/tools/skills/playwright-cli/` (Microsoft, Apache-2.0). This is the version pinned in Falcon's `package-lock.json`; the tarball sha512 (`sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==`) was verified equal to the lockfile integrity before copying.
 - Related upstream repo reviewed: microsoft/playwright-cli `b1a5903c5b633b8c9f843ad7b629c2a78437040c`.
 - Re-synced 2026-12-18 to 1.66.0 (Dependabot bumped the lockfile): the 1.65.1 patches were three-way merged onto the 1.66.0 skill files. Upstream added `route` options (`--body-file`, `--abort`, `--resource-type`, `--allow-origin`, `--upstream`), `eval --filename`, `screenshot --omit-background`, and new `attach` and `list --all` examples; the `attach` examples stay removed, as does `references/pr-attachments.md`. `LICENSE` and `NOTICE` are unchanged.
 - Verified 2026-11-10. Re-verified 2026-12-08 for 1.65.1: `lib/tools/skills/`, `LICENSE` and `NOTICE` are byte-identical to 1.65.0, so no content changed. Files are markdown only; no scripts or hooks.
@@ -8,3 +8,4 @@
 - Dependency: none added; commands run through the project's own `playwright` (`npx --no-install playwright cli`).
 - Update: re-extract from the new pinned `playwright-core`, re-apply both patches, re-run the audit. Rollback: delete this directory.
 - Licence files: `LICENSE` (Apache-2.0) and `NOTICE` (Microsoft Corporation) copied from the same tarball.
+- Re-synced 2026-12-22 to 1.66.1 (lockfile bump): the upstream skill files are identical to 1.66.0, so only the version and checksum changed.

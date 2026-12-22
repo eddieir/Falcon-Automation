@@ -1,6 +1,6 @@
 {
  "schema": "phase-18-rev23-edits/1",
- "revision": "7d2c1de on docs/phase-18-architecture",
+ "revision": "7d2c1de on docs/governance/phase-18-architecture",
  "producedBy": "ARCH-27 rev 27 patch; apply with a script; docs/architecture/phase-18-rev27-patch.md is normative",
  "notes": [
   "Same schema as phase-18-rev26-edits.json: ac[] with set/replaceText/appendText {field,text}, openItems/openItemsAdd, counts, exitCodes, docEdits[{file,replace[{old,new}],append,after}].",
@@ -11,7 +11,7 @@
   "Precedence is unchanged in order and tightened in step 1: invalid/unverified evidence first (shared_worker_block_unverified, exit 18), measured presence second (shared_worker_present, exit 18), unanimous validated absence last (armed). The rev 26 requiredIds exact-set rules stay in force verbatim.",
   "Table W6-T is CONSOLIDATED by rev 27: the single source is the full table reprinted in rev 27 section C, superseding the rev 25 section C and rev 26 section C split. The authoritative row count after rev 27 is 42 rows (21 F + 1 informational F22 + 11 FC + 8 IC + 1 FW-1). Every live '34 rows' and standalone '36 rows' total is superseded by 42.",
   "Rev 27 weakens nothing: counts stay 98/89/6/3, C6-T stays 27/5 sourced from rev 23 section D.4, M-23 and M-24 stay closed, M-25 stays OPEN, O-1 and the PILOT_APPROVAL_RUN_TOKEN text are untouched, OWNER-24 and OWNER-25 stay DECIDED, the supported-browser set stays EMPTY, no Linux filesystem is admitted, scope stays Chromium only, no exit code is added and no bypass exists.",
-  "Rev 27 consumes docs/phase-18-w6t-conformance-results.md (CONF-01 PARTIAL), docs/architecture/phase-18-rev26-patch.md and phase-18-rev26-edits.json, docs/architecture/phase-18-rev25-patch.md table W6-T, and docs/security/phase-18-design-review-23.md (SEC-24).",
+  "Rev 27 consumes docs/governance/phase-18-w6t-conformance-results.md (CONF-01 PARTIAL), docs/architecture/phase-18-rev26-patch.md and phase-18-rev26-edits.json, docs/architecture/phase-18-rev25-patch.md table W6-T, and docs/security/phase-18-design-review-23.md (SEC-24).",
   "Browser identity for section J is MEASUREMENT SCAFFOLDING ONLY and never product code: a scratch executable wrapper used as Playwright executablePath, no browser.process() dependency and no ps heuristic. The product-side equivalent requirement is recorded as an OPEN design question (OPEN-BID-27), not decided.",
   "The untracked docs/architecture/phase-18-rev24-* drafts are ignored.",
   "Rev 27 executes nothing. CONF-02 is the executed gate that must follow it."
@@ -33,7 +33,7 @@
    "appendText": [
     {
      "field": "state",
-     "text": " REV 27: STILL OPEN as a Major, now narrowed to the executed measurement. CONF-01 (docs/phase-18-w6t-conformance-results.md) EXECUTED the rev 26 decide() and found 105 of 441 single-field mutations still produced armed:true (mechanism deleted/null/blank, descriptor deleted, error deleted/null/blank), because rev 26 treated an absent descriptor or error as the absence signal and never validated mechanism. Rev 27 replaces the permissive property access with the closed, versioned per-realm evidence schema of rev 27 section B.5 plus the snapshot-validate-decide order of B.6, under which absence of a field is always unverified. Closure now needs the CONF-02 executed gate (rev 27 section J): the exhaustive 1155-case single-field mutation sweep, the 126-case valid-negative sweep and the 13-case structural battery must report ZERO unexpected armed:true, with the only armed:true outcome the authorised all-absent positive control, plus a Security review. Documentation alone must not close M-26."
+     "text": " REV 27: STILL OPEN as a Major, now narrowed to the executed measurement. CONF-01 (docs/governance/phase-18-w6t-conformance-results.md) EXECUTED the rev 26 decide() and found 105 of 441 single-field mutations still produced armed:true (mechanism deleted/null/blank, descriptor deleted, error deleted/null/blank), because rev 26 treated an absent descriptor or error as the absence signal and never validated mechanism. Rev 27 replaces the permissive property access with the closed, versioned per-realm evidence schema of rev 27 section B.5 plus the snapshot-validate-decide order of B.6, under which absence of a field is always unverified. Closure now needs the CONF-02 executed gate (rev 27 section J): the exhaustive 1155-case single-field mutation sweep, the 126-case valid-negative sweep and the 13-case structural battery must report ZERO unexpected armed:true, with the only armed:true outcome the authorised all-absent positive control, plus a Security review. Documentation alone must not close M-26."
     }
    ]
   },
@@ -49,7 +49,7 @@
   {
    "id": "W6T-GATE",
    "set": {
-    "ref": "rev 27 section J; first attempt recorded in docs/phase-18-w6t-conformance-results.md (CONF-01, PARTIAL)",
+    "ref": "rev 27 section J; first attempt recorded in docs/governance/phase-18-w6t-conformance-results.md (CONF-01, PARTIAL)",
     "state": "NOT SATISFIED. CONF-01 ran against the rev 26 decide() and returned PARTIAL: 105 of 441 single-field mutations armed, browser process identity was not captured (pid, startTime and ps candidates all null, so the OWNER-24 same-process rule was never exercised), fcDerived.fc2Pass was false with no explanation, and the run was not the full row matrix with every row repeated. CONF-02 supersedes it and must execute the rev 27 section J spec: all 42 W6-T rows, each row independently at least 3 times on Node 22.19.0 and at least 3 times on Node 24.21.0; per row the id, expected, actual, reason, exit, armed, Node and browser identity, repetition index and target/network observation; real-browser rows with fresh isolated state (unique profile and process group per run, cleanup verified); browser identity established by the scratch executable wrapper and corroborated over CDP, re-verified immediately before each simulated run step; zero non-loopback requests and no external target access in every refusal run; FW-1 keeps its honest 'WebSocket behaviour unmeasured' statement while its required fail-closed decision is executed 3 times per Node; FC2 reported with its five named sub-observations so fc2Pass is attributable; the mutation sweeps reporting zero unexpected armed:true. A refusal is a PASS when it is the expected outcome; no missing measurement may arm; if any row is unmeasured the gate reports PARTIAL and arming stays refused."
    }
   },
@@ -130,7 +130,7 @@
    ]
   },
   {
-   "file": "docs/phase-18-spike-w6-findings.md",
+   "file": "docs/governance/phase-18-spike-w6-findings.md",
    "replace": [
     {
      "old": "## Decision function (Falcon-equivalent, written in harness.js)",
@@ -139,7 +139,7 @@
    ]
   },
   {
-   "file": "docs/phase-18-w6t-conformance-results.md",
+   "file": "docs/governance/phase-18-w6t-conformance-results.md",
    "replace": [
     {
      "old": "- RECOMMENDATION (not applied): a narrow rev 27 for the field-presence rule, a fix to the harness's process discovery, then a full re-run of the 36-row matrix with every row repeated, before any Security ruling on M-26.",

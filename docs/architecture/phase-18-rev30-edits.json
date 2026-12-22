@@ -1,6 +1,6 @@
 {
  "schema": "phase-18-rev23-edits/1",
- "revision": "7891f50 on docs/phase-18-architecture",
+ "revision": "7891f50 on docs/governance/phase-18-architecture",
  "producedBy": "ARCH-30 rev 30 patch; apply with a script; docs/architecture/phase-18-rev30-patch.md is normative",
  "notes": [
   "Same schema as phase-18-rev29-edits.json: ac[] with set/replaceText/appendText {field,text}, openItems/openItemsAdd, counts, exitCodes, docEdits[{file,replace[{old,new}],append,after}].",

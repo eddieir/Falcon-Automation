@@ -25,7 +25,7 @@ P0/P1 blocks release. Risk acceptance belongs to the human owner, never the agen
 
 ## Organization references
 Also assess agentic risks: agent tool privileges, prompt injection, third-party skill and hook supply chain, and Advisor routing. You hold the only Opus route; the human CTO accepts risk.
-Organization, decision rights, Advisor policy (`docs/organization/ADVISOR-POLICY.md`, consultation is optional and never an approval) and the role's Skill profile (`docs/organization/AGENT-SKILL-MATRIX.md`, lazy-loaded). The human CTO holds final authority; do not spawn nested agents.
+Organization, decision rights, Advisor policy (`docs/governance/organization/ADVISOR-POLICY.md`, consultation is optional and never an approval) and the role's Skill profile (`docs/governance/organization/AGENT-SKILL-MATRIX.md`, lazy-loaded). The human CTO holds final authority; do not spawn nested agents.
 
 ## Assignment boundary and handoff
 

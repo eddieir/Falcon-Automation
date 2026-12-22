@@ -1,6 +1,6 @@
 # Phase 18 architecture — revision 15 patch (ARCH-15)
 
-Author role: Solution Architect (`claude-opus-5`). Base revision: `ea1aad3` on `docs/phase-18-architecture` (architecture rev 2 plus the [rev 3](phase-18-rev3-patch.md) to [rev 14](phase-18-rev14-patch.md) patches). Purpose: close [security re-review 13 / SEC-14](../security/phase-18-design-review-13.md) — **major M-18**, **minors m-49 and m-50**, and the listed nits — in the design.
+Author role: Solution Architect (`claude-opus-5`). Base revision: `ea1aad3` on `docs/governance/phase-18-architecture` (architecture rev 2 plus the [rev 3](phase-18-rev3-patch.md) to [rev 14](phase-18-rev14-patch.md) patches). Purpose: close [security re-review 13 / SEC-14](../security/phase-18-design-review-13.md) — **major M-18**, **minors m-49 and m-50**, and the listed nits — in the design.
 
 **This patch is design only. Nothing in it authorises implementation of any Phase 18 PR.** It records no owner decision, selects no R-7 option and accepts no residual. Where SEC-14 ruled, the ruling is adopted as written; where SEC-14 left a choice to the owner (R-7), the choice is left open.
 
@@ -165,7 +165,7 @@ R-7 remains an **owner** item. SEC-14 blocks 18B and 18C while A' or B' is on th
 
 ## 9f. Exact edit list
 
-### A. `docs/phase-18-acceptance-criteria.json`
+### A. `docs/governance/phase-18-acceptance-criteria.json`
 
 **A1. Metadata**
 - `designRevision`: `"ea1aad3 (architecture rev 2 plus rev 3..rev 15 patches)"`.
@@ -209,7 +209,7 @@ R-7 remains an **owner** item. SEC-14 blocks 18B and 18C while A' or B' is on th
 - **section 8 gates table** — 18C: add `AC-097 and cases 18C-M17-5 to 18C-M17-9 and the amended 18C-M17-4 of rev 15 section 9a.4, including the inversion that must record a POST carrying the withheld cookie`; 18D: add `cases F24, F25, F25b, the amended F19 descriptor check and the F18 control of rev 15 sections 9b and 9c`; DOC: add `the rev 15 section 9a.2 limitation text, including the route.continue Sec-Fetch precision, the 204-only-for-a-discarded-3xx precision and the nested-frame unavailability`.
 - **section 9** — append: `Rev 15 closes SEC-14's major M-18 by extending the gate to the request's initiator and its ancestor chain in the reference-identity form, with fail-closed handling of an unestablishable initiator, an Origin cross-check and scheme-first parsing; closes m-49 by correcting a call form that would have thrown for a genuine server; and closes m-50 by recording listener identity by reference and capturing an enumerated set of http prototype methods, with two further routes stated under R-8. Rev 14's claims that no cross-origin routed protected request exists and that residual rows 1, 2 and 4 do not survive are WITHDRAWN as written and restated correctly. Two SPIKE-R rows are added, the iframe topology and a repeated abort measurement. Node 24 remains UNVERIFIED. m-21, m-23, m-24, m-26, m-27, m-28, m-30, H-1, H-3 and H-7 are unchanged and remain open merge conditions; nothing here risk-accepts them.`
 
-### D. `docs/phase-18-decision-traceability.md`
+### D. `docs/governance/phase-18-decision-traceability.md`
 
 - **D4 row** — tests append `cases F24, F25 and F25b of rev 15 section 9c, the amended F19 descriptor assertion of section 9c.3 and the mandatory F18 control of section 9b`. Note append: `SEC-14 m-49 closed by rev 15 section 9b (a rev 14 call form that would have thrown for a genuine server); m-50 closed by rev 15 section 9c for the wrapped-listener and ServerResponse-prototype routes, with two further routes stated under R-8.`
 - **D7 row** — AC(s) add `AC-097 (new)`; append: `Rev 15 adopts SEC-14's M-18 ruling: the gate keys on the request's initiator and its whole ancestor chain, normatively as reference identity with the page's main frame, with fail-closed handling of an unestablishable initiator, a present-Origin cross-check, scheme-first URL screening, the same rule at the hop-zero re-check, and a rewritten 6j.1(7) whose same-origin definition is initiator equals every ancestor equals top-level equals approved equals target. R-7 options are re-presented as A-double-prime, B-double-prime and C and none is chosen.`
@@ -226,7 +226,7 @@ R-7 remains an **owner** item. SEC-14 blocks 18B and 18C while A' or B' is on th
 
 - **New named-test map table** — extend the rev 14 reproduction with `18C-M17-5` to `18C-M17-9`, `F24`, `F25`, `F25b` and the amended `F18` control and `F19`, under the same header sentence.
 
-### E. `docs/phase-18-owner-decisions.md` (pointer only; no decision is recorded or changed here)
+### E. `docs/governance/phase-18-owner-decisions.md` (pointer only; no decision is recorded or changed here)
 
 - **Status-line repair (SEC-14 nit).** The rev 14 sentence `Design revision: architecture rev 2 plus patches rev 3 to rev 14.` was inserted **inside** the rev 12 sentence. Remove it from that position, restore the rev 12 sentence to its original unbroken wording, and keep **one** design-revision sentence as the **last** sentence of the status line, reading: `Design revision: architecture rev 2 plus patches rev 3 to rev 15.` The repair is textual only; no decision text changes meaning.
 - **Status line** — append (immediately before the design-revision sentence): `Rev 15 closes SEC-14's major M-18 and minors m-49 and m-50 in the design, together with SEC-14's nits. The origin gate now keys on the request's initiator and its ancestor chain, not on the top-level document alone. R-7 is still NOT decided; rev 15 section 9e re-presents the three options as A-double-prime, B-double-prime and C and chooses none. R-8 gains two further stated residuals. R-9 is unchanged and still awaits the owner's confirmation. H-8 is extended to SEC-14's probes; Node 24 remains UNVERIFIED.`
@@ -234,7 +234,7 @@ R-7 remains an **owner** item. SEC-14 blocks 18B and 18C while A' or B' is on th
 - **Residual 26 (R-8)** — append: `Rev 15 closes two further routes Security demonstrated against rev 14: a listener replaced by a behaviour-preserving wrapper with an unchanged count, and a post-load patch of a body-carrying method on the http ServerResponse or IncomingMessage prototypes. Two residuals are added, stated and not accepted: a post-load patch of any prototype method outside the enumerated capture set, which is enumerated and not exhaustive and excludes the OutgoingMessage, net.Socket and stream.Writable prototypes; and a wrap of the server handle's onconnection, which preserves the owner linkage and changes no listener array.`
 - **New residual note under the redirect residuals** — `Rev 15, section 9a.3 row 3: the absence of Sec-Fetch headers is a property of route.fetch and not of routing in general, since route.continue preserves the browser's own Sec-Fetch headers. Row 10: a protected action initiated from a same-origin nested frame is refused by the reference-identity form of the initiator rule, a deliberate over-refusal that reduces functional reach in the safe direction, disclosed in the limitation text and not accepted as a residual.`
 
-### F. `docs/phase-18-plan.md`
+### F. `docs/governance/phase-18-plan.md`
 
 - `:3` status line — append: `SEC-14 has reviewed the rev 14 delta and reports zero blockers, one major (M-18, which is M-17 not fully closed) and two new minors (m-49, m-50), with m-46 and m-48 closed and m-47 closed in part; all three are closed in the design by the rev 15 patch, which awaits SEC-15 on the rev 15 delta. The owner's zero-blockers-and-zero-majors requirement is not yet met on any reviewed revision.` and `rev 3..rev 14 patches` -> `rev 3..rev 15 patches`.
 - 18C row — append `; rev 15 adds: the initiator and ancestor gate in the reference-identity form, POLICY_PROTECTED_INITIATOR_UNSUPPORTED exit 18, scheme-first URL screening, the Origin cross-check, AC-097 and cases 18C-M17-5 to 18C-M17-9 with the amended 18C-M17-4`.

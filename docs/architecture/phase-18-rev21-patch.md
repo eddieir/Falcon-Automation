@@ -1,6 +1,6 @@
 # Phase 18 architecture patch — revision 21 (ARCH-21)
 
-Base: architecture rev 2 plus the rev 3..rev 20 patches, at `3763891` on `docs/phase-18-architecture`.
+Base: architecture rev 2 plus the rev 3..rev 20 patches, at `3763891` on `docs/governance/phase-18-architecture`.
 Inputs: SEC-20 (`docs/security/phase-18-design-review-19.md`), owner decisions on O-1, m-73, m-74, m-75 and the m-68 residual.
 Scope: design text only. No production source file, `package.json` script or workflow step is edited by rev 21.
 Machine-applicable edits: `docs/architecture/phase-18-rev21-edits.json`. That file is applied by the coordinator's script with exact-match and schema checks; this document is normative for intent.
@@ -110,4 +110,4 @@ No new ADR. O-1 is an amendment to the OWNER-13 no-approval decision already rec
 
 ## Needs anchors (not applied by rev 21)
 
-Nothing was guessed: every `old` anchor in the edits file was verified to occur exactly once in its target at `3763891`. Two intended edits are deliberately left to the applying coordinator because their full target text was not read in this task and no anchor is asserted: (1) the plan 18D-row citation of rev 20 section C, correct as written but due to read "supersedes rev 18, rev 19 and rev 20 section C" once rev 21 section C lands; (2) `docs/phase-18-decision-traceability.md:64`, whose rev 19 section D citation is accurate and needs no change. `docs/pilot/limitations.md` does not exist yet, so B.7 is an obligation on the DOC gate, not an edit.
+Nothing was guessed: every `old` anchor in the edits file was verified to occur exactly once in its target at `3763891`. Two intended edits are deliberately left to the applying coordinator because their full target text was not read in this task and no anchor is asserted: (1) the plan 18D-row citation of rev 20 section C, correct as written but due to read "supersedes rev 18, rev 19 and rev 20 section C" once rev 21 section C lands; (2) `docs/governance/phase-18-decision-traceability.md:64`, whose rev 19 section D citation is accurate and needs no change. `docs/pilot/limitations.md` does not exist yet, so B.7 is an obligation on the DOC gate, not an edit.

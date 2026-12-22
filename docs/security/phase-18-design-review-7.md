@@ -1,6 +1,6 @@
 # Phase 18 Security Design Re-review 7 (SEC-08)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `0cc4feb` on `docs/phase-18-architecture` (architecture rev 2 plus the [rev 3](../architecture/phase-18-rev3-patch.md) to [rev 8](../architecture/phase-18-rev8-patch.md) patches; base `2572e73`). Scope: the rev 8 delta only, which covers the rev 8 patch (ARCH-08), [decision traceability](../phase-18-decision-traceability.md), the edited acceptance criteria, plan and threat model, checked against [re-review 6](phase-18-design-review-6.md) (SEC-07) and the [owner decision packet](../phase-18-owner-decisions.md). This record supersedes re-review 6.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `0cc4feb` on `docs/governance/phase-18-architecture` (architecture rev 2 plus the [rev 3](../architecture/phase-18-rev3-patch.md) to [rev 8](../architecture/phase-18-rev8-patch.md) patches; base `2572e73`). Scope: the rev 8 delta only, which covers the rev 8 patch (ARCH-08), [decision traceability](../governance/phase-18-decision-traceability.md), the edited acceptance criteria, plan and threat model, checked against [re-review 6](phase-18-design-review-6.md) (SEC-07) and the [owner decision packet](../governance/phase-18-owner-decisions.md). This record supersedes re-review 6.
 
 **Verdict: APPROVE WITH CONDITIONS.** No P0 or P1. **Blockers: 0. New majors: 2 (M-13, M-14).** Both block only the PRs named in them (18C, 18D, 18F). Neither blocks 18E. **New minors: 4 (m-20..m-23).** No Must criterion and no owner decision (OD-01..OD-19, OWNER-01..07) is weakened. No risk is accepted here. Every owner item below stays with the owner.
 
@@ -112,7 +112,7 @@ On OD-23-Q1, I recommend keeping exit 14, with the distinct receipt and log reas
 
 **m-23 (Minor, DOC/coordinator):**
 
-- `docs/phase-18-plan.md:32`: the 18D row still says "approval flags incl. `--approval-run-token=`", which contradicts rev 8 2e ("still never ships").
+- `docs/governance/phase-18-plan.md:32`: the 18D row still says "approval flags incl. `--approval-run-token=`", which contradicts rev 8 2e ("still never ships").
 - The plan §6 `.gitignore` line omits `run/plans/`.
 - Threat model §8: the 18B row lacks `neg-b06-permit-traceability` and `neg-plan-mode-scope`, and the 18D row lacks `neg-shard-protected-action`.
 - `neg-d1-boot-identity` has three owners: 18A in the threat model, 18D in the plan, 18E/18D in rev 8.

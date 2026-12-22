@@ -96,9 +96,9 @@ for (const f of files) {
   assert(meta.tools, `${f}: tools allowlist required`);
   for (const t of meta.tools.split(',').map(x => x.trim())) assert(allowedTools.has(t), `${f}: unknown tool ${t}`);
   assert(/nested agents|nested subagents/i.test(body), `${f}: no-nested-agent rule missing`);
-  assert(body.includes('docs/organization/ADVISOR-POLICY.md'), `${f}: Advisor policy reference missing`);
+  assert(body.includes('docs/governance/organization/ADVISOR-POLICY.md'), `${f}: Advisor policy reference missing`);
   assert(body.includes('Handoff deadline:'), `${f}: handoff deadline rule missing`);
-  assert(body.includes('docs/organization/AGENT-SKILL-MATRIX.md'), `${f}: Skill profile reference missing`);
+  assert(body.includes('docs/governance/organization/AGENT-SKILL-MATRIX.md'), `${f}: Skill profile reference missing`);
   agents[meta.name] = meta;
 }
 
@@ -133,7 +133,7 @@ for (const m of claude.matchAll(/^\| ([^|]+) \| `([^`]+)` \| (\w+) \| (\d+) \|$/
   if (n) claudeRows[n] = { model: m[2], effort: m[3], turns: m[4] };
 }
 assert.strictEqual(Object.keys(claudeRows).length, 27, 'CLAUDE.md table must list all 27 roles');
-const catalogText = fs.readFileSync(path.join(root, 'docs/organization/AGENT-CATALOG.md'), 'utf8');
+const catalogText = fs.readFileSync(path.join(root, 'docs/governance/organization/AGENT-CATALOG.md'), 'utf8');
 const catalogRows = {};
 for (const m of catalogText.matchAll(/^\| [^|]+ \| `([a-z-]+)\.md` \| \w+ \| `([^`]+)` \| ([^|]+) \| (\d+) \| (\w+) \|/gm)) {
   catalogRows[m[1]] = { model: m[2], tools: m[3].trim(), turns: m[4], effort: m[5] };
@@ -170,9 +170,9 @@ assert.deepStrictEqual(settings.attribution, { commit: '', pr: '', sessionUrl: f
 // Docs and skills exist; catalog covers every agent.
 const docs = ['AGENT-ORGANIZATION', 'AGENT-CATALOG', 'DECISION-RIGHTS', 'AGENT-ROUTING', 'ADVISOR-POLICY', 'AGENT-SKILL-MATRIX',
   'SKILLS-RESEARCH', 'SKILLS-REGISTRY', 'SKILL-SECURITY-AUDIT', 'SKILL-MAINTENANCE', 'CLAUDE-PRO-EFFICIENCY', 'IMPLEMENTATION-CHECKPOINT'];
-for (const d of docs) assert(fs.existsSync(path.join(root, 'docs', 'organization', d + '.md')), `missing docs/organization/${d}.md`);
+for (const d of docs) assert(fs.existsSync(path.join(root, 'docs', 'governance', 'organization', d + '.md')), `missing docs/governance/organization/${d}.md`);
 const catalog = catalogText;
-const matrix = fs.readFileSync(path.join(root, 'docs/organization/AGENT-SKILL-MATRIX.md'), 'utf8');
+const matrix = fs.readFileSync(path.join(root, 'docs/governance/organization/AGENT-SKILL-MATRIX.md'), 'utf8');
 for (const n of names) {
   assert(catalog.includes('`' + n + '.md`'), `${n}: missing from catalog`);
 }
@@ -226,7 +226,7 @@ for (const n of ['chief-of-staff', 'chief-architect', 'product-director', 'solut
 }
 const notices = fs.readFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), 'utf8');
 for (const needle of ['differential-review', 'CC BY-SA 4.0', 'MIT', 'Trail of Bits', 'Apache-2.0', 'Open point for the human CTO']) assert(notices.includes(needle), `THIRD_PARTY_NOTICES.md: missing ${needle}`);
-const registry = fs.readFileSync(path.join(root, 'docs/organization/SKILLS-REGISTRY.md'), 'utf8');
+const registry = fs.readFileSync(path.join(root, 'docs/governance/organization/SKILLS-REGISTRY.md'), 'utf8');
 for (const s of fs.readdirSync(skillsDir)) assert(registry.includes('`' + s + '`'), `skill ${s}: not in registry`);
 
 // Router keeps the single-coordinator and gate language.

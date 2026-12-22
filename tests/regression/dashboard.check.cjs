@@ -225,7 +225,7 @@ test("healing trust: full HTTP round trip — pending, approve, and it disappear
   assert.equal(before.body.length, 1);
   assert.equal(before.body[0].original, "#old");
 
-  const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "#old", suggested: "#new" });
+  const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { reason: "test", original: "#old", suggested: "#new" });
   assert.equal(approve.statusCode, 200);
   assert.equal(approve.body.decision, "approved");
 
@@ -272,7 +272,7 @@ test("healing trust: approving/rejecting a selector with no pending entry return
   await d.start();
   const auth = { "X-Dashboard-Token": "fixture-token" };
 
-  const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "#never-existed" });
+  const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { reason: "test", original: "#never-existed" });
   assert.equal(approve.statusCode, 404);
   const reject = await httpJSON(d.port, "POST", "/healing/reject", auth, { original: "#never-existed", reason: "wrong element" });
   assert.equal(reject.statusCode, 404);
@@ -315,7 +315,7 @@ test("healing trust: approving a selector whose name collides with Object.protot
   const pending = await httpJSON(d.port, "GET", "/healing/pending", auth);
   assert.equal(pending.body.length, 2);
 
-  const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "__proto__", suggested: "#fix" });
+  const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { reason: "test", original: "__proto__", suggested: "#fix" });
   assert.equal(approve.statusCode, 200);
   assert.equal(approve.body.decision, "approved");
 
@@ -354,7 +354,7 @@ test("healing trust: an approve/reject/pending/trend event over HTTP is broadcas
   assert.equal(pendingEvt.payload.original, "#live");
 
   const approved = once(socket, "event");
-  const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "#live", suggested: "#live-fix" });
+  const approve = await httpJSON(d.port, "POST", "/healing/approve", auth, { reason: "test", original: "#live", suggested: "#live-fix" });
   assert.equal(approve.statusCode, 200);
   const [approvedEvt] = await approved;
   assert.equal(approvedEvt.name, "healingApproved");
@@ -367,7 +367,7 @@ test("healing trust: unauthenticated requests never reach HealingTrust (no side 
   await d.start();
 
   HealingTrust.recordPending({ original: "#protected", suggested: "#fix" });
-  const res = await httpJSON(d.port, "POST", "/healing/approve", {}, { original: "#protected" });
+  const res = await httpJSON(d.port, "POST", "/healing/approve", {}, { reason: "test", original: "#protected" });
   assert.equal(res.statusCode, 401);
   // Still pending — the unauthenticated request must not have been processed.
   assert.equal(HealingTrust.list().length, 1);
@@ -509,7 +509,7 @@ test("flakiness: a live end-to-end 'flakyDetected' broadcast reaches a connected
 
 // ── Phase 10: whole-app coverage HTTP surface (real Dashboard, real sweep events) ──
 
-/** The pageComplete payload SiteSweep emits, as specified in docs/PHASE-PLANS.md. */
+/** The pageComplete payload SiteSweep emits, as specified in docs/governance/PHASE-PLANS.md. */
 function pageComplete(url, summary = {}) {
   return { url, summary: { status: "tested", scenariosGenerated: 3, scenariosDeduplicated: 1, durationMs: 120, ...summary } };
 }
@@ -974,9 +974,9 @@ test("healing trust: with FALCON_REVIEW_BULK_LIMIT=1/60 the second POST /healing
   HealingTrust.recordPending({ original: "#a", suggested: "#a2", description: "A" });
   HealingTrust.recordPending({ original: "#b", suggested: "#b2", description: "B" });
 
-  const first = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "#a", suggested: "#a2" });
+  const first = await httpJSON(d.port, "POST", "/healing/approve", auth, { reason: "test", original: "#a", suggested: "#a2" });
   assert.equal(first.statusCode, 200);
-  const second = await httpJSON(d.port, "POST", "/healing/approve", auth, { original: "#b", suggested: "#b2" });
+  const second = await httpJSON(d.port, "POST", "/healing/approve", auth, { reason: "test", original: "#b", suggested: "#b2" });
   assert.equal(second.statusCode, 429);
   const pending = await httpJSON(d.port, "GET", "/healing/pending", auth);
   assert.deepEqual(pending.body.map((p) => p.original), ["#b"]);
@@ -987,7 +987,7 @@ test("approving an expired Tier 3 proposal returns 409 and leaves it pending", a
   const d = setup(t, undefined);
   await d.start();
   HealingTrust.recordPending({ original: "#a", suggested: "#b" }).firstSeen = "2000-01-01T00:00:00.000Z";
-  const res = await httpJSON(d.port, "POST", "/healing/approve", {}, { original: "#a", suggested: "#b" });
+  const res = await httpJSON(d.port, "POST", "/healing/approve", {}, { reason: "test", original: "#a", suggested: "#b" });
   assert.equal(res.statusCode, 409);
   assert.equal(HealingTrust.list().length, 1);
 });

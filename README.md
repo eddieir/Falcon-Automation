@@ -110,7 +110,7 @@ Local matching needs previously captured evidence with a stable identifier. It i
 
 ## Measured so far
 
-Falcon's local recovery is scored on a built-in corpus of 29 locator-change cases (`docs/benchmarks/healing-postchange.json`). Reproduce it with `npm run healing:benchmark`.
+Falcon's local recovery is scored on a built-in corpus of 29 locator-change cases plus 7 removed-control cases, all Falcon-authored fixtures (`docs/benchmarks/healing-postchange.json`). Reproduce it with `npm run healing:benchmark`.
 
 | Outcome | Cases |
 | --- | --- |
@@ -119,7 +119,16 @@ Falcon's local recovery is scored on a built-in corpus of 29 locator-change case
 | Refused (ambiguous or contradictory evidence) | 14 |
 | No candidate found | 1 |
 
-Conditions: the corpus was written by the Falcon team, runs on local fixtures and does not include applications the team did not write. It shows how the matcher behaves on these 29 cases, not what share of a real suite it would repair. External-application accuracy is tracked as [G-05](docs/CAPABILITY-TRUTH-TABLE.md) (CAP-24, PARTIAL).
+Split by scenario, Falcon-authored fixtures only (n below 30 is indicative, not a settled rate):
+
+| Scenario | n | Rate | 95% CI |
+| --- | --- | --- | --- |
+| Moved (original present, relocated/restructured/renamed; healable cases only, must-refuse cases excluded) — recovery rate | 17 | 88.2% | 65.7%–96.7% |
+| Gone + look-alike (original removed/hidden, look-alike present) — false-pass rate, Tier 2.5 only | 5 | 0.0% | 0.0%–43.4% |
+
+On three open-source applications the team did not write (TodoMVC, SB Admin 2, PDF.js viewer; mutations authored by the team and frozen before the first run), Tier 2.5 healed 0 of 30 healable moved cases (95% CI 0.0%–11.4%) and accepted a look-alike in 0 of 30 gone-look-alike cases (95% CI 0.0%–11.4%). The refusals come from the matcher requiring stable identity attributes that these pages mostly lack. Details, limits and reproduction: [docs/benchmarks/external-2026-12-21.md](docs/benchmarks/external-2026-12-21.md).
+
+Conditions for the table above: the corpus was written by the Falcon team, runs on local fixtures and does not include applications the team did not write. It shows how the matcher behaves on these 29 + 7 cases, not what share of a real suite it would repair. The gone-lookalike false-pass rate covers Tier 2.5 (CandidateMatcher) only — it does not include Tier 1's own click-through check, which is measured separately (see `tests/regression/removed-control-decoy.check.cjs`). External-application accuracy is tracked as [G-05](docs/CAPABILITY-TRUTH-TABLE.md) (CAP-24, PARTIAL).
 
 <a id="installation"></a>
 
@@ -142,6 +151,18 @@ cp .env.example .env
 ```
 
 On Linux environments that need browser system libraries, use `npx playwright install --with-deps chromium`.
+
+**Installing from npm.** `playwright` is a peer dependency (1.65 or 1.66), so a project with its own `@playwright/test` keeps a single copy. The packages behind optional features are installed by default and can be left out with `npm install falcon-automation --omit=optional`:
+
+| Package | Needed for |
+| --- | --- |
+| `openai` | AI healing with OpenAI-compatible providers |
+| `pg` | Database testing |
+| `typescript` | Importing Playwright specs |
+| `express`, `express-rate-limit`, `socket.io` | The live dashboard |
+| `allure-playwright` | Allure reporting |
+
+A feature whose package is missing names it in the error. Without the dashboard packages a run logs a warning and continues. In one measurement, `node_modules` was 120 MB for 1.2.1, 100 MB for a default install and 45 MB with `--omit=optional`.
 
 ### 2. Start the included local application
 
@@ -303,7 +324,7 @@ Run these from the repository root after installation:
 | Run the recorded third-party UI demo suite | `npm run test:demo` |
 | Generate and open an Allure report from existing results | `npm run report` |
 
-Keep the local fixture running for commands targeting port 4173. The recorded third-party suite needs network access and is intentionally excluded from CI. For sharding, merge validation, and worker limitations, see [parallel execution operations](docs/phase-16-operations.md).
+Keep the local fixture running for commands targeting port 4173. The recorded third-party suite needs network access and is intentionally excluded from CI. For sharding, merge validation, and worker limitations, see [parallel execution operations](docs/governance/phase-16-operations.md).
 
 ## Deployment and data handling
 
@@ -321,7 +342,7 @@ The current review audit records decision channels such as CLI and dashboard, no
 | [Environment configuration](.env.example) | Browser, dashboard, database, provider, and history settings. |
 | [BYOK operations](docs/maintenance-byok-operations.md) | Invocation-scoped providers, profiles, and credentials. |
 | [Provider architecture](docs/architecture/maintenance-byok-invocation-scoped-providers.md) | Provider context and isolation design. |
-| [Parallel execution operations](docs/phase-16-operations.md) | Workers, shards, merge behavior, and constraints. |
+| [Parallel execution operations](docs/governance/phase-16-operations.md) | Workers, shards, merge behavior, and constraints. |
 | [Historical technical reference](docs/technical-reference.md) | The previous detailed README, including demo walkthroughs, operational background, and phase history. |
 | [Capability truth table](docs/CAPABILITY-TRUTH-TABLE.md) | Every promised capability tagged SHIPPED, PARTIAL, PLANNED or UNVERIFIED, with evidence, limits and open gaps. |
 | [Competitive evidence register](docs/research/competitive-evidence-method.md) | How competitor claims are sourced, dated and graded; unknown is not the same as absent. |
@@ -331,7 +352,7 @@ The current review audit records decision channels such as CLI and dashboard, no
 | [Playwright migration](docs/playwright-migration.md) | The supported TypeScript subset, export rules and diagnostics. |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Demo, import and export failures. |
 | [Release history](CHANGELOG.md) | Delivered changes and fixes. |
-| [Development plans](docs/PHASE-PLANS.md) | Phase plans and implementation context. |
+| [Development plans](docs/governance/PHASE-PLANS.md) | Phase plans and implementation context. |
 | [Delivery plan](docs/roadmap/ROADMAP.md) | Milestone timeline, decision gates, risks, and the full delivery chart. |
 | [Contributing](CONTRIBUTING.md) | Development and contribution guidance. |
 

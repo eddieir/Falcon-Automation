@@ -31,6 +31,11 @@ const plan = (url, extra = []) => ({
 });
 
 let ctx;
+// Approvals are made by a named reviewer: the approved-heals gate does not count
+// an approval nobody is named on. Throwaway token for this loopback dashboard.
+const REVIEWER_TOKEN = "test-reviewer-token";
+const REVIEWER_ENV = { DASHBOARD_TOKEN: REVIEWER_TOKEN, DASHBOARD_IDENTITIES: JSON.stringify([{ token: REVIEWER_TOKEN, id: "test-reviewer", role: "approver" }]) };
+
 test.before(async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-plan-cli-"));
   const falcon = path.join(dir, "falcon");
@@ -138,11 +143,11 @@ test("unchanged plan: baseline passes, locator-only change recovers, approval pe
   ctx.app.setVersion(2);
   const port = await freePort();
   const log = new E.OutputLog();
-  const run = E.startFalcon(ctx.falcon, [`--plan=${file}`], { log, env: { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: "15000", DASHBOARD_RBAC_MODE: "off" } });
+  const run = E.startFalcon(ctx.falcon, [`--plan=${file}`], { log, env: { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: "15000", ...REVIEWER_ENV } });
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1400, height: 2400 } });
-  for (let i = 0; i < 100; i++) { try { await page.goto(`http://127.0.0.1:${port}/`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
+  for (let i = 0; i < 100; i++) { try { await page.goto(`http://127.0.0.1:${port}/?token=${REVIEWER_TOKEN}`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
   await page.locator("#nav-review").click();
   const approve = page.locator("#locator-entries-list .btn-approve").first();
   await approve.waitFor({ state: "visible", timeout: 30000 });
@@ -158,10 +163,10 @@ test("unchanged plan: baseline passes, locator-only change recovers, approval pe
     approved = /Approved for scoped reuse/.test(await page.locator("#locator-entries-list").innerText());
   }
   assert.ok(approved, "the dashboard shows the replacement as approved");
-  assert.equal(await run.exit, 0, "recovery run passes after the original locator failed");
+  assert.equal(await run.exit, 1, "the recovery run is held until the repair is approved");
 
   const healed = report();
-  assert.equal(healed.result, "PASSED");
+  assert.equal(healed.result, "PARTIAL");
   const ev = healed.healingEvents.filter((e) => e.resolved);
   assert.ok(ev.length >= 1, "a resolved recovery is in the report");
   assert.equal(ev[0].original, "#checkout-submit");

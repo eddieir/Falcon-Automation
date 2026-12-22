@@ -151,7 +151,7 @@ test('repository: no approval flag or SharedWorker-disabling flag in the product
 });
 
 test('repository: the plan still rejects the SharedWorker-disabling flag as a product mechanism', () => {
-  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'phase-18-plan.md'), 'utf8');
+  const plan = fs.readFileSync(path.join(ROOT, 'docs', 'governance', 'phase-18-plan.md'), 'utf8');
   assert.match(plan, /`--disable-features=SharedWorker` is NOT accepted as a product mechanism/);
 });
 

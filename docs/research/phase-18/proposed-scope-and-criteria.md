@@ -1,6 +1,6 @@
 # Phase 18 Proposed Scope and Acceptance Criteria (for owner decision)
 
-Date: 2026-10-15. Status: **PROPOSED — not approved.** Produced by the Product Owner role from docs/PHASE-PLANS.md (Phase 18) and the Product Manager problem statement. Implementation does not start until the owner records a decision on this scope, the criteria and [claims-policy.md](claims-policy.md). Failure-code names are proposals pending the architecture design.
+Date: 2026-10-15. Status: **PROPOSED — not approved.** Produced by the Product Owner role from docs/governance/PHASE-PLANS.md (Phase 18) and the Product Manager problem statement. Implementation does not start until the owner records a decision on this scope, the criteria and [claims-policy.md](claims-policy.md). Failure-code names are proposals pending the architecture design.
 
 ## Problem and outcome
 

@@ -98,7 +98,7 @@ const Logger = require("../../utils/Logger");
  * status.
  *
  * `coverage` and `pages` are persisted verbatim as the sweep reported them
- * (see the SweepResult shape in docs/PHASE-PLANS.md). Nothing here derives or
+ * (see the SweepResult shape in docs/governance/PHASE-PLANS.md). Nothing here derives or
  * second-guesses them: the run's tally comes from `tests`, and a report that
  * recomputed coverage from a different source could disagree with itself.
  */
@@ -291,9 +291,9 @@ class ReportManager {
         const rawHealing = healingEvents.length > 0
             ? summarizeHealing(healingEvents, { lookup: healingLookup, now: Number.isFinite(healingNow) ? healingNow : Date.now() })
             : null;
-        const healing = rawHealing && (rawHealing.healedCount > 0 || rawHealing.refusals.refused + rawHealing.refusals.noCandidate > 0) ? rawHealing : null;
-        // Opt-in gate (FALCON_REQUIRE_APPROVED_HEALS=1): a run that relies on
-        // a heal nobody named as approved cannot report PASSED.
+        const healing = rawHealing && (rawHealing.healedCount > 0 || rawHealing.refusals.refused + rawHealing.refusals.noCandidate + rawHealing.refusals.mismatched > 0) ? rawHealing : null;
+        // On-by-default gate (FALCON_REQUIRE_APPROVED_HEALS=0 opts out): a run
+        // that relies on a heal nobody named as approved cannot report PASSED.
         if (requireApprovedHeals && healing && healing.unapprovedCount > 0 && overallResult === "PASSED") overallResult = "PARTIAL";
 
         const report = {
@@ -406,7 +406,7 @@ class ReportManager {
             : "unknown";
         const report = ReportManager.buildReport({
             tests, uiIssues, healingEvents, coverage, pages, journeyEntries, requireRevalidation, runSummary,
-            requireApprovedHeals: process.env.FALCON_REQUIRE_APPROVED_HEALS === "1",
+            requireApprovedHeals: process.env.FALCON_REQUIRE_APPROVED_HEALS !== "0",
             healingLookup: ReportManager.reviewLookup(),
             runId: new Date().toISOString(),
             duration: `${durationSeconds}s`,
@@ -423,7 +423,11 @@ class ReportManager {
         const reportPath = path.join(reportsDir, "test-report.json");
         fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
 
-        // Human-readable summary to stdout
+        // Human-readable summary to stdout — this is the CLI's output
+        // contract (the operator-facing run summary), not debug logging, so
+        // console.log is used directly rather than Logger (which also
+        // writes to reports/execution.log, which would duplicate the file).
+        /* eslint-disable no-console */
         const icon = overallResult === "PASSED" ? "✅" : overallResult === "FAILED" ? "❌" : "⚠️";
         console.log(`\n${icon} Test Run Complete — ${overallResult}`);
         console.log(
@@ -471,8 +475,12 @@ class ReportManager {
                 const rate = rf.refusalRate === null ? "n/a" : `${Math.round(rf.refusalRate * 100)}%`;
                 console.log(`   Healer declined to guess: ${rf.refused} refused (${rate} of matcher decisions), ${rf.noCandidate} no candidate; then ${rf.outcomes.escalated_unapproved} escalated to an unapproved AI fix, ${rf.outcomes.test_failed} failed the test, ${rf.outcomes.unresolved} unresolved.`);
             }
+            if (rf.mismatched > 0) {
+                console.log(`   Tier 1 blocked ${rf.mismatched} look-alike match(es) against stored evidence before acting.`);
+            }
         }
         console.log(`   Report written to: ${reportPath}\n`);
+        /* eslint-enable no-console */
 
         // Anything other than a clean PASSED must fail the process — this is
         // what actually lets CI gate merges on real test outcomes rather

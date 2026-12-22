@@ -161,7 +161,7 @@ test("RBAC-DEFAULT-03: only an explicit 'off' disables RBAC; no mode and no iden
     const d = setupBase(t, {});
     assert.equal(d._rbacMode, "enforce");
     await d.start();
-    const res = await httpJSON(d.port, "POST", "/healing/approve", { "X-Dashboard-Token": TOKEN }, { original: "#x", suggested: "#y" });
+    const res = await httpJSON(d.port, "POST", "/healing/approve", { "X-Dashboard-Token": TOKEN }, { reason: "test", original: "#x", suggested: "#y" });
     assert.equal(res.statusCode, 401, "shared token alone must not approve when no identities are configured");
 });
 
@@ -180,7 +180,7 @@ test("RBAC-REG-01: mode off — legacy single-token behaviour unchanged, actor i
     // Body-supplied actor/approvedBy must be ignored even in legacy mode —
     // this was already true before #92 and must stay true (RBAC-IMP-02).
     const res = await httpJSON(d.port, "POST", "/healing/approve", auth, {
-        original, suggested: "[data-testid=legacy]", approvedBy: "mallory",
+        reason: "test", original, suggested: "[data-testid=legacy]", approvedBy: "mallory",
     });
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.decidedBy, "dashboard");
@@ -243,7 +243,7 @@ test("RBAC-ESC-03: an unknown role string in config never resolves to an actor (
     const d = setupBase(t, { rbacMode: "enforce", identities: IDENTITIES });
     await d.start();
     const bogus = { "X-Dashboard-Token": "tok-bogus" };
-    const res = await httpJSON(d.port, "POST", "/healing/approve", bogus, { original: "#x", suggested: "#y" });
+    const res = await httpJSON(d.port, "POST", "/healing/approve", bogus, { reason: "test", original: "#x", suggested: "#y" });
     assert.equal(res.statusCode, 401);
 });
 
@@ -259,7 +259,7 @@ test("RBAC-ESC-04/privilege escalation: a body-supplied role claim is ignored �
 test("RBAC-REG safety: enforce mode with no/invalid identities denies everyone (deny-by-default, not fail-open)", async (t) => {
     const d = setupBase(t, { rbacMode: "enforce", identities: "" });
     await d.start();
-    const res = await httpJSON(d.port, "POST", "/healing/approve", { "X-Dashboard-Token": TOKEN }, { original: "#x", suggested: "#y" });
+    const res = await httpJSON(d.port, "POST", "/healing/approve", { "X-Dashboard-Token": TOKEN }, { reason: "test", original: "#x", suggested: "#y" });
     assert.equal(res.statusCode, 401);
 });
 
@@ -267,7 +267,7 @@ test("RBAC-NEG-01/enforce: valid identity, action not in the matrix for that rol
     const d = setupBase(t, { rbacMode: "enforce", identities: IDENTITIES });
     await d.start();
     const reviewer = { "X-Dashboard-Token": "tok-reviewer" };
-    const res = await httpJSON(d.port, "POST", "/healing/approve", reviewer, { original: "#x", suggested: "#y" });
+    const res = await httpJSON(d.port, "POST", "/healing/approve", reviewer, { reason: "test", original: "#x", suggested: "#y" });
     assert.equal(res.statusCode, 403);
 });
 

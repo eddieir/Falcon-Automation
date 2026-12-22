@@ -20,7 +20,7 @@ Nothing in this document is a Phase 18 capability, obligation, claim or merge co
 
 The text below is copied, not referenced. Source of each copy is stated. Priorities and ids are preserved; nothing is renumbered, deleted or reworded. None of these is a Phase 18 merge condition.
 
-### 2.1 Wholly deferred criteria (`phase: "deferred-18P"`, `mergeCondition: false`), copied from `docs/phase-18-acceptance-criteria.json` at this revision
+### 2.1 Wholly deferred criteria (`phase: "deferred-18P"`, `mergeCondition: false`), copied from `docs/governance/phase-18-acceptance-criteria.json` at this revision
 
 #### P18-AC-052 (Must, pr 18P, verification R) — copied from the AC JSON at HEAD
 **requirement (verbatim):**
@@ -359,7 +359,7 @@ These are the findings whose subject matter is deferred. They are recorded here 
 - **Pre-load intrinsic replacement (threat-model item 23).** Code executing in the Falcon process before the approval store's first statement can replace the intrinsics the design captures. Deferred with the store; no Phase 18 trigger.
 - **Approval history is attribution and tamper-evidence, not authentication**, and the approver label is metadata, not identity. Deferred; never published as a Phase 18 limitation.
 
-## 5. SPIKE-R facts (copied verbatim from `docs/phase-18-spike-r-findings.md`)
+## 5. SPIKE-R facts (copied verbatim from `docs/governance/phase-18-spike-r-findings.md`)
 
 The redirect measurements that 18P depends on are Chromium-only and experimental. Copied here so this record stands alone.
 
@@ -420,7 +420,7 @@ Deferred test and case sets, each with its named inversion, none of which is a P
 
 ## 8. Historical context (non-authoritative commit identifiers)
 
-`909d794` (rev 17 criterion text), `0fbe099`, `dd8b3da`, `63f80e4`, `91e05b0` and `5c355cb` on the local branch `docs/phase-18-architecture` are cited in design history only. No tag exists or is proposed. Nothing in this document or in any live requirement depends on retrieving them.
+`909d794` (rev 17 criterion text), `0fbe099`, `dd8b3da`, `63f80e4`, `91e05b0` and `5c355cb` on the local branch `docs/governance/phase-18-architecture` are cited in design history only. No tag exists or is proposed. Nothing in this document or in any live requirement depends on retrieving them.
 
 
 ## Appendix R21 (rev 21, closing the SEC-20 m-68 residual)

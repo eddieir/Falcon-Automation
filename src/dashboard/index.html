@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Falcon Live Dashboard</title>
+<!-- Sign-in by URL fragment: it never leaves the browser in a request line, so proxies and logs do not see it. -->
+<script id="token-fragment">if(location.hash.startsWith("#token=")){const t=decodeURIComponent(location.hash.slice(7));history.replaceState(null,"",location.pathname);fetch("/session",{method:"POST",headers:{"x-dashboard-token":t}}).then(r=>{if(!r.ok)throw 0;location.reload()}).catch(()=>{const n=document.createElement("p");n.setAttribute("role","alert");n.textContent="Sign-in failed. Check the token and open the link again.";const show=()=>document.body.prepend(n);document.body?show():addEventListener("DOMContentLoaded",show)})}</script>
 <script src="/socket.io/socket.io.js"></script>
 <script id="theme-init">try{const t=localStorage.getItem("falcon_dashboard_theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <style>
@@ -1303,12 +1305,18 @@
     return (prompt("Why are you rejecting this? (required, 1-500 characters)") || "").trim();
   }
 
+  function askApproveReason() {
+    // AI-inferred (Tier 2.5) evidence always needs an attributed reason —
+    // unlike a locator approval, which only matched on its own merits.
+    return (prompt("Why are you approving this AI-suggested fix? (required, 1-500 characters)") || "").trim();
+  }
+
   $("healing-pending-list").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     const { action, selector, suggested } = button.dataset;
-    const reason = action === "reject" ? askRejectReason() : undefined;
-    if (action === "reject" && !reason) return;
+    const reason = action === "reject" ? askRejectReason() : action === "approve" ? askApproveReason() : undefined;
+    if ((action === "reject" || action === "approve") && !reason) return;
     button.disabled = true;
     try {
       await healingDecision(action, selector, suggested, reason);
@@ -1322,7 +1330,7 @@
     const res = await fetch(`/healing/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify(action === "approve" ? { original, suggested } : { original, reason }),
+      body: JSON.stringify(action === "approve" ? { original, suggested, reason } : { original, reason }),
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     // The socket "healingApproved"/"healingRejected" event that follows
@@ -1680,7 +1688,9 @@
     try {
       const extra = action === "rollback"
         ? { expectedRevision: button.dataset.revision, note: prompt("Optional note for this rollback:") || undefined }
-        : { proposalId: button.dataset.proposalId, reason };
+        : action === "approve"
+          ? { proposalId: button.dataset.proposalId, note: prompt("Optional note for this approval:") || undefined }
+          : { proposalId: button.dataset.proposalId, reason };
       await locatorDecision(action, key, extra);
       announceLocatorStatus(`${action} succeeded for ${key}.`);
     } catch (err) {

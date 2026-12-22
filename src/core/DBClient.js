@@ -1,4 +1,4 @@
-const { Pool } = require("pg");
+const { optionalRequire } = require("./util/optionalRequire");
 require("dotenv").config({ quiet: true });
 const Logger = require("../../utils/Logger");
 const fs = require("fs");
@@ -28,6 +28,7 @@ class DBClient {
 
         const sslConfig = this._buildSSLConfig();
 
+        const { Pool } = optionalRequire("pg", "Database testing", require);
         this.pool = new Pool({
             host: process.env.DB_HOST,
             port: process.env.DB_PORT || 5432,

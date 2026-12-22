@@ -15,13 +15,20 @@ const Contract = require("../../src/core/outcome/Contract");
 
 let failures = 0;
 let passed = 0;
+let skipped = 0;
+const SKIP = Symbol("skip");
 const cleanups = [];
 
 async function test(name, fn) {
     try {
-        await fn();
-        passed++;
-        console.log(`✅ ${name}`);
+        const r = await fn();
+        if (r && r.skip === SKIP) {
+            skipped++;
+            console.log(`SKIP ${name}: ${r.reason}`);
+        } else {
+            passed++;
+            console.log(`✅ ${name}`);
+        }
     } catch (e) {
         failures++;
         console.error(`❌ ${name}: ${e && e.stack ? e.stack : e}`);
@@ -376,8 +383,7 @@ async function main() {
 
     await test("permission-denied store file is treated as broken (skipped gracefully when running as root)", async () => {
         if (typeof process.getuid === "function" && process.getuid() === 0) {
-            console.log("  (skipped: running as root, chmod 000 does not block reads)");
-            return;
+            return { skip: SKIP, reason: "running as root, chmod 000 does not block reads" };
         }
         const root = await tmpRoot();
         const c = contract();
@@ -404,6 +410,9 @@ async function main() {
     // ----------------------------------------------------------- atomicity
 
     await test("atomic write failure leaves prior file intact", async () => {
+        if (typeof process.getuid === "function" && process.getuid() === 0) {
+            return { skip: SKIP, reason: "running as root, a read-only directory does not block writes" };
+        }
         const root = await tmpRoot();
         const c1 = contract({ revision: 1 });
         await Store.propose(root, c1, { clock });
@@ -453,7 +462,7 @@ async function main() {
         await assert.doesNotReject(() => Store.status(undefined, undefined, undefined));
     });
 
-    console.log(`\n${passed} passed, ${failures} failed`);
+    console.log(`\n${passed} passed, ${failures} failed, ${skipped} skipped`);
 
     for (const dir of cleanups) {
         try { await fs.promises.chmod(dir, 0o700); } catch { /* ignore */ }

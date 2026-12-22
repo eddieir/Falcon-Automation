@@ -6,6 +6,50 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## 1.2.2: safer defaults, lighter install
+
+Everything since 1.2.1. This release changes behaviour, so read "Upgrading from 1.2.x" first even though the version number is a patch.
+
+### Upgrading from 1.2.x
+
+| What changed | What you might need to do | To switch it off |
+| --- | --- | --- |
+| A pass that rests on an unapproved heal is now **PARTIAL and exits 1** | Review and approve pending heals, or opt out in CI | `FALCON_REQUIRE_APPROVED_HEALS=0` |
+| An approval counts only when it names a person | With `DASHBOARD_RBAC_MODE=off`, dashboard approvals are recorded as `dashboard` and the run stays PARTIAL: configure `DASHBOARD_IDENTITIES` or approve from the CLI | `FALCON_REQUIRE_APPROVED_HEALS=0` |
+| Approving an AI-inferred fix needs a reason (1-500 characters) | Pass a reason to `approve`, `approve-all --reason="<text>"` and `POST /healing/approve` | No switch |
+| CLI decisions are recorded as `FALCON_ACTOR` or `cli:<os user>` | Set `FALCON_ACTOR` in shared or CI accounts; an invalid value exits 2 | No switch |
+| `playwright` is a peer dependency (`>=1.65.0 <1.67.0`) | Nothing with a normal `npm install`; add it yourself if your npm setup skips peer dependencies | No switch |
+
+### Changed
+
+- **Unapproved heals hold the run.** `FALCON_REQUIRE_APPROVED_HEALS` is on by default.
+- **Approvals carry reasons.** AI-inferred approvals require one, checked before anything is approved. Locator approvals take an optional note, stored on the decision history and ledger.
+- **CLI decisions use a real actor**, so the per-person bulk-approval limit and approver statistics mean something outside the dashboard. Existing `cli` rows are unchanged.
+- **Lighter install.** `openai`, `pg`, `typescript`, `allure-playwright`, `express`, `express-rate-limit` and `socket.io` are optional dependencies: installed by default, left out by `--omit=optional`, and named in the error of the feature that needs them. Without `allure-playwright`, `npm test` prints the install hint and runs with the other reporters.
+
+### Added
+
+- **Safer dashboard sign-in.** `/#token=<value>` signs in without the token appearing in a request URL. `?token=` still works.
+- **Healing benchmark reports two numbers**: recovery rate when the control moved, and false-pass rate when it is gone and a look-alike remains, each with its sample size and 95% interval.
+- **External healing benchmark** (`npm run benchmark:external`, source checkout only) on frozen snapshots of TodoMVC, SB Admin 2 and the PDF.js viewer. First result: 0 of 30 moved controls healed and 0 of 30 look-alikes accepted. Pages without stable identity attributes are refused rather than guessed.
+
+### Fixed
+
+- **Tier 1 no longer clicks a same-label look-alike** when stored evidence for the selector contradicts it. An identical look-alike is still clicked (CAP-45).
+- **A locator approval note is no longer dropped** by `POST /locator/approve`.
+- **The scheduled live-provider check reports skipped** instead of green when no keys are set.
+
+### Project and tooling
+
+- ESLint runs in CI (`npm run lint`); `no-console` is an error under `src/`. Prettier and `// @ts-check` are opt-in for new files.
+- The dashboard's auth and routes moved out of `Dashboard.js` into `src/core/dashboard/`, with no behaviour change.
+- `npm run test:unit` runs every check, continues past failures and prints why a check was skipped.
+- CI installs the packed tarball next to Playwright 1.65 and 1.66.
+- Governance and phase documents moved to `docs/governance/`.
+- Added a pilot script, outreach note, scope proposal and post drafts under `docs/customer/`, and corrected the role-based access row in the capability table.
+
+---
+
 ## 1.2.1: npm page
 
 The npm package page now lists what is new in 1.2. No code changes.
@@ -42,7 +86,7 @@ Exploring and running tests needs no new setup. 1.2.0 tightens how repairs are r
 - A mistyped `DASHBOARD_RBAC_MODE` enforces roles instead of turning them off.
 - `locator-report` exits 1 on a corrupt, oversized or wrong-version store.
 - Dependabot PRs now get a CodeQL analysis, and any unsuppressed finding blocks them.
-- Playwright 1.66.0 and TypeScript 6.0.3.
+- Playwright 1.66.1, openai 7.79.0 and TypeScript 6.0.3.
 
 ### Known limits
 
@@ -277,7 +321,7 @@ Implemented on branch `phase-17/pluggable-llm-providers` (base commit `023917306
 4. Proxies unsupported; dedicated Agent per transport.
 5. Azure: key-based auth only; Entra ID managed identity unsupported.
 
-See `docs/phase-17-operations.md` for operator guide and troubleshooting.
+See `docs/governance/phase-17-operations.md` for operator guide and troubleshooting.
 
 ---
 
@@ -791,7 +835,7 @@ Against `axonradar.netlify.app`, same command, `--max-pages=6`:
 
 ### Defects found by review of the merged work
 
-Three engineers implemented this in parallel against a written contract (`docs/PHASE-PLANS.md`) in separate worktrees. Integration and an independent code review caught the following, all fixed before merge.
+Three engineers implemented this in parallel against a written contract (`docs/governance/PHASE-PLANS.md`) in separate worktrees. Integration and an independent code review caught the following, all fixed before merge.
 
 **A run whose scenarios were all deduped exited 0.** `ReportManager` counted `deduped` rows in `total`, and both result branches gated on `total > 0`. A sweep that executed nothing therefore reported `PASSED` where an empty run would have reported `NO_TESTS_RUN` and exited 1. `quarantined` and `deduped` look similar and are not: a quarantined scenario ran and we agreed not to block on it; a deduped scenario never ran. The branches now count executed rows.
 
@@ -827,7 +871,7 @@ Total regression suite after this phase: 383 `node:test` cases (up from 308) and
 
 ## Phase 10 follow-up — the defects the Phase 10 verification found elsewhere
 
-Re-verifying Phases 8 and 9 on real browsers, a real Postgres and real HTTP (written up in [docs/PHASE-PLANS.md](docs/PHASE-PLANS.md) §1) produced twelve findings. Seven of them are the substance of the phases that follow this one. These five were small enough to close immediately, and one of them was a live hole in the safety story quarantine exists to protect.
+Re-verifying Phases 8 and 9 on real browsers, a real Postgres and real HTTP (written up in [docs/governance/PHASE-PLANS.md](docs/governance/PHASE-PLANS.md) §1) produced twelve findings. Seven of them are the substance of the phases that follow this one. These five were small enough to close immediately, and one of them was a live hole in the safety story quarantine exists to protect.
 
 ### A scenario that has never passed could be quarantined, which turns a red run green
 
@@ -1062,7 +1106,7 @@ Both ledgers and the pending queue are capped on load and persisted to disk, so 
 
 ### CI integration: soft-warning mode, not a hard gate
 
-The review status check runs in the `test` job with no flag (soft-warning mode). It exits 0 whether or not anything is stale — findings are printed, but the run continues. This is a deliberate choice (see [docs/PHASE-PLANS.md](docs/PHASE-PLANS.md#phase-13)) because the state cache is branch-scoped and restores only from the same `ref_name` — on a PR's first run or an orphan branch, nothing exists in the cache yet, and gating would be vacuous. Promotion to hard-gate mode (`--fail-on-stale`) is appropriate once the check runs in a `main`-scoped or scheduled context.
+The review status check runs in the `test` job with no flag (soft-warning mode). It exits 0 whether or not anything is stale — findings are printed, but the run continues. This is a deliberate choice (see [docs/governance/PHASE-PLANS.md](docs/governance/PHASE-PLANS.md#phase-13)) because the state cache is branch-scoped and restores only from the same `ref_name` — on a PR's first run or an orphan branch, nothing exists in the cache yet, and gating would be vacuous. Promotion to hard-gate mode (`--fail-on-stale`) is appropriate once the check runs in a `main`-scoped or scheduled context.
 
 ---
 
@@ -1074,7 +1118,7 @@ External review identified capability claims that overstated what is AI, what is
 
 **Problem:** README title, key feature descriptions, and test-generation terminology implied machine learning or LLM calls throughout the platform. In reality, `PageAnalyser`, `TestGenerator`, and `ClickExplorer` make zero model calls; they are deterministic DOM-driven interaction generators. The scanner is pure heuristics. Only Tier 3 locator inference uses an LLM.
 
-**Fix:** Retitled README to "Self-Healing Test Automation with AI-Assisted Locator Recovery" to accurately reflect one tier's AI involvement. Replaced "AI test generation" with "DOM-driven interaction generation" to describe the actual mechanism. Split into separate capabilities: "DOM-driven interaction generation" and "AI-assisted locator recovery", clarifying which part uses the LLM. Renamed `ExploratoryAI` class to `DOMIssueScanner` (with references updated in `docs/PHASE-PLANS.md`) and describe it as a rule-based DOM scanner running heuristic checks that produce false positives, never as AI or confirmed-defect detection.
+**Fix:** Retitled README to "Self-Healing Test Automation with AI-Assisted Locator Recovery" to accurately reflect one tier's AI involvement. Replaced "AI test generation" with "DOM-driven interaction generation" to describe the actual mechanism. Split into separate capabilities: "DOM-driven interaction generation" and "AI-assisted locator recovery", clarifying which part uses the LLM. Renamed `ExploratoryAI` class to `DOMIssueScanner` (with references updated in `docs/governance/PHASE-PLANS.md`) and describe it as a rule-based DOM scanner running heuristic checks that produce false positives, never as AI or confirmed-defect detection.
 
 ### Browser coverage claim was inaccurate
 
@@ -1463,5 +1507,5 @@ Trend flags for heal-rate spikes, pass-rate decay, duration regression, review b
 - Added a CI shard matrix, an aggregate merge job, a missing-shard negative job. Security evidence comes from the repository's GitHub checks (code scanning, secret scanning) and `npm audit` in CI.
 - Sequential behaviour is unchanged when no parallel flags are passed.
 
-See [docs/phase-16-operations.md](docs/phase-16-operations.md) for usage, limitations and rollback.
+See [docs/governance/phase-16-operations.md](docs/governance/phase-16-operations.md) for usage, limitations and rollback.
 

@@ -1,6 +1,6 @@
 # Phase 18 Security Design Review (SEC-02)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `e589247` (base `2572e73`). Inputs: [threat model](phase-18-threat-model.md), [architecture](../architecture/phase-18-authenticated-pilots.md), [plan](../phase-18-plan.md), [acceptance criteria](../phase-18-acceptance-criteria.json).
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `e589247` (base `2572e73`). Inputs: [threat model](phase-18-threat-model.md), [architecture](../architecture/phase-18-authenticated-pilots.md), [plan](../governance/phase-18-plan.md), [acceptance criteria](../governance/phase-18-acceptance-criteria.json).
 
 **Verdict: BLOCK (design).** Of the ten blockers, one is resolved, six are partially resolved and three are not addressed; the review also found eight new risks introduced by the design. Product implementation stays blocked until the architecture is revised and re-reviewed. No condition conflicts with an owner decision (OD-01..OD-19) or a Must criterion.
 

@@ -1,6 +1,6 @@
 # Phase 18 Security Design Review 22 (SEC-23)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `96b1b84` on `docs/phase-18-architecture` (rev 23, on top of `ba8421d`). Scope: the rev 23 patch and edits JSON, `git diff f9ca928..96b1b84`, and the four measurement documents (SPIKE-W, SPIKE-FS, H-8, Linux). The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings. Status: **PARTIAL**.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `96b1b84` on `docs/governance/phase-18-architecture` (rev 23, on top of `ba8421d`). Scope: the rev 23 patch and edits JSON, `git diff f9ca928..96b1b84`, and the four measurement documents (SPIKE-W, SPIKE-FS, H-8, Linux). The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings. Status: **PARTIAL**.
 
 **Verdict: APPROVE WITH CONDITIONS, PARTIAL. Blockers: 0. Majors: 1 (M-25). Minors: 5 (m-82 to m-86).** The design gate stays PARTIAL until the implementation checker and SPIKE-W2 run. Accepting any residual risk is the owner's decision.
 

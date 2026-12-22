@@ -103,7 +103,9 @@ test("foreign Origin and non-JSON bodies change nothing", async (t) => {
 });
 
 test("no locator POST route was added", () => {
-  const source = fs.readFileSync(path.join(root, "src/core/Dashboard.js"), "utf8");
+  const dir = path.join(root, "src/core/dashboard");
+  const source = [path.join(root, "src/core/Dashboard.js"), ...fs.readdirSync(dir).map((f) => path.join(dir, f))]
+    .map((file) => fs.readFileSync(file, "utf8")).join("\n");
   const posts = [...source.matchAll(/app\.post\(\s*[`"](\/locator[^`"]*)/g)].map((m) => m[1]).sort();
   assert.deepEqual(posts, ["/locator/${kind}", "/locator/legacy/delete"]);
 });

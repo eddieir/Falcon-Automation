@@ -1,6 +1,6 @@
 # Phase 18 rev 36 — FW-2 gains its first MEASURED candidate (FW2-C6, environment-level) but keeps refusing; OPEN-BID-27 reconciled with Linux (MEASB-04); m-108 and m-109 fixed
 
-Narrow addendum on rev 35 (`cd9f843`), rev 34 (`0418106`) and rev 33 (`183e341`). **Docs-only.** Reviewed-against: Security **SEC-31** (`docs/security/phase-18-design-review-30.md`, m-108/m-109). Measurement inputs: `docs/phase-18-netw01-isolated-proxy-findings.md` (NETW-01), `docs/phase-18-measb4-open-bid-27-linux-findings.md` (MEASB-04), `docs/phase-18-measb3-open-bid-27-findings.md` (MEASB-03), `docs/phase-18-fw2-csp-containment-findings.md` (FW2SP-01).
+Narrow addendum on rev 35 (`cd9f843`), rev 34 (`0418106`) and rev 33 (`183e341`). **Docs-only.** Reviewed-against: Security **SEC-31** (`docs/security/phase-18-design-review-30.md`, m-108/m-109). Measurement inputs: `docs/governance/phase-18-netw01-isolated-proxy-findings.md` (NETW-01), `docs/governance/phase-18-measb4-open-bid-27-linux-findings.md` (MEASB-04), `docs/governance/phase-18-measb3-open-bid-27-findings.md` (MEASB-03), `docs/governance/phase-18-fw2-csp-containment-findings.md` (FW2SP-01).
 
 It **supersedes**: rev 35 section 1.4 (candidate table), section 2.1 rows BID-M2/M6, section 2.2 items 1 and 5, section 2.3, section 3.2 and section 4, and the rev 35 gates table. Everything else in rev 33/34/35 stands. `decide32.js` unchanged (sha256 `e197ec58f6084f03508cac198e21630eb31eb3f2218023c227642fb898b3a522`); `gate34.js` unchanged (sha256 `92ad5650c386f8a37d5f7caa6c25255f100711f61e6a86860c758639f04ca95f`). **No implementation, merge, tag, release or customer claim is authorised by this document.**
 
@@ -16,7 +16,7 @@ Wording discipline: **OBSERVED** = measured on the stated environment with the s
 
 ### 1.1 What was observed (NETW-01)
 
-**OBSERVED** (`docs/phase-18-netw01-isolated-proxy-findings.md`; Docker 28.5.2 **linux/arm64 Docker Desktop VM on macOS Darwin 25.5.0**, image `mcr.microsoft.com/playwright@sha256:06a9939…e971f` (Ubuntu 24.04 aarch64), Playwright 1.64.0, Chromium 156.0.8078.4, Node 22.19.0 **and** 24.21.0, 3 reps per decisive case, 5 phases; topology = `docker network create --internal falcon-iso` for the browser container, `falcon-out` for fixtures, dual-homed allowlist proxy on both networks, Chromium launched with `--proxy-server`):
+**OBSERVED** (`docs/governance/phase-18-netw01-isolated-proxy-findings.md`; Docker 28.5.2 **linux/arm64 Docker Desktop VM on macOS Darwin 25.5.0**, image `mcr.microsoft.com/playwright@sha256:06a9939…e971f` (Ubuntu 24.04 aarch64), Playwright 1.64.0, Chromium 156.0.8078.4, Node 22.19.0 **and** 24.21.0, 3 reps per decisive case, 5 phases; topology = `docker network create --internal falcon-iso` for the browser container, `falcon-out` for fixtures, dual-homed allowlist proxy on both networks, Chromium launched with `--proxy-server`):
 
 - Denied-fixture final counters: `ws_upgrade=0`, `tls_http=0`, `tls_ws_upgrade=0`, `http=1` (the `docker exec` `/counts` self-check only). **0 escapes across all phases, both Nodes, all reps.**
 - Page, `fetch`/XHR, page `ws`, page `wss` (via CONNECT), **dedicated, nested, blob and module worker** WebSockets all routed through the proxy; allowed destinations **OPENED** (working positive control — the control FW2-C1 lacked), denied destinations got `error`/403 with **0** arrivals at the denied fixture.

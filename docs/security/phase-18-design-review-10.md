@@ -1,6 +1,6 @@
 # Phase 18 Security Design Re-review 10 (SEC-11)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `f1ec8ae` on `docs/phase-18-architecture` (architecture rev 2 plus the [rev 3](../architecture/phase-18-rev3-patch.md) to [rev 11](../architecture/phase-18-rev11-patch.md) patches; base `2572e73`). Scope: the rev 11 delta only. That is ARCH-11 section 5h items 1 to 4, plus the documentation edits of 5e and 5f. These are checked against [re-review 9](phase-18-design-review-9.md) (SEC-10: M-15, m-29..m-33, H-5). This record supersedes re-review 9. It is a design review only. No 18D code exists. The runtime facts below come from standalone probes in a scratch directory, not from Falcon code.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `f1ec8ae` on `docs/governance/phase-18-architecture` (architecture rev 2 plus the [rev 3](../architecture/phase-18-rev3-patch.md) to [rev 11](../architecture/phase-18-rev11-patch.md) patches; base `2572e73`). Scope: the rev 11 delta only. That is ARCH-11 section 5h items 1 to 4, plus the documentation edits of 5e and 5f. These are checked against [re-review 9](phase-18-design-review-9.md) (SEC-10: M-15, m-29..m-33, H-5). This record supersedes re-review 9. It is a design review only. No 18D code exists. The runtime facts below come from standalone probes in a scratch directory, not from Falcon code.
 
 **Verdict: BLOCK for 18D. APPROVE WITH CONDITIONS for 18E, 18A, 18C, 18B, 18F and DOC.** No P0. **Blockers: 0. Majors: 1 open (M-16, P1 for 18D).** M-15 is PARTIAL: the scope-string defect is closed, and the remaining defect is re-raised as M-16. New minors: 5 (m-34..m-38). **The owner's requirement "Security reports zero blockers and zero majors on the revised design" is NOT met.** No Must criterion, no OD-01..OD-19 and no owner decision is weakened. No risk is accepted here.
 
@@ -114,7 +114,7 @@ These edits are confirmed:
 - Any entry of any kind, including a lock, a marker or an unknown file, without a verifiable chain is exit 18.
 - Add these three states to the AC-085 matrix.
 
-**m-38 (Minor, DOC).** Rev 11 5e item 2 is not applied: `docs/phase-18-plan.md:32` (the 18D row) still reads `rev 9 adds:` for rev 10 content.
+**m-38 (Minor, DOC).** Rev 11 5e item 2 is not applied: `docs/governance/phase-18-plan.md:32` (the 18D row) still reads `rev 9 adds:` for rev 10 content.
 
 ## Hypotheses (unverified)
 - **H-5.** Unchanged; SPIKE-R decides.

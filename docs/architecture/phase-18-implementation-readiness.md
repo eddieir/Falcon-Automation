@@ -131,7 +131,7 @@ None of the four is closed by this package. Security has not reviewed these corr
 - **Open:** MG-1 (partial), MG-4, MG-8 (not cleared), MG-9 to MG-17, MG-13 (implementation and accepted contract), FW2-C6 (C6-O1 to O7), OPEN-BID-27, the empty supported-browser set (OWNER-24).
 - **Findings:** m-134 OPEN; M-2 residual (T3) OPEN; m-143 to m-146 unresolved; `TZ` and `LC_*` OPEN.
 - **Residual risks:** T1, T2, T3 OPEN - NOT ACCEPTED.
-- **Platform evidence:** all measured conformance evidence for C1 to C5 is arm64 (macOS and Linux arm64); there is no Linux x64, hosted-runner or Windows evidence for those controls. The only x64 runner observation is FS-RUNNER-01 (one GitHub-hosted `ubuntu24` run: filesystem observations only, no browser launched, admits nothing; see `docs/phase-18-linux-runner-evidence-findings.md`).
+- **Platform evidence:** all measured conformance evidence for C1 to C5 is arm64 (macOS and Linux arm64); there is no Linux x64, hosted-runner or Windows evidence for those controls. The only x64 runner observation is FS-RUNNER-01 (one GitHub-hosted `ubuntu24` run: filesystem observations only, no browser launched, admits nothing; see `docs/governance/phase-18-linux-runner-evidence-findings.md`).
 - **Governance:** C2 independence UNMET (section 3).
 - **Scope B:** incomplete (C5).
 

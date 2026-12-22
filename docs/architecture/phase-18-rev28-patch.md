@@ -1,7 +1,7 @@
 # Phase 18 architecture patch — revision 28 (ARCH-28)
 
-Base: architecture rev 2 plus the rev 3..rev 27 patches, at `98db206` on `docs/phase-18-architecture`.
-Inputs: `docs/phase-18-conf02-results.md` (CONF-02, EXECUTED, **PARTIAL**), `docs/phase-18-conf02a-pure-results.md` (the four SPEC-AMBIGUOUS items), `docs/phase-18-conf02b-browser-results.md`, `docs/architecture/phase-18-rev27-patch.md` and `phase-18-rev27-edits.json`, `docs/phase-18-acceptance-criteria.json`, plus the owner decision recorded in the ARCH-28 task packet. The three CONF result documents and the SPIKE findings are **evidence**: rev 28 references them and edits none of them.
+Base: architecture rev 2 plus the rev 3..rev 27 patches, at `98db206` on `docs/governance/phase-18-architecture`.
+Inputs: `docs/governance/phase-18-conf02-results.md` (CONF-02, EXECUTED, **PARTIAL**), `docs/governance/phase-18-conf02a-pure-results.md` (the four SPEC-AMBIGUOUS items), `docs/governance/phase-18-conf02b-browser-results.md`, `docs/architecture/phase-18-rev27-patch.md` and `phase-18-rev27-edits.json`, `docs/governance/phase-18-acceptance-criteria.json`, plus the owner decision recorded in the ARCH-28 task packet. The three CONF result documents and the SPIKE findings are **evidence**: rev 28 references them and edits none of them.
 Scope: design text only. No production source file, `package.json` script or workflow step is edited. **Rev 28 executes nothing.**
 Machine-applicable edits: `docs/architecture/phase-18-rev28-edits.json`; this document is normative for intent.
 
@@ -505,7 +505,7 @@ No public surface change; no exit code added; precedence unchanged (`2 > 3 > 18 
 
 ## Section J — executed W6-T conformance gate (CONF-03), required before Security
 
-**SUPERSEDED BY REV 29 (ARCH-29): CONF-03 has EXECUTED and returned PARTIAL (`docs/phase-18-conf03-results.md`) with a required-row failure (FC1 mismatch-injection). The live gate is CONF-04, rev 29 section J: the full 49-row matrix on Node 22.19.0 and 24.21.0, all sweeps including Sweep D, the corrected FC1 expectation and the MT-1 meta-test. CONF-03 must never be presented as a pass.**
+**SUPERSEDED BY REV 29 (ARCH-29): CONF-03 has EXECUTED and returned PARTIAL (`docs/governance/phase-18-conf03-results.md`) with a required-row failure (FC1 mismatch-injection). The live gate is CONF-04, rev 29 section J: the full 49-row matrix on Node 22.19.0 and 24.21.0, all sweeps including Sweep D, the corrected FC1 expectation and the MT-1 meta-test. CONF-03 must never be presented as a pass.**
 
 CONF-01 and CONF-02 are **superseded, not upgraded**; both stay **PARTIAL** records of what they executed. Rev 28 executes nothing; `CONF-03` and `W6T-GATE` stay NOT EXECUTED / NOT SATISFIED.
 
@@ -568,7 +568,7 @@ At the end of the run: no harness, wrapper, Chromium, fixture-server or scratch-
 
 ## Section K — repository-wide stale-reference search
 
-Command form: `git grep -nI -- "<pattern>" 98db206 -- docs/` over `pure JavaScript function`, `pure JavaScript`, `pure function`, `PROXY-27`, `B.7`, `42 rows`, `42-row`, `disagreement`, `13 structural`, `record-accessor-property`. The untracked rev 24 drafts are excluded. Evidence documents (`docs/phase-18-w6t-conformance-results.md`, `docs/phase-18-conf02*-results.md`, `docs/phase-18-spike-*-findings.md`) are **not edited**: they are records of what was executed and are referenced from this patch instead. Every hit and its disposition:
+Command form: `git grep -nI -- "<pattern>" 98db206 -- docs/` over `pure JavaScript function`, `pure JavaScript`, `pure function`, `PROXY-27`, `B.7`, `42 rows`, `42-row`, `disagreement`, `13 structural`, `record-accessor-property`. The untracked rev 24 drafts are excluded. Evidence documents (`docs/governance/phase-18-w6t-conformance-results.md`, `docs/governance/phase-18-conf02*-results.md`, `docs/governance/phase-18-spike-*-findings.md`) are **not edited**: they are records of what was executed and are referenced from this patch instead. Every hit and its disposition:
 
 | Hit | Disposition |
 |---|---|

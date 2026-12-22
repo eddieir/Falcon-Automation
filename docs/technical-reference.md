@@ -6,7 +6,7 @@
 
 ## Previous README
 
-> **Status:** Active development · Phases 1–17 and the invocation-scoped BYOK maintenance release are merged on `main`. Phase 16 added parallel execution and deterministic CI sharding. Phase 17 added pluggable LLM providers and a local production-cycle dashboard. The BYOK release in pull request #50 lets each Falcon invocation select OpenAI, Anthropic, Gemini, Azure OpenAI, or an approved OpenAI-compatible endpoint while keeping credentials in the operator's environment. See [Bring your own provider key](#bring-your-own-provider-key), [Roadmap](#roadmap), [docs/PHASE-PLANS.md](../docs/PHASE-PLANS.md), and [CHANGELOG.md](../CHANGELOG.md).
+> **Status:** Active development · Phases 1–17 and the invocation-scoped BYOK maintenance release are merged on `main`. Phase 16 added parallel execution and deterministic CI sharding. Phase 17 added pluggable LLM providers and a local production-cycle dashboard. The BYOK release in pull request #50 lets each Falcon invocation select OpenAI, Anthropic, Gemini, Azure OpenAI, or an approved OpenAI-compatible endpoint while keeping credentials in the operator's environment. See [Bring your own provider key](#bring-your-own-provider-key), [Roadmap](#roadmap), [docs/governance/PHASE-PLANS.md](governance/PHASE-PLANS.md), and [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
@@ -237,7 +237,7 @@ DASHBOARD_IDENTITIES='[{"token":"<same value>","id":"alex","role":"approver"}]'
 No one may roll back their own approval, except an `admin` who adds a note. With a single `approver`
 identity, add a second identity (or make yourself `admin`) so a decision can be undone.
 
-The browser dashboard signs in with `DASHBOARD_TOKEN` only (open `/?token=<value>` once), so give the identity
+The browser dashboard signs in with `DASHBOARD_TOKEN` only (open `/#token=<value>` once; `/?token=<value>` also works but can end up in browser history and proxy logs), so give the identity
 of the person using the browser that same token. Other identities act through the API with
 `Authorization: Bearer <their token>`; when `DASHBOARD_TOKEN` is set, read routes still require that shared token.
 `DASHBOARD_RBAC_MODE=audit` logs would-be denials without blocking them, and `off` restores the single shared token.
@@ -364,6 +364,17 @@ attributes, accessible name, own text, structural path and a coarse geometry buc
 network, no randomness. `CandidateMatcher` has no `require` statement at all, so its verdict is
 reproducible from its inputs alone, and it reports the per-dimension contributions behind that
 verdict rather than only the result.
+
+**Tier 1 is checked against the same evidence, not just Tier 2.5.** A loose or CSS-class-based
+selector can keep matching after the original control is removed, if a same-label look-alike takes
+its place — `page.waitForSelector` succeeds on the decoy, so a plain live match is not enough. When
+stored evidence exists for that selector's identity, Tier 1 scores the element it is about to act on
+against it with this same matcher before clicking/filling/selecting; when the matcher reports changed
+or contradicting evidence (for example a stable-id conflict), it is recorded as `tier1_evidence_mismatch`
+and the action does not happen — Tier 2.5/3 take over instead. With no stored evidence, Tier 1's
+behaviour is unchanged. Limit: an element whose evidence is thin but identical to the stored signature
+is not blocked, so a look-alike that is indistinguishable from the original on every captured fact is
+still clicked.
 
 **It refuses, and the reason is part of the output.** Below the confidence floor, inside the
 required margin between the best and second-best candidate, incompatible with the action,
@@ -901,10 +912,15 @@ A pending Tier 3 fix can be reviewed and decided on two ways:
 
   ```sh
   node scripts/healing/review.js list                        # what's awaiting review (shows rejection history)
-  node scripts/healing/review.js approve "<original-selector>"
+  node scripts/healing/review.js approve "<original-selector>" "<reason>"
   node scripts/healing/review.js reject  "<original-selector>" "<reason>"
-  node scripts/healing/review.js approve-all
+  node scripts/healing/review.js approve-all --reason="<reason>"
+  node scripts/healing/review.js locator-approve <key> <id> ["<note>"]
   ```
+
+Approving an AI-inferred (Tier 3) fix needs a reason of 1-500 characters, from the CLI (`approve`, `approve-all --reason`) and from the dashboard (`POST /healing/approve` returns 400 without `reason`). `approve-all` validates the reason before it approves anything. A locator approval (`locator-approve`, `POST /locator/approve`) takes an optional note, stored on the decision history and the review ledger like a rejection reason.
+
+CLI decisions are recorded under the actor `FALCON_ACTOR` (up to 128 characters, no control characters, not `dashboard`), or `cli:<os username>` when it is unset. An invalid `FALCON_ACTOR` exits 2. The bulk-approval limit and per-approver statistics key on that actor, so two people on two accounts no longer share one bucket. Rows written before this change keep the shared `cli` actor.
 
 Approving writes the fix into `LocatorStore` (Tier 2 reuses it from then on) and records the decision in `data/healing_decisions.json`. Rejecting discards it, never touching `LocatorStore`, but keeps the same audit record so a rejected guess doesn't quietly get re-suggested with no memory of having been turned down. Rejection memory carries a count and timestamps; when the same selector-suggestion pair is proposed again, the history is flagged so a human can see it was previously rejected. Both `data/healing_pending.json` and `data/healing_decisions.json` are gitignored, the same as `locator_store.json`.
 
@@ -1022,7 +1038,7 @@ Without a provider configured (by flag, profile, or environment), Falcon runs Ti
 
 **Approval gate:** unchanged from Phase 8. An inferred selector is a proposal, not trusted evidence. It runs once in the current test and awaits human review before being stored for reuse. See [Healing trust: reviewing and approving Tier 3 fixes (Phase 8)](#healing-trust-reviewing-and-approving-tier-3-fixes-phase-8).
 
-For detailed configuration and operations, see [docs/phase-17-operations.md](../docs/phase-17-operations.md) and [docs/architecture/phase-17-pluggable-llm-providers.md](../docs/architecture/phase-17-pluggable-llm-providers.md). Maintainers preparing a public update should also use the factual boundary and checklist in [docs/ANNOUNCEMENT-READINESS.md](../docs/ANNOUNCEMENT-READINESS.md).
+For detailed configuration and operations, see [docs/governance/phase-17-operations.md](governance/phase-17-operations.md) and [docs/architecture/phase-17-pluggable-llm-providers.md](../docs/architecture/phase-17-pluggable-llm-providers.md). Maintainers preparing a public update should also use the factual boundary and checklist in [docs/ANNOUNCEMENT-READINESS.md](../docs/ANNOUNCEMENT-READINESS.md).
 
 ---
 
@@ -1254,7 +1270,7 @@ node falcon.js merge --input=reports/shards/local-run-1 --expect-total=2
 - Only pages run in parallel. Pages must be independent. `storageState` is copied into each worker context and is not synchronized across contexts.
 - Parallel and shard runs use a different link-discovery pass from the sequential crawl, so the page set can differ on unusual sites.
 
-Limitations, merge exit codes and CI details: [docs/phase-16-operations.md](../docs/phase-16-operations.md).
+Limitations, merge exit codes and CI details: [docs/governance/phase-16-operations.md](governance/phase-16-operations.md).
 
 ## Running Tests
 
@@ -1359,7 +1375,7 @@ npx allure open allure-report
 
 Falcon's differentiator is genuine self-healing, not a hardcoded selector list, but "AI healed this selector" is only as trustworthy as the visibility behind it, and a red build is only as trustworthy as the data behind why it's red. That's the throughline for what's next.
 
-Detailed plans for the phases ahead, with implementation specifications and acceptance criteria, are in [docs/PHASE-PLANS.md](../docs/PHASE-PLANS.md).
+Detailed plans for the phases ahead, with implementation specifications and acceptance criteria, are in [docs/governance/PHASE-PLANS.md](governance/PHASE-PLANS.md).
 
 ✅ Shipped since the last update:
 - **Run history and trend analysis.** A QA lead's question is "are we getting better or worse?" Falcon now records a bounded ledger of aggregate data from each run (`data/run_history.json`, ≤500 records): pass rate, heal rate, duration, review queue depth, quarantine count, and commit/branch metadata. Advisory trend signals flag heal-rate spikes, pass-rate decay, duration regression, review backlog growth, and quarantine growth, raising a flag only after 10 complete baseline runs on the same branch. `npm run history:list|export|check` provides CLI access; `npm run dashboard` serves the history panel without a test run. CI caches the ledger per branch, exports it to the reports artifact, and uploads a 90-day recovery copy on main. Flags are advisory and never change the test run's exit code.
@@ -1390,3 +1406,17 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for setup, validation, and pull reques
 ## License
 
 Apache License 2.0. See [LICENSE](../LICENSE). Versions up to and including the `v1.0.0-mit` tag were released under the MIT License.
+
+## Install footprint
+
+`playwright` is a peer dependency (1.65 or 1.66), so a project with its own `@playwright/test` keeps a single copy. The packages behind optional features are installed by default and can be left out with `npm install falcon-automation --omit=optional`:
+
+| Package | Needed for |
+| --- | --- |
+| `openai` | AI healing with OpenAI-compatible providers |
+| `pg` | Database testing |
+| `typescript` | Importing Playwright specs |
+| `express`, `express-rate-limit`, `socket.io` | The live dashboard |
+| `allure-playwright` | Allure reporting |
+
+A feature whose package is missing names it in the error. Without the dashboard packages a run logs a warning and continues. In one measurement, `node_modules` was 120 MB for 1.2.1, 100 MB for a default install and 45 MB with `--omit=optional`.

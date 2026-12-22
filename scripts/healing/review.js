@@ -14,6 +14,7 @@
  * node scripts/healing/review.js ledger-prune
  */
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const LocatorMemory = require(path.join("..", "..", "src", "core", "locator", "LocatorMemory"));
@@ -674,7 +675,7 @@ const ERASE_NAME_MAX_LEN = 128;
 // an explicit --yes and a loud warning, never silently.
 const SHARED_DEFAULT_ACTORS = new Set(["dashboard", "cli"]);
 
-async function runEraseActor(name, flags) {
+async function runEraseActor(actor, name, flags) {
     const yes = flags.includes("--yes");
     const unknownFlags = flags.some((f) => f !== "--yes");
     if (!name || unknownFlags) {
@@ -754,7 +755,7 @@ async function runEraseActor(name, flags) {
         const ReviewLedger = getReviewLedger();
         if (ReviewLedger) {
             const appended = ReviewLedger.append({
-                src: "t2", kind: "erase", actor: "cli", at: new Date().toISOString(),
+                src: "t2", kind: "erase", actor, at: new Date().toISOString(),
                 proposedAt: null, proposalId: null, count: ledgerCount + decisionsCount + locatorCount,
             }, storeDir);
             if (!appended) {
@@ -770,7 +771,7 @@ const MIN_LEDGER_PRUNE_RETENTION_DAYS = 30;
 
 /** Physically prune the review ledger to its retention window now,
  * regardless of file size, using the existing atomic compaction. */
-function runLedgerPrune(flags) {
+function runLedgerPrune(actor, flags) {
     const yes = flags.includes("--yes");
     if (flags.some((f) => f !== "--yes")) {
         console.error("Usage: node scripts/healing/review.js ledger-prune [--yes]");
@@ -797,7 +798,7 @@ function runLedgerPrune(flags) {
     console.log(pruned ? "Ledger pruned to its retention window." : "Nothing to prune.");
     if (pruned) {
         const appended = ReviewLedger.append({
-            src: "t2", kind: "prune", actor: "cli", at: new Date().toISOString(),
+            src: "t2", kind: "prune", actor, at: new Date().toISOString(),
             proposedAt: null, proposalId: null,
         }, storeDir);
         if (!appended) {
@@ -808,8 +809,48 @@ function runLedgerPrune(flags) {
     }
 }
 
+/**
+ * The CLI's actor for every decision/audit row it writes this run: the
+ * real person or script behind the terminal, not a shared "cli" token that
+ * blends every operator's approvals into one bulk-cap bucket and one
+ * unattributed ledger row.
+ *
+ * `FALCON_ACTOR` (blank/unset) resolves to `cli:<os-username>` so even an
+ * operator who never sets it still gets their own per-actor cap and ledger
+ * rows, distinct from every other machine's `cli:<their-username>`.
+ * `FALCON_ACTOR` set to a non-blank value is validated (<=128 chars, no
+ * control/format characters, not the reserved `"dashboard"` actor) and used
+ * verbatim; an invalid value prints an error and exits 2 without writing
+ * anything.
+ *
+ * `"cli"` itself is never resolved to here — it remains only as a legacy
+ * token recognised by `SHARED_DEFAULT_ACTORS` for rows written before this
+ * change.
+ */
+function resolveActor() {
+    const raw = process.env.FALCON_ACTOR;
+    if (raw === undefined || raw.trim() === "") {
+        let user = "unknown";
+        try { user = os.userInfo().username || user; } catch { /* no passwd entry in some containers */ }
+        return `cli:${user}`;
+    }
+    const lowered = raw.trim().toLowerCase();
+    if (typeof raw !== "string" || raw.length > 128 || /[\p{Cc}\p{Cf}]/u.test(raw) || lowered === "dashboard" || lowered === "cli" || lowered.startsWith("cli:")) {
+        console.error(
+            'Invalid FALCON_ACTOR: must be 1-128 characters, contain no control characters, and not be "dashboard", "cli" or start with "cli:".',
+        );
+        return null;
+    }
+    return raw;
+}
+
 async function main() {
     const [, , command, arg, secondArg, thirdArg] = process.argv;
+    const actor = resolveActor();
+    if (actor === null) {
+        process.exitCode = 2;
+        return;
+    }
 
     switch (command) {
         case "list":
@@ -818,20 +859,24 @@ async function main() {
             return;
 
         case "approve": {
-            if (!arg) {
-                console.error('Usage: node scripts/healing/review.js approve "<selector>"');
+            if (!arg || !secondArg) {
+                console.error('Usage: node scripts/healing/review.js approve "<selector>" "<reason>"');
                 process.exitCode = 1;
                 return;
             }
             const shown = getHealingTrust().list().find((e) => e.original === arg);
             let decision;
             try {
-                decision = getHealingTrust().approve(arg, { approvedBy: "cli", suggested: shown?.suggested });
+                decision = getHealingTrust().approve(arg, { approvedBy: actor, suggested: shown?.suggested, reason: secondArg });
             } catch (error) {
-                if (!error || (error.status !== 429 && error.status !== 409)) throw error;
-                console.error(error.status === 429
-                    ? "Approval rate limit reached; nothing was approved."
-                    : `Approval failed (409): ${sanitizeField(error.message)}.`);
+                if (!error || (error.status !== 429 && error.status !== 409 && error.status !== 400)) throw error;
+                if (error.status === 400) {
+                    console.error(`Approval failed (400): ${error.message}. Usage: approve "<selector>" "<reason>"`);
+                } else {
+                    console.error(error.status === 429
+                        ? "Approval rate limit reached; nothing was approved."
+                        : `Approval failed (409): ${sanitizeField(error.message)}.`);
+                }
                 process.exitCode = 1;
                 return;
             }
@@ -853,7 +898,7 @@ async function main() {
             }
             let decision;
             try {
-                decision = getHealingTrust().reject(arg, { rejectedBy: "cli", reason: secondArg });
+                decision = getHealingTrust().reject(arg, { rejectedBy: actor, reason: secondArg });
             } catch (error) {
                 if (!error || error.status !== 400) throw error;
                 console.error(`Rejection failed (400): ${error.message}. Usage: reject "<selector>" "<reason>"`);
@@ -871,11 +916,21 @@ async function main() {
         }
 
         case "approve-all": {
+            // Validated BEFORE any approval is attempted: a missing/invalid
+            // --reason must approve zero entries, not approve some and then
+            // fail partway through.
+            const reasonFlag = process.argv.slice(3).find((f) => f.startsWith("--reason="));
+            const bulkReason = reasonFlag ? reasonFlag.slice("--reason=".length) : undefined;
+            if (!bulkReason || bulkReason.trim() === "") {
+                console.error('Usage: node scripts/healing/review.js approve-all --reason="<text>"');
+                process.exitCode = 1;
+                return;
+            }
             const entries = getHealingTrust().list();
             let approved = 0;
             for (const entry of entries) {
                 try {
-                    if (getHealingTrust().approve(entry.original, { approvedBy: "cli", suggested: entry.suggested })) approved++;
+                    if (getHealingTrust().approve(entry.original, { approvedBy: actor, suggested: entry.suggested, reason: bulkReason })) approved++;
                 } catch (error) {
                     if (!error || (error.status !== 429 && error.status !== 409)) throw error;
                     if (error.status === 429) {
@@ -913,7 +968,7 @@ async function main() {
             }
             entry.key = arg;
             printLocatorEntry(entry);
-            if (entry.pendingCandidate) getLocatorMemory().recordOpen(arg, entry.pendingCandidate.proposalId, "cli");
+            if (entry.pendingCandidate) getLocatorMemory().recordOpen(arg, entry.pendingCandidate.proposalId, actor);
             return;
         }
 
@@ -927,7 +982,7 @@ async function main() {
                 return;
             }
             const decision = await getLocatorMemory().decide(kind, arg, {
-                actor: "cli", proposalId: kind === "rollback" ? undefined : secondArg,
+                actor, proposalId: kind === "rollback" ? undefined : secondArg,
                 expectedRevision: kind === "rollback" ? secondArg : undefined, note: thirdArg,
             });
             if (!decision.ok) {
@@ -949,11 +1004,11 @@ async function main() {
             return;
 
         case "erase-actor":
-            await runEraseActor(arg, process.argv.slice(4));
+            await runEraseActor(actor, arg, process.argv.slice(4));
             return;
 
         case "ledger-prune":
-            runLedgerPrune(process.argv.slice(3));
+            runLedgerPrune(actor, process.argv.slice(3));
             return;
 
         default:

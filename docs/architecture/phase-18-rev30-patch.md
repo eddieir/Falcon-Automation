@@ -1,6 +1,6 @@
 # Phase 18 — architecture revision 30 (ARCH-30)
 
-**Base revision:** `7891f50` on `docs/phase-18-architecture` (rev 29 `677fe69`, rev 28 `4f9e2d5`).
+**Base revision:** `7891f50` on `docs/governance/phase-18-architecture` (rev 29 `677fe69`, rev 28 `4f9e2d5`).
 **Inputs consumed:** `docs/security/phase-18-design-review-24.md` (SEC-25, APPROVE WITH CONDITIONS, 0 blockers, 1 major M-26 open, 5 new minors m-91..m-95), `docs/architecture/phase-18-rev29-patch.md` (B.4a, B.5, C, D, J), `docs/architecture/phase-18-rev28-patch.md` (B.5 full reference), `phase-18-rev29-edits.json`, and the owner decision recorded in the ARCH-30 task packet.
 **Machine-applicable edits:** `docs/architecture/phase-18-rev30-edits.json` (15 anchors, each verified by exact string count to occur exactly once at `7891f50`; no `docEdit` targets an evidence document).
 **Status carried forward.** Counts stay **98 total / 89 Must / 6 Should / 3 Could**; C6-T stays **27 / 5**; **M-23 and M-24 stay closed**; **M-25 stays CLOSED AS A DESIGN FINDING** per SEC-25 with its implementation gates intact; **M-26 is FIXED BY DESIGN here and is not accepted as a residual**; O-1 and the `PILOT_APPROVAL_RUN_TOKEN` text are untouched; OWNER-24 and OWNER-25 stay **DECIDED**; `PROXY-27` stays **withdrawn**; the supported-browser set stays **EMPTY**; scope stays Chromium only. Rev 30 executes nothing and commits nothing.
@@ -684,7 +684,7 @@ CONF-01 to CONF-04 are **superseded, not upgraded**; all four stay PARTIAL recor
 
 ## Section K — repository-wide stale-reference search
 
-Command form: `git grep -nI -- "<pattern>" 7891f50 -- docs/` over `requiredIds`, `decideFromSnapshot`, `49 rows`, `44 rows`, `Object.freeze(module.exports)`, `independent checker`, `MT-1`, `CONF-04`. Evidence documents (`docs/phase-18-conf0*-results.md`, `docs/phase-18-w6t-conformance-results.md`, `docs/phase-18-spike-*-findings.md`, `docs/security/phase-18-design-review-*.md`) are **not edited**: they record what was executed or reviewed and are referenced from this patch. The untracked rev 24 drafts are excluded.
+Command form: `git grep -nI -- "<pattern>" 7891f50 -- docs/` over `requiredIds`, `decideFromSnapshot`, `49 rows`, `44 rows`, `Object.freeze(module.exports)`, `independent checker`, `MT-1`, `CONF-04`. Evidence documents (`docs/governance/phase-18-conf0*-results.md`, `docs/governance/phase-18-w6t-conformance-results.md`, `docs/governance/phase-18-spike-*-findings.md`, `docs/security/phase-18-design-review-*.md`) are **not edited**: they record what was executed or reviewed and are referenced from this patch. The untracked rev 24 drafts are excluded.
 
 | Hit | Disposition |
 |---|---|
@@ -700,7 +700,7 @@ Command form: `git grep -nI -- "<pattern>" 7891f50 -- docs/` over `requiredIds`,
 | `phase-18-rev25-patch.md`, `phase-18-rev26-patch.md`, `phase-18-rev27-patch.md` totals and `requiredIds` mentions | **Disposed by chain**: these carry supersession notes pointing at rev 28/29 section C, which now carry the rev 30 note at both totals. **No edit** |
 | `phase-18-acceptance-criteria.json` AC-091 requirement, `counts`, `exitCodes` | **Disposed by addition**: the rev 30 `ac[] appendText`, `counts.rev30Note` and `exitCodes.rev30Note`. Earlier notes are not rewritten, so the applied-note history stays readable |
 | `phase-18-acceptance-criteria.json` openItems `M-25`, `M-26`, `CONF-04`, `W6T-GATE` | **Fixed by `openItems` `appendText`**; `CONF-05`, `HOSTILE-30`, `ORACLE-30` and `POPUP-30` added by `openItemsAdd` |
-| `docs/phase-18-conf0*-results.md`, `docs/security/phase-18-design-review-24.md` | **Evidence, left as written.** Rev 30 answers them in the design and references them |
+| `docs/governance/phase-18-conf0*-results.md`, `docs/security/phase-18-design-review-24.md` | **Evidence, left as written.** Rev 30 answers them in the design and references them |
 | `phase-18-plan.md`, `docs/security/phase-18-threat-model.md` | Checked for `requiredIds` and `49 rows`: **no live hit. No edit** |
 
 ## Section L — handoff constraints

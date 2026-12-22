@@ -1,6 +1,6 @@
 {
  "schema": "phase-18-rev20-edits/1",
- "revision": "5c355cb on docs/phase-18-architecture",
+ "revision": "5c355cb on docs/governance/phase-18-architecture",
  "producedBy": "ARCH-20 rev 20 patch; apply with a script; docs/architecture/phase-18-rev20-patch.md is normative",
  "notes": [
   "Every 'old'/replace anchor in this file was asserted by script to occur exactly once in its target field or file at 5c355cb.",
@@ -218,7 +218,7 @@
  ],
  "docEdits": [
   {
-   "file": "docs/phase-18-plan.md",
+   "file": "docs/governance/phase-18-plan.md",
    "replace": [
     {
      "old": "Design is architecture rev 2 plus the rev 3..rev 19 patches. SEC-18 reviewed the rev 18 delta and reported zero blockers, one major (M-23: the dependency-reachability check still unimplementable) and five minors (m-65 to m-69), all closed in the design by the rev 19 patch, which awaits SEC-19 on the rev 19 delta.",
@@ -268,7 +268,7 @@
    ]
   },
   {
-   "file": "docs/phase-18-decision-traceability.md",
+   "file": "docs/governance/phase-18-decision-traceability.md",
    "replace": [
     {
      "old": "`APPROVAL_MISMATCH` and exit 14 are DEFERRED to 18P",
@@ -286,7 +286,7 @@
    ]
   },
   {
-   "file": "docs/phase-18-owner-decisions.md",
+   "file": "docs/governance/phase-18-owner-decisions.md",
    "replace": [
     {
      "old": "Annotation (rev 19, closing the SEC-18 E16 nit)",
@@ -326,7 +326,7 @@
    "approved action runs",
    "exit 14"
   ],
-  "method": "Case-insensitive, leftmost-longest, NON-OVERLAPPING alternation over the token list: scan each file left to right; at each position take the longest matching token, count one hit and advance past it; otherwise advance one character. Overlapping tokens therefore count once (approver inside PILOT_APPROVER, RunToken inside RunTokenEmitter, PILOT_APPROVAL inside PILOT_APPROVAL_RUN_TOKEN). Scope: tracked files, excluding docs/security/phase-18-design-review*.md (glob fixed by rev 20: the rev 19 glob missed docs/security/phase-18-design-review.md), docs/architecture/phase-18-rev* and docs/pilot-deferred/ (exact prefix with the trailing slash; docs/pilot/ is a different, live prefix and must also be matched with its trailing slash). Self-exclusion: for docs/phase-18-acceptance-criteria.json the file is parsed, the lintBaseline subtree and every criterion's prohibitedLiterals array are removed, and the count is taken over the concatenation of the remaining keys and string values in document order joined by newline, so the baseline and the prohibition data cannot inflate the count and the result does not depend on JSON formatting.",
+  "method": "Case-insensitive, leftmost-longest, NON-OVERLAPPING alternation over the token list: scan each file left to right; at each position take the longest matching token, count one hit and advance past it; otherwise advance one character. Overlapping tokens therefore count once (approver inside PILOT_APPROVER, RunToken inside RunTokenEmitter, PILOT_APPROVAL inside PILOT_APPROVAL_RUN_TOKEN). Scope: tracked files, excluding docs/security/phase-18-design-review*.md (glob fixed by rev 20: the rev 19 glob missed docs/security/phase-18-design-review.md), docs/architecture/phase-18-rev* and docs/pilot-deferred/ (exact prefix with the trailing slash; docs/pilot/ is a different, live prefix and must also be matched with its trailing slash). Self-exclusion: for docs/governance/phase-18-acceptance-criteria.json the file is parsed, the lintBaseline subtree and every criterion's prohibitedLiterals array are removed, and the count is taken over the concatenation of the remaining keys and string values in document order joined by newline, so the baseline and the prohibition data cannot inflate the count and the result does not depend on JSON formatting.",
   "measuredAt": "NOT MEASURED FOR THE BASELINE. See countsState.",
   "countsState": "PLACEHOLDER-RECOMPUTE-AT-APPLY. The DOC gate FAILS CLOSED while counts holds the placeholder.",
   "counts": {
@@ -334,15 +334,15 @@
   },
   "countsAtReviewedRevision": {
    "note": "INFORMATIVE ONLY, measured at 5c355cb by the rev 20 method before the rev 20 edits are applied. Not the baseline.",
-   "docs/phase-18-acceptance-criteria.json": 89,
-   "docs/phase-18-plan.md": 83,
+   "docs/governance/phase-18-acceptance-criteria.json": 89,
+   "docs/governance/phase-18-plan.md": 83,
    "docs/architecture/phase-18-authenticated-pilots.md": 80,
-   "docs/phase-18-decision-traceability.md": 64,
+   "docs/governance/phase-18-decision-traceability.md": 64,
    "docs/security/phase-18-threat-model.md": 52,
-   "docs/phase-18-owner-decisions.md": 38,
+   "docs/governance/phase-18-owner-decisions.md": 38,
    "tests/regression/p16-locator-merge.check.cjs": 11,
    "docs/research/phase-18/proposed-scope-and-criteria.md": 6,
-   "docs/PHASE-PLANS.md": 1,
+   "docs/governance/PHASE-PLANS.md": 1,
    "tests/regression/p14-memory.check.cjs": 1
   },
   "recomputeScript": "rev 20 section F.3: a committed Node script, classified production tooling in docs/pilot/reachability-roots.json, that reads only tracked files, writes nothing, prints the per-file counts as JSON and exits non-zero when any file exceeds its baseline or when the placeholder is still present.",

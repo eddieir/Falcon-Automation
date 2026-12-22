@@ -1,6 +1,6 @@
 # Phase 18 Security Design Re-review 11 (SEC-12)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `8e96c27` on `docs/phase-18-architecture` (architecture rev 2 plus the [rev 3](../architecture/phase-18-rev3-patch.md) to [rev 12](../architecture/phase-18-rev12-patch.md) patches; base `2572e73`). Scope: the rev 12 delta only (ARCH-12 sections 6.0 to 6m), checked against [re-review 10](phase-18-design-review-10.md) (SEC-11: M-16, m-34..m-38). This record supersedes re-review 10. It is a design review only. No 18D code exists. Runtime facts come from standalone scratch models of the rev 12 text, not from Falcon code; the models are kept in the session scratchpad and are not committed.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `8e96c27` on `docs/governance/phase-18-architecture` (architecture rev 2 plus the [rev 3](../architecture/phase-18-rev3-patch.md) to [rev 12](../architecture/phase-18-rev12-patch.md) patches; base `2572e73`). Scope: the rev 12 delta only (ARCH-12 sections 6.0 to 6m), checked against [re-review 10](phase-18-design-review-10.md) (SEC-11: M-16, m-34..m-38). This record supersedes re-review 10. It is a design review only. No 18D code exists. Runtime facts come from standalone scratch models of the rev 12 text, not from Falcon code; the models are kept in the session scratchpad and are not committed.
 
 **Verdict: APPROVE WITH CONDITIONS for 18E, 18A, 18C, 18B, 18D, 18F and DOC.** No P0. **Blockers: 0. Majors: 0.** M-16 is CLOSED. m-34 and m-35 are CLOSED with new precision minors; m-36, m-37 and m-38 are CLOSED. New minors: 7 (m-39..m-45). **The owner's requirement "Security reports zero blockers and zero majors on the revised design" is met, with one stated dependency:** m-39 is Minor only because post-load replacement of a built-in method (`Function.prototype.call`) is in the OWNER-10 out-of-scope class (code or intrinsic modification). Rev 12's own P4 claim and case L8 treat post-load intrinsic changes as in scope. If the owner rules that class in scope, m-39 is Major (P1 for 18D) and the requirement is not met. That scope ruling belongs to the owner. No risk is accepted here.
 
@@ -47,7 +47,7 @@ Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `8e96c2
 
 **m-37: CLOSED.** The partition holds (S13). Condition: when the root is missing under a symlinked parent, both realpath and lstat give ENOENT. That case must fail the parent no-symlink rule of ADR-0030 and must not count as missing. Add it as an AC-085 row.
 
-**m-38: CLOSED.** The 18D row at `docs/phase-18-plan.md:32` now reads `rev 10 adds` / `rev 12 adds`.
+**m-38: CLOSED.** The 18D row at `docs/governance/phase-18-plan.md:32` now reads `rev 10 adds` / `rev 12 adds`.
 
 ## New findings
 

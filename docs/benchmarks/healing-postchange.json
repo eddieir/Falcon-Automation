@@ -1,6 +1,7 @@
 {
   "browserVersion": "159.0.8154.6",
-  "corpusDigest": "bd7fdb76585c2d2d49a4264c99345580bc2e981393bd34a079835ad720a2fee8",
+  "combinedCorpusNote": "byScenario folds in tests/fixtures/benchmark-removed-control; all other metrics are the main corpus only.",
+  "corpusDigest": "254dc329a3ec8696d21e6fe1eb8763a64557bac46944eae829a5fe8c3fca7c8e",
   "matcherConfig": {
     "MAX_ALTERNATIVES": 10,
     "MAX_CANDIDATES": 200,
@@ -10,6 +11,32 @@
     "WINNER_MARGIN": 0.15
   },
   "metrics": {
+    "byScenario": {
+      "goneLookalike": {
+        "ci95": {
+          "high": 0.43448246478317476,
+          "low": 0
+        },
+        "den": 5,
+        "indicative": true,
+        "label": "false-pass rate (false_heal / n), Tier 2.5 (CandidateMatcher) only — does not include Tier 1 click-through",
+        "n": 5,
+        "num": 0,
+        "rate": 0
+      },
+      "moved": {
+        "ci95": {
+          "high": 0.9671202262362073,
+          "low": 0.6566364940511413
+        },
+        "den": 17,
+        "indicative": true,
+        "label": "recovery rate (correct_heal / healable moved cases; must-refuse cases excluded)",
+        "n": 17,
+        "num": 15,
+        "rate": 0.8823529411764706
+      }
+    },
     "failureRate": {
       "den": 29,
       "num": 1,
@@ -148,181 +175,210 @@
       "rate": 0
     }
   },
-  "nodeMajor": 24,
+  "nodeMajor": 22,
   "perCase": [
     {
       "actualOutcome": "refused",
       "category": "near tie",
       "expectedOutcome": "refused",
-      "id": "ambiguous-redesign-f1"
+      "id": "ambiguous-redesign-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "restructure",
       "expectedOutcome": "correct_heal",
-      "id": "ancestor-change-f1"
+      "id": "ancestor-change-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "class/id change",
       "expectedOutcome": "correct_heal",
-      "id": "class-rename-f1"
+      "id": "class-rename-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "role/action contradiction",
       "expectedOutcome": "refused",
-      "id": "contradictory-role-action-f1"
+      "id": "contradictory-role-action-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "benign changes",
       "expectedOutcome": "correct_heal",
-      "id": "controlled-text-change-f1"
+      "id": "controlled-text-change-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "disabled",
       "expectedOutcome": "correct_heal",
-      "id": "disabled-decoy-f1"
+      "id": "disabled-decoy-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "near tie",
       "expectedOutcome": "refused",
-      "id": "duplicate-test-id-asymmetric-f1"
+      "id": "duplicate-test-id-asymmetric-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "near tie",
       "expectedOutcome": "refused",
-      "id": "duplicate-test-id-f1"
+      "id": "duplicate-test-id-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "restructure",
       "expectedOutcome": "correct_heal",
-      "id": "element-movement-f1"
+      "id": "element-movement-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "no_candidate",
       "category": "removal",
       "expectedOutcome": "no_candidate",
-      "id": "element-removed-f1"
+      "id": "element-removed-f1",
+      "scenario": "other"
     },
     {
       "actualOutcome": "refused",
       "category": "near tie",
       "expectedOutcome": "refused",
-      "id": "geometry-only-f1"
+      "id": "geometry-only-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "hidden",
       "expectedOutcome": "correct_heal",
-      "id": "hidden-decoy-f1"
+      "id": "hidden-decoy-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "hostile markup",
       "expectedOutcome": "correct_heal",
-      "id": "hostile-attributes-f1"
+      "id": "hostile-attributes-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "class/id change",
       "expectedOutcome": "correct_heal",
-      "id": "id-only-change-f1"
+      "id": "id-only-change-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "role/action contradiction",
       "expectedOutcome": "refused",
-      "id": "implicit-role-change-f1"
+      "id": "implicit-role-change-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "benign changes",
       "expectedOutcome": "correct_heal",
-      "id": "large-dom-f1"
+      "id": "large-dom-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "benign changes",
       "expectedOutcome": "correct_heal",
-      "id": "name-changed-f1"
+      "id": "name-changed-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "benign changes",
       "expectedOutcome": "correct_heal",
-      "id": "name-retained-f1"
+      "id": "name-retained-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "role/action contradiction",
       "expectedOutcome": "refused",
-      "id": "same-selector-different-action-f1"
+      "id": "same-selector-different-action-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "wrong destination",
       "expectedOutcome": "refused",
-      "id": "select-option-missing-f1"
+      "id": "select-option-missing-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "restructure",
       "expectedOutcome": "correct_heal",
-      "id": "sibling-insertion-f1"
+      "id": "sibling-insertion-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "near tie",
       "expectedOutcome": "refused",
-      "id": "stable-key-absent-f1"
+      "id": "stable-key-absent-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "class/id change",
       "expectedOutcome": "refused",
-      "id": "test-id-changed-f1"
+      "id": "test-id-changed-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "benign changes",
       "expectedOutcome": "correct_heal",
-      "id": "test-id-retained-f1"
+      "id": "test-id-retained-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "near tie",
       "expectedOutcome": "refused",
-      "id": "two-equally-plausible-targets-f1"
+      "id": "two-equally-plausible-targets-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "near tie",
       "expectedOutcome": "refused",
-      "id": "weak-text-only-f1"
+      "id": "weak-text-only-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "correct_heal",
       "category": "restructure",
       "expectedOutcome": "correct_heal",
-      "id": "wrapper-insertion-f1"
+      "id": "wrapper-insertion-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "wrong destination",
       "expectedOutcome": "refused",
-      "id": "wrong-destination-f1"
+      "id": "wrong-destination-f1",
+      "scenario": "moved"
     },
     {
       "actualOutcome": "refused",
       "category": "wrong target",
       "expectedOutcome": "correct_heal",
-      "id": "wrong-target-f1"
+      "id": "wrong-target-f1",
+      "scenario": "moved"
     }
   ],
   "playwrightVersion": "1.65.1"

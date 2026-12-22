@@ -458,7 +458,7 @@ test("AC-56 negative control: the SAME check catches data/locator_memory.json th
 // present, and every file and test it points at genuinely exists.
 // ---------------------------------------------------------------------------
 
-const REGISTER_PATH = path.join(root, "docs", "phase-14-acceptance-criteria.json");
+const REGISTER_PATH = path.join(root, "docs", "governance", "phase-14-acceptance-criteria.json");
 const VERIFIED_BY = new Set(["test", "platform", "review"]);
 
 function loadRegister() {

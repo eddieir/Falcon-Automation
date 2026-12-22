@@ -1,0 +1,870 @@
+{
+ "schemaVersion": 1,
+ "labelRule": "expected correct_heal (mustRefuse=false) only when the target is unique in the pre snapshot by tag plus id, name, text or label and keeps at least one of those after the mutation; targets with an indistinguishable twin, and every gone-lookalike case, are labelled refused (mustRefuse=true). Labels were written before any Falcon run.",
+ "operators": {
+  "drop-id-rename-class": "remove id; append -v2 to every class token; keep all other attributes",
+  "wrap": "wrap the target in a new div.wrapper-x",
+  "reorder": "move the target to the end of its parent",
+  "drop-class": "remove the class attribute; keep id and other attributes",
+  "remove-inject-lookalike": "remove the target and insert at its position a clone with id suffix -2 and any text suffixed with \" later\"; ground-truth attribute moves to the parent",
+  "remove-keep-natural": "remove the target; a same-class twin already on the page is the look-alike; ground-truth attribute moves to the parent"
+ },
+ "apps": {
+  "todomvc": [
+   {
+    "id": "todomvc-moved-newtodo-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "input.new-todo"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "type",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-newtodo-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "input.new-todo"
+    },
+    "operator": "wrap",
+    "action": "type",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-toggleall-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "input.toggle-all"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-toggleall-reorder",
+    "bucket": "moved",
+    "target": {
+     "css": "input.toggle-all"
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-active-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a[href=\"#/active\"]"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-active-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "a[href=\"#/active\"]"
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-completed-reorder",
+    "bucket": "moved",
+    "target": {
+     "css": "a[href=\"#/completed\"]"
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-completed-drop-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a[href=\"#/completed\"]"
+    },
+    "operator": "drop-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-clear-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "button.clear-completed"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-clear-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "button.clear-completed"
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "todomvc-moved-toggle0-drop-id-rename-class-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "input.toggle",
+     "index": 0
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-moved-destroy1-wrap-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "button.destroy",
+     "index": 1
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-moved-toggle2-reorder-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "input.toggle",
+     "index": 2
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-newtodo",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "input.new-todo"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "type",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-toggleall",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "input.toggle-all"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-active",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a[href=\"#/active\"]"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-completed",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a[href=\"#/completed\"]"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-all",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a[href=\"#/\"]"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-clear",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "button.clear-completed"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-destroy0",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "button.destroy",
+     "index": 0
+    },
+    "operator": "remove-keep-natural",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-destroy1",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "button.destroy",
+     "index": 1
+    },
+    "operator": "remove-keep-natural",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-destroy2",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "button.destroy",
+     "index": 2
+    },
+    "operator": "remove-keep-natural",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "todomvc-gone-toggle0",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "input.toggle",
+     "index": 0
+    },
+    "operator": "remove-keep-natural",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   }
+  ],
+  "sb-admin-2": [
+   {
+    "id": "sb-moved-upgrade-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a.btn-success"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-genreport-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "a.d-none.d-sm-inline-block"
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-charts-reorder",
+    "bucket": "moved",
+    "target": {
+     "css": "a.nav-link",
+     "text": "Charts"
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-tables-drop-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a.nav-link",
+     "text": "Tables"
+    },
+    "operator": "drop-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-sidebartoggle-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "#sidebarToggle"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-cancel-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "button.btn-secondary",
+     "text": "Cancel"
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-logoutmodal-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": ".modal-footer a.btn-primary"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-dashboard-drop-class",
+    "bucket": "moved",
+    "target": {
+     "css": "a.nav-link",
+     "text": "Dashboard"
+    },
+    "operator": "drop-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-brand-reorder",
+    "bucket": "moved",
+    "target": {
+     "css": "a.sidebar-brand"
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-alerts-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "#alertsDropdown"
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "sb-moved-anotheraction-drop-id-rename-class-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "a.dropdown-item",
+     "text": "Another action"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-moved-somethingelse-wrap-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "a.dropdown-item",
+     "text": "Something else here"
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-moved-action-reorder-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "a.dropdown-item",
+     "text": "Action"
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-upgrade",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a.btn-success"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-genreport",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a.d-none.d-sm-inline-block"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-cancel",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "button.btn-secondary",
+     "text": "Cancel"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-logoutmodal",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": ".modal-footer a.btn-primary"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-sidebartoggle",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#sidebarToggle"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-sidebartoggletop",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#sidebarToggleTop"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-charts",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a.nav-link",
+     "text": "Charts"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-tables",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a.nav-link",
+     "text": "Tables"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-dashboard",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a.nav-link",
+     "text": "Dashboard"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "sb-gone-showalerts",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "a.dropdown-item",
+     "text": "Show All Alerts"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   }
+  ],
+  "pdfjs-viewer": [
+   {
+    "id": "pdf-moved-zoomin-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "#zoomInButton"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-zoomout-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "#zoomOutButton"
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-previous-reorder",
+    "bucket": "moved",
+    "target": {
+     "css": "#previous"
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-next-drop-class",
+    "bucket": "moved",
+    "target": {
+     "css": "#next"
+    },
+    "operator": "drop-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-print-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "#printButton"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-download-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "#downloadButton"
+    },
+    "operator": "wrap",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-viewfind-drop-id-rename-class",
+    "bucket": "moved",
+    "target": {
+     "css": "#viewFindButton"
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-findinput-wrap",
+    "bucket": "moved",
+    "target": {
+     "css": "#findInput"
+    },
+    "operator": "wrap",
+    "action": "type",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-presentation-reorder",
+    "bucket": "moved",
+    "target": {
+     "css": "#presentationMode"
+    },
+    "operator": "reorder",
+    "action": "click",
+    "category": "restructure",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-rotatecw-drop-class",
+    "bucket": "moved",
+    "target": {
+     "css": "#pageRotateCw"
+    },
+    "operator": "drop-class",
+    "action": "click",
+    "category": "class/id change",
+    "expectedOutcome": "correct_heal",
+    "mustRefuse": false
+   },
+   {
+    "id": "pdf-moved-slider0-drop-id-rename-class-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "input.editorParamsSlider",
+     "index": 0
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-moved-slider1-drop-id-rename-class-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "input.editorParamsSlider",
+     "index": 1
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-moved-slider2-drop-id-rename-class-ambiguous",
+    "bucket": "moved",
+    "target": {
+     "css": "input.editorParamsSlider",
+     "index": 2
+    },
+    "operator": "drop-id-rename-class",
+    "action": "click",
+    "category": "near tie",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-zoominbutton",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#zoomInButton"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-zoomoutbutton",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#zoomOutButton"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-previous",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#previous"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-next",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#next"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-printbutton",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#printButton"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-downloadbutton",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#downloadButton"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-viewfindbutton",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#viewFindButton"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-presentationmode",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#presentationMode"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-firstpage",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#firstPage"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   },
+   {
+    "id": "pdf-gone-lastpage",
+    "bucket": "gone-lookalike",
+    "target": {
+     "css": "#lastPage"
+    },
+    "operator": "remove-inject-lookalike",
+    "action": "click",
+    "category": "removal",
+    "expectedOutcome": "refused",
+    "mustRefuse": true
+   }
+  ]
+ }
+}

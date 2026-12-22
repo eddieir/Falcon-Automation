@@ -454,3 +454,169 @@ test("expanded corpus expectations cover selector construction and executed acti
   assert.ok(report.storageBytes > actualSignatureBytes, "measurement includes actual scoped memory schema, not fixture IDs");
   assert.match(report.storageMeasurement, /actual LocatorMemory file/);
 });
+
+// ---------------------------------------------------------------------------
+// T1b (F1): `scenario` field — closed set, abort on unknown value, and the
+// `moved` / `gone-lookalike` metrics partition.
+// ---------------------------------------------------------------------------
+
+test("loadCorpus: rejects a manifest fixture with an unknown scenario value", async (t) => {
+  const dir = temp();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const realManifest = await HealingBenchmark.loadCorpus();
+  const firstFixtureDir = path.dirname(realManifest.manifestPath);
+  fs.symlinkSync(path.join(firstFixtureDir, "id-only-change"), path.join(dir, "id-only-change"));
+
+  fs.writeFileSync(
+    path.join(dir, "manifest.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      fixtures: [
+        {
+          id: "x1",
+          mutationClass: "id-only-change",
+          category: "class/id change",
+          scenario: "relocated-sideways",
+          action: "click",
+          groundTruthId: "id-only-change-f1",
+          dir: "id-only-change/f1",
+          mustRefuse: false,
+          expectedOutcome: "correct_heal",
+        },
+      ],
+    })
+  );
+
+  await assert.rejects(() => HealingBenchmark.loadCorpus(dir), /unknown scenario/);
+});
+
+test("loadCorpus: a fixture with no scenario field defaults to \"other\" rather than aborting", async () => {
+  const realManifest = await HealingBenchmark.loadCorpus();
+  const firstFixtureDir = path.dirname(realManifest.manifestPath);
+  const dir = temp();
+  try {
+    fs.symlinkSync(path.join(firstFixtureDir, "id-only-change"), path.join(dir, "id-only-change"));
+    fs.writeFileSync(
+      path.join(dir, "manifest.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        fixtures: [
+          {
+            id: "x1",
+            mutationClass: "id-only-change",
+            category: "class/id change",
+            action: "click",
+            groundTruthId: "id-only-change-f1",
+            dir: "id-only-change/f1",
+            mustRefuse: false,
+            expectedOutcome: "correct_heal",
+          },
+        ],
+      })
+    );
+    const { fixtures } = await HealingBenchmark.loadCorpus(dir);
+    assert.equal(fixtures[0].scenario, "other");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("manifest: every published fixture (main corpus + removed-control) declares a valid scenario", async () => {
+  const { fixtures: mainFixtures } = await HealingBenchmark.loadCorpus();
+  const { fixtures: removedControlFixtures } = await HealingBenchmark.loadCorpus(
+    path.join(root, "tests", "fixtures", "benchmark-removed-control")
+  );
+  for (const fixture of [...mainFixtures, ...removedControlFixtures]) {
+    assert.ok(
+      HealingBenchmark.SCENARIO_VALUES.includes(fixture.scenario),
+      `${fixture.id}: scenario "${fixture.scenario}" must be one of ${HealingBenchmark.SCENARIO_VALUES.join(", ")}`
+    );
+  }
+  // Both buckets must have at least one member so the metrics below are
+  // non-trivial (n > 0), not just structurally present.
+  assert.ok(mainFixtures.some((f) => f.scenario === "moved"));
+  assert.ok(removedControlFixtures.some((f) => f.scenario === "gone-lookalike"));
+});
+
+test("computeMetrics: byScenario reports moved (recovery rate) and gone-lookalike (false-pass rate) separately, and totals still partition", async () => {
+  const report = await getReport();
+  const { fixtures } = await HealingBenchmark.loadCorpus();
+  const metrics = HealingBenchmark.computeMetrics(report.perCase, fixtures);
+
+  // AC-1b.2: the scenario split is additive reporting, never a second,
+  // competing denominator — the honest four-way outcome partition over N
+  // from the existing report is untouched by adding byScenario.
+  assert.equal(metrics.partition.sum, report.N);
+  assert.equal(metrics.partition.valid, true);
+
+  assert.ok(metrics.byScenario, "byScenario must be present");
+  const moved = metrics.byScenario.moved;
+  const goneLookalike = metrics.byScenario.goneLookalike;
+  assert.equal(typeof moved.n, "number");
+  assert.equal(typeof goneLookalike.n, "number");
+  // The main corpus's moved fixtures include at least the known correct_heal
+  // cases; recovery rate must be computed, not null, since n > 0 here.
+  assert.ok(moved.n > 0);
+  assert.equal(moved.rate, moved.den > 0 ? moved.num / moved.den : null);
+  assert.ok(moved.ci95 === null || (moved.ci95.low >= 0 && moved.ci95.high <= 1 && moved.ci95.low <= moved.ci95.high));
+  assert.equal(moved.indicative, moved.n < 30);
+
+  // This run only exercises the main corpus (no removed-control fixtures),
+  // so the gone-lookalike bucket is legitimately empty here: rate must be
+  // null, never a division by zero, and it must still be marked indicative.
+  assert.equal(goneLookalike.n, 0);
+  assert.equal(goneLookalike.rate, null);
+  assert.equal(goneLookalike.ci95, null);
+  assert.equal(goneLookalike.indicative, true);
+});
+
+test("computeMetrics: byScenario against the combined corpus (main + removed-control) computes a real gone-lookalike false-pass rate", async () => {
+  const mainReport = await getReport();
+  const removedControlReport = await HealingBenchmark.runBenchmark({
+    corpusDir: path.join(root, "tests", "fixtures", "benchmark-removed-control"),
+    salt: TEST_SALT,
+    measurePerformance: false,
+  });
+  const { fixtures: mainFixtures } = await HealingBenchmark.loadCorpus();
+  const { fixtures: removedControlFixtures } = await HealingBenchmark.loadCorpus(
+    path.join(root, "tests", "fixtures", "benchmark-removed-control")
+  );
+
+  const combinedPerCase = [...mainReport.perCase, ...removedControlReport.perCase];
+  const combinedFixtures = [...mainFixtures, ...removedControlFixtures];
+  const metrics = HealingBenchmark.computeMetrics(combinedPerCase, combinedFixtures);
+
+  const goneLookalike = metrics.byScenario.goneLookalike;
+  assert.equal(goneLookalike.n, 5, "the five checkout-removed-* fixtures are the gone-lookalike bucket");
+  // Falcon's published corpus never false-heals a removed control onto a
+  // look-alike (see removed-control-decoy.check.cjs) — the rate must be 0,
+  // not null, with n > 0.
+  assert.equal(goneLookalike.num, 0);
+  assert.equal(goneLookalike.rate, 0);
+  assert.equal(goneLookalike.indicative, true, "n=5 is far below 30 and must be flagged indicative, not reported as a settled rate");
+
+  const moved = metrics.byScenario.moved;
+  assert.equal(moved.n, mainFixtures.filter((f) => f.scenario === "moved" && !f.mustRefuse).length + 2, "healable main-corpus moved fixtures plus the two checkout-moved* fixtures; must-refuse cases are not recovery attempts");
+});
+
+// ---------------------------------------------------------------------------
+// AC-1b.3: the published README "Measured so far" scenario table must equal
+// the regenerated docs/benchmarks/healing-postchange.json artifact, not a
+// hand-typed number that can drift from the real run.
+// ---------------------------------------------------------------------------
+
+test("README scenario table matches the regenerated docs/benchmarks/healing-postchange.json byScenario numbers", () => {
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  const doc = JSON.parse(fs.readFileSync(path.join(root, "docs", "benchmarks", "healing-postchange.json"), "utf8"));
+  const byScenario = doc.metrics.byScenario;
+  assert.ok(byScenario, "docs/benchmarks/healing-postchange.json must carry metrics.byScenario");
+
+  const pct = (rate) => `${(rate * 100).toFixed(1)}%`;
+  const ciText = (ci) => (ci ? `${pct(ci.low)}–${pct(ci.high)}` : "n/a");
+
+  const movedRow = `| Moved (original present, relocated/restructured/renamed; healable cases only, must-refuse cases excluded) — recovery rate | ${byScenario.moved.n} | ${pct(byScenario.moved.rate)} | ${ciText(byScenario.moved.ci95)} |`;
+  const goneRow = `| Gone + look-alike (original removed/hidden, look-alike present) — false-pass rate, Tier 2.5 only | ${byScenario.goneLookalike.n} | ${pct(byScenario.goneLookalike.rate)} | ${ciText(byScenario.goneLookalike.ci95)} |`;
+
+  assert.ok(readme.includes(movedRow), `README moved row must equal the regenerated JSON. Expected:\n${movedRow}`);
+  assert.ok(readme.includes(goneRow), `README gone-lookalike row must equal the regenerated JSON. Expected:\n${goneRow}`);
+});

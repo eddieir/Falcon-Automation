@@ -1,4 +1,5 @@
 "use strict";
+/* global handleEvent -- defined by the dashboard page, used inside page.evaluate */
 process.env.DASHBOARD_RBAC_MODE = "off";
 // The dashboard shell in a real browser: one view at a time, keyboard navigation, theme, small screens, and that
 // the review controls stay reachable from the overview.

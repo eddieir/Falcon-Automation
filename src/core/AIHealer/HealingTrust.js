@@ -495,7 +495,15 @@ class HealingTrust {
      * and that field would otherwise be baked into the decision ledger
      * verbatim via the `{...entry}` spread below.
      */
-    approve(original, { approvedBy = "dashboard", suggested } = {}) {
+    approve(original, { approvedBy = "dashboard", suggested, reason } = {}) {
+        // An AI-inferred (Tier 2.5) approval always needs an attributed
+        // reason, unlike Tier 2's locator approval — the evidence here is a
+        // model's guess, not previously matched ground truth. Validated
+        // before any state (bulk-limit counter, pending/decisions ledger)
+        // is touched, so a missing/invalid reason leaves the store
+        // completely unchanged.
+        const why = ReviewLedger.cleanReason(reason);
+        if (!why) throw Object.assign(new Error("a reason of 1 to 500 characters is required"), { status: 400 });
         if (ReviewLedger.bulkLimitExceeded(approvedBy, path.dirname(this.decisionsPath))) {
             // Throw, never return a truthy object: callers treat any truthy result as an approval.
             throw Object.assign(new Error("approval rate limit exceeded"), { status: 429 });
@@ -525,13 +533,14 @@ class HealingTrust {
         const decision = {
             ...entry,
             decision: "approved",
+            reason: why,
             decidedAt: new Date().toISOString(),
             decidedBy: approvedBy,
             proposedAt: entry.firstSeen ?? null,
         };
         this._pushDecision(decision);
         ReviewLedger.append({
-            src: "t3", kind: "approve", actor: approvedBy, at: decision.decidedAt,
+            src: "t3", kind: "approve", actor: approvedBy, at: decision.decidedAt, reason: why,
             dwellMs: this._dwell(entry, approvedBy),
             proposedAt: decision.proposedAt, proposalId: null,
         }, path.dirname(this.decisionsPath));

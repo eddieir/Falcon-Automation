@@ -81,18 +81,18 @@ test("W-3: approve is refused when the shown suggestion differs from the pending
   await d.start();
   HealingTrust.recordPending({ original: "#old", suggested: "#new", description: "Save" });
 
-  const stale = await post(d.port, "/healing/approve", { original: "#old", suggested: "#other" });
+  const stale = await post(d.port, "/healing/approve", { reason: "test", original: "#old", suggested: "#other" });
   assert.equal(stale.statusCode, 404);
   assert.equal(HealingTrust.list().length, 1, "refused approval must leave the entry pending");
   assert.equal(HealingTrust.decisions.length, 0, "refused approval must not write a decision");
 
-  const missing = await post(d.port, "/healing/approve", { original: "#old" });
+  const missing = await post(d.port, "/healing/approve", { reason: "test", original: "#old" });
   assert.equal(missing.statusCode, 404);
-  const nonString = await post(d.port, "/healing/approve", { original: "#old", suggested: 5 });
+  const nonString = await post(d.port, "/healing/approve", { reason: "test", original: "#old", suggested: 5 });
   assert.equal(nonString.statusCode, 404);
   assert.equal(HealingTrust.list().length, 1);
 
-  const ok = await post(d.port, "/healing/approve", { original: "#old", suggested: "#new" });
+  const ok = await post(d.port, "/healing/approve", { reason: "test", original: "#old", suggested: "#new" });
   assert.equal(ok.statusCode, 200);
   assert.equal(ok.body.decision, "approved");
   assert.equal(HealingTrust.list().length, 0);
@@ -101,9 +101,9 @@ test("W-3: approve is refused when the shown suggestion differs from the pending
 test("W-3: HealingTrust.approve refuses a mismatched suggested value without state change", async (t) => {
   isolateHealing(t);
   HealingTrust.recordPending({ original: "#a", suggested: "#b", description: "x" });
-  assert.equal(HealingTrust.approve("#a", { suggested: "#c" }), null);
+  assert.equal(HealingTrust.approve("#a", { reason: "test", suggested: "#c" }), null);
   assert.equal(HealingTrust.list().length, 1);
-  assert.equal(HealingTrust.approve("#a", { suggested: "#b" }).decision, "approved");
+  assert.equal(HealingTrust.approve("#a", { reason: "test", suggested: "#b" }).decision, "approved");
 });
 
 test("W-5: start() never logs the dashboard token", async (t) => {

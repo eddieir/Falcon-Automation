@@ -1,7 +1,7 @@
 # Phase 18 architecture patch — revision 27 (ARCH-27)
 
-Base: architecture rev 2 plus the rev 3..rev 26 patches, at `7d2c1de` on `docs/phase-18-architecture`.
-Inputs: `docs/phase-18-w6t-conformance-results.md` (CONF-01, EXECUTED, PARTIAL), `docs/architecture/phase-18-rev26-patch.md` and `phase-18-rev26-edits.json` (B.5, IC3/IC5/FC8, section J), `docs/architecture/phase-18-rev25-patch.md` (table W6-T), `docs/security/phase-18-design-review-23.md` (SEC-24), `docs/phase-18-acceptance-criteria.json`, plus the owner decision recorded in the ARCH-27 task packet.
+Base: architecture rev 2 plus the rev 3..rev 26 patches, at `7d2c1de` on `docs/governance/phase-18-architecture`.
+Inputs: `docs/governance/phase-18-w6t-conformance-results.md` (CONF-01, EXECUTED, PARTIAL), `docs/architecture/phase-18-rev26-patch.md` and `phase-18-rev26-edits.json` (B.5, IC3/IC5/FC8, section J), `docs/architecture/phase-18-rev25-patch.md` (table W6-T), `docs/security/phase-18-design-review-23.md` (SEC-24), `docs/governance/phase-18-acceptance-criteria.json`, plus the owner decision recorded in the ARCH-27 task packet.
 Scope: design text only. No production source file, `package.json` script or workflow step is edited by rev 27. **Rev 27 executes nothing.**
 Machine-applicable edits: `docs/architecture/phase-18-rev27-edits.json`; this document is normative for intent.
 
@@ -417,7 +417,7 @@ No public surface change; no exit code added; precedence unchanged (`2 > 3 > 18 
 
 ## Section J — executed W6-T conformance gate (CONF-02), required before Security
 
-**SUPERSEDED BY REV 28 (ARCH-28, CONF-02): CONF-02 has EXECUTED and returned PARTIAL (`docs/phase-18-conf02-results.md`): a pass-through Proxy armed, FC1 and IC4 were not executed as independent rows, and F13/F14 were not created. The live gate is **CONF-03**, rev 28 section J, over 44 rows**
+**SUPERSEDED BY REV 28 (ARCH-28, CONF-02): CONF-02 has EXECUTED and returned PARTIAL (`docs/governance/phase-18-conf02-results.md`): a pass-through Proxy armed, FC1 and IC4 were not executed as independent rows, and F13/F14 were not created. The live gate is **CONF-03**, rev 28 section J, over 44 rows**
 
 CONF-01 is **superseded, not upgraded**. Rev 27 executes nothing; `CONF-02` and `W6T-GATE` stay NOT EXECUTED / NOT SATISFIED.
 

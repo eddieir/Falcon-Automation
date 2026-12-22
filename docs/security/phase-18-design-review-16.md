@@ -1,6 +1,6 @@
 # Phase 18 Security Design Re-review 16 (SEC-17)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `909d794` on `docs/phase-18-architecture` (architecture rev 2 plus the rev 3 to rev 17 patches).
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `909d794` on `docs/governance/phase-18-architecture` (architecture rev 2 plus the rev 3 to rev 17 patches).
 
 Scope: the complete revised Phase 18 design after OWNER-12 (Option C) and OWNER-13 (no production approval path). That means the rev 17 patch and its edits to the AC JSON, threat model, owner decisions, plan, traceability, architecture document and the rev 12 to rev 15 banners. It is checked against re-review 15 (SEC-16) and supersedes it.
 

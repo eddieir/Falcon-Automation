@@ -3,7 +3,7 @@
 /**
  * Phase 16 traceability (P16-AC-40). Run directly with `node --test`.
  *
- * The register (docs/phase-16-acceptance-criteria.json) must carry every id
+ * The register (docs/governance/phase-16-acceptance-criteria.json) must carry every id
  * P16-AC-01..42 and P16-AC-101..125 exactly once. Every row marked done or
  * partial must point at implementation paths that exist and at tests that are
  * registered as live test(...) calls in the named file. A done row needs real
@@ -17,7 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { root } = require("./helpers.cjs");
 
-const REGISTER_PATH = path.join(root, "docs", "phase-16-acceptance-criteria.json");
+const REGISTER_PATH = path.join(root, "docs", "governance", "phase-16-acceptance-criteria.json");
 const VERIFIED_BY = new Set(["test", "platform", "review"]);
 const STATUSES = new Set(["done", "partial", "planned"]);
 const idOf = (n) => `P16-AC-${String(n).padStart(2, "0")}`;

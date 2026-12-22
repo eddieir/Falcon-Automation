@@ -1,6 +1,6 @@
 # Phase 18 Architecture — Revision 3 Patch (normative addendum)
 
-Status: **DRAFT rev 3** pending SEC-04 re-review. This addendum is the architect's patch against [the architecture rev 2](phase-18-authenticated-pilots.md) and [the plan](../phase-18-plan.md) (plan edits are in the final part). **Where it conflicts with those documents, this patch wins.** It will be consolidated into a single document after the security re-review accepts it. Each block starts with a `--- REPLACE/APPEND ... ---` line naming the target section.
+Status: **DRAFT rev 3** pending SEC-04 re-review. This addendum is the architect's patch against [the architecture rev 2](phase-18-authenticated-pilots.md) and [the plan](../governance/phase-18-plan.md) (plan edits are in the final part). **Where it conflicts with those documents, this patch wins.** It will be consolidated into a single document after the security re-review accepts it. Each block starts with a `--- REPLACE/APPEND ... ---` line naming the target section.
 
 Addresses [SEC-03](../security/phase-18-design-review-2.md). Does not weaken any Must criterion or owner decision OD-01..OD-19. Open owner decisions: BLOCKER-1, OD-20 (filesystem allowlist for CI and dev containers), OD-21 (WebRTC exfiltration residual), OD-22 (default arming window), plus the residual-risk acceptance items. Spikes with mandated fallbacks: SPIKE-R (redirect hops), SPIKE-W (dedicated-worker interception).
 
@@ -386,7 +386,7 @@ Flags: **BLOCKER-1** (AC-033 vs AC-076 — owner must confirm the scoping; uncha
 **OD-12 — npm script and CI gate.** The `pilot` CI job runs `npm run test:pilot`, which is `playwright test --config=playwright.pilot.config.js` (ADR-0036), and adds steps that: assert zero `png`/`webm`/`zip`/`har` and no new files under `run/pilot-test-results/`, `reports/`, `allure-results/` and `test-results/` after the job; fail if `DEBUG` is set in the job environment; fail if the runner's filesystem type is outside the allowlist (a clear environment error, not a silent skip); run the approve step with `::add-mask::` emitted immediately after capturing fd 1 and with `set -x` off, and assert the token appears in no log line or artifact. GoogleSearchTest stays out of CI (AC-075).
 
 =====================================================================
-PLAN PATCH — docs/phase-18-plan.md
+PLAN PATCH — docs/governance/phase-18-plan.md
 =====================================================================
 
 --- REPLACE the status line (line 3) ---

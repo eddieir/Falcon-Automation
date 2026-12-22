@@ -1,5 +1,18 @@
 // @ts-check
 const { defineConfig, devices } = require("@playwright/test");
+const { optionalRequire } = require("./src/core/util/optionalRequire");
+
+// Allure is an optional package: without it the run goes on with the other reporters.
+function allureReporter() {
+    try {
+        optionalRequire("allure-playwright", "Allure reporting", require.resolve);
+        return [["allure-playwright"]];
+    } catch (error) {
+        if (error.code !== "FALCON_OPTIONAL_DEPENDENCY_MISSING") throw error;
+        process.stderr.write(`${error.message}\n`);
+        return [];
+    }
+}
 
 /**
  * Playwright configuration for Falcon's native test suite.
@@ -40,7 +53,7 @@ module.exports = defineConfig({
         // Machine-readable JSON (already used by test:e2e script)
         ["json", { outputFile: "reports/playwright-results.json" }],
         // Allure — generates files into allure-results/ for post-processing
-        ["allure-playwright"],
+        ...allureReporter(),
     ],
 
     use: {

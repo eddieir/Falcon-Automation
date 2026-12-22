@@ -17,13 +17,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Emits has_keys so a run with no provider keys shows the live-providers job
+  # as "skipped" instead of a green run that proved nothing. Only a boolean is
+  # exposed as an output; key values never leave this step. The job reads the
+  # environment secrets, so it carries the same main-only guard and environment.
+  keys:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: live-providers
+    timeout-minutes: 2
+    outputs:
+      has_keys: ${{ steps.detect.outputs.has_keys }}
+    steps:
+      - name: Detect provider keys
+        id: detect
+        env:
+          FALCON_LIVE_OPENAI_KEY: ${{ secrets.LIVE_OPENAI_API_KEY }}
+          FALCON_LIVE_ANTHROPIC_KEY: ${{ secrets.LIVE_ANTHROPIC_API_KEY }}
+          FALCON_LIVE_GEMINI_KEY: ${{ secrets.LIVE_GEMINI_API_KEY }}
+        run: |
+          if [ -n "${FALCON_LIVE_OPENAI_KEY:-}" ] || \
+             [ -n "${FALCON_LIVE_ANTHROPIC_KEY:-}" ] || \
+             [ -n "${FALCON_LIVE_GEMINI_KEY:-}" ]; then
+            echo "has_keys=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_keys=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No live provider keys configured; live-providers job will be skipped"
+          fi
+
   live-providers:
+    needs: keys
     runs-on: ubuntu-latest
     # Security: restrict to main so workflow_dispatch cannot be run from an
     # arbitrary branch/fork PR with access to the three billing-key secrets.
     # schedule already always runs on the default branch; this guard makes
     # that explicit and closes the workflow_dispatch gap (F1, issue #116).
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.keys.outputs.has_keys == 'true'
     # Second, independent gate: the LIVE_*_API_KEY secrets live in the
     # "live-providers" GitHub Environment (required reviewer, main-only
     # deployment branch policy), not in repository secrets, so a workflow

@@ -4,7 +4,7 @@ Date: 2026-10-15. Baseline: `main` at `2572e73`. Falcon facts come from the repo
 
 ## Falcon today (repository evidence)
 
-- Saved-plan replay and ordered journeys exist (`--save-plan`, `--plan`; docs/PHASE-PLANS.md). The plan has no digest and no approval binding.
+- Saved-plan replay and ordered journeys exist (`--save-plan`, `--plan`; docs/governance/PHASE-PLANS.md). The plan has no digest and no approval binding.
 - Healing recoveries stay pending until a person approves them in the dashboard; approval is a local click with no reviewer identity.
 - `src/core/parallel/ParallelSweep.js` can capture a context's `storageState` and clone it into sweep workers. There is no user-facing import or export, no role model and no auth-loss detection.
 - `src/core/parallel/ShardBundle.js` redacts error text through `Schemas.redactText`. There is no central evidence boundary across logs, reports, dashboard, screenshots, locator memory and provider prompts.

@@ -1,6 +1,6 @@
 # Phase 18 Security Design Confirmation 20 (SEC-21)
 
-Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `41af699` on `docs/phase-18-architecture` (rev 21 on top of `3763891`). Scope: focused confirmation of the rev 21 delta (`cdc75ee..41af699`). The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings. Status: **PARTIAL**. The design review stays PARTIAL until the implementation checker runs.
+Reviewer role: Security Engineer (`claude-opus-5-5`). Revision reviewed: `41af699` on `docs/governance/phase-18-architecture` (rev 21 on top of `3763891`). Scope: focused confirmation of the rev 21 delta (`cdc75ee..41af699`). The Security Engineer role is read-only; the coordinator saved this text from the reviewer's report in condensed form without changing findings. Status: **PARTIAL**. The design review stays PARTIAL until the implementation checker runs.
 
 **Verdict: BLOCK (design gate). Blockers: 0. Majors: 1 (M-24). Minors: 3 (m-76, m-77, m-78).** The block comes from one wrong row range; the fix is one edit. O-1, m-73, m-74 and m-68 are closed. m-75 is mostly closed but left one contradiction (m-77).
 

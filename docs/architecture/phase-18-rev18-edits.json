@@ -1,6 +1,6 @@
 {
  "schema": "phase-18-rev18-edits/1",
- "revision": "909d794 on docs/phase-18-architecture",
+ "revision": "909d794 on docs/governance/phase-18-architecture",
  "producedBy": "ARCH-18 rev 18 patch; apply with a script; prose is normative",
  "notes": [
   "Every 'old' string was asserted to occur exactly once in its target field or file at the stated revision.",
@@ -425,7 +425,7 @@
  },
  "docEdits": [
   {
-   "file": "docs/phase-18-plan.md",
+   "file": "docs/governance/phase-18-plan.md",
    "replace": [
     {
      "old": "4. Revision-bound, run-scoped, replay-protected approval for protected actions (18D).",
@@ -537,7 +537,7 @@
    "append": "\n\n## Rev 18 (ARCH-18) normative annotation, OWNER-13\n\nEvery occurrence in this file of ApprovalStore, ApprovalRecord, ApprovalCliWriter, PilotApprovalResolver, approve-action, emit-token-to, RunToken, RunTokenEmitter, LedgerLock, a ledger approval, an approvals or approval root, APPROVAL_REQUIRED, APPROVAL_MISMATCH, APPROVAL_STALE, APPROVAL_REPLAYED, an approved half, a tests-only executable for exit 0, PILOT_APPROVER, PILOT_APPROVAL_RUN_TOKEN, replay-protected approval, an approver string, a pty approval helper or exit 14 for a protected step is, unless it is explicitly marked live above, **unshipped design history deferred to 18P-PROTECTED-NONGET under OWNER-13**, or a **prohibition** that Phase 18 enforces. It is not a Phase 18 capability, obligation or claim. Phase 18 behaviour is detection and refusal only: a protected step is refused POLICY_PROTECTED_ACTION_UNSUPPORTED with exit 18 and a mandatory reason code, no approval object, ledger entry, token or audit-approval record is created anywhere, and no approvals root is created. This annotation is normative for this file and is enforced by the standing claims grep of rev 18 section F. Nothing here authorises implementation; Node 24 is UNVERIFIED (H-8).\n"
   },
   {
-   "file": "docs/phase-18-decision-traceability.md",
+   "file": "docs/governance/phase-18-decision-traceability.md",
    "replace": [
     {
      "old": "`neg-shard-protected-action` (extended: static pre-flight exit 14 before launch); `neg-shard-token-file-refused`; `neg-shard-approve-argv`; `run/approvals` absent on disk",
@@ -585,7 +585,7 @@
    "append": "\n\n## Rev 18 (ARCH-18) normative annotation, OWNER-13\n\nEvery occurrence in this file of ApprovalStore, ApprovalRecord, ApprovalCliWriter, PilotApprovalResolver, approve-action, emit-token-to, RunToken, RunTokenEmitter, LedgerLock, a ledger approval, an approvals or approval root, APPROVAL_REQUIRED, APPROVAL_MISMATCH, APPROVAL_STALE, APPROVAL_REPLAYED, an approved half, a tests-only executable for exit 0, PILOT_APPROVER, PILOT_APPROVAL_RUN_TOKEN, replay-protected approval, an approver string, a pty approval helper or exit 14 for a protected step is, unless it is explicitly marked live above, **unshipped design history deferred to 18P-PROTECTED-NONGET under OWNER-13**, or a **prohibition** that Phase 18 enforces. It is not a Phase 18 capability, obligation or claim. Phase 18 behaviour is detection and refusal only: a protected step is refused POLICY_PROTECTED_ACTION_UNSUPPORTED with exit 18 and a mandatory reason code, no approval object, ledger entry, token or audit-approval record is created anywhere, and no approvals root is created. This annotation is normative for this file and is enforced by the standing claims grep of rev 18 section F. Nothing here authorises implementation; Node 24 is UNVERIFIED (H-8).\n"
   },
   {
-   "file": "docs/phase-18-owner-decisions.md",
+   "file": "docs/governance/phase-18-owner-decisions.md",
    "replace": [
     {
      "old": "The remaining residual is an application that violates its declared behaviour; destructive GETs on allowed routes still depend on manifest authoring. Annotation (rev 16, OWNER-12): the protected-non-GET execution residual has no Phase 18 trigger under Option C; nothing is newly accepted and nothing is deleted. Annotation (rev 17): residual 21 now also covers exit 18 masking exits 17 and 1; the lostCoverage summary is written on those paths (11f.3). Nothing newly accepted.",
@@ -691,7 +691,7 @@
  ],
  "coverage": [
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[11].state",
    "token": "ApprovalStore",
    "editId": "oi-OD-24-Q1",
@@ -699,7 +699,7 @@
    "context": "or production mint function enables it; ApprovalStore.mintFixtureScoped is withdrawn. AC-051 "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[11].state",
    "token": "PilotApprovalResolver",
    "editId": "oi-OD-24-Q1",
@@ -707,7 +707,7 @@
    "context": "pproval authority that is injected into PilotApprovalResolver by the test harness, lives under tests/"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[12].state",
    "token": "approval root",
    "editId": "oi-OD-20-Q1",
@@ -715,7 +715,7 @@
    "context": "the operator guide must explain why the approval root requires durable storage (rev 10 sectio"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[12].state",
    "token": "APPROVAL_REQUIRED",
    "editId": "oi-OD-20-Q1",
@@ -723,7 +723,7 @@
    "context": "root; a missing approval history yields APPROVAL_REQUIRED and trust is never restored from anothe"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[14].state",
    "token": "ApprovalStore",
    "editId": "oi-OWNER-10-RESIDUAL",
@@ -731,7 +731,7 @@
    "context": " executing in the Falcon process before ApprovalStore's first statement, and that this is rea"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[14].state",
    "token": "exit 14",
    "editId": "oi-OWNER-10-RESIDUAL",
@@ -739,7 +739,7 @@
    "context": " gate refuses every unbranded approval (exit 14, fixture_approval_in_production_runtime"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[14].state",
    "token": "pty",
    "editId": "oi-OWNER-10-RESIDUAL",
@@ -747,7 +747,7 @@
    "context": "ad, process.binding, child_process or a pty from a new test file, and any edit to a"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[17].state",
    "token": "AC-094",
    "editId": "oi-R-9",
@@ -755,7 +755,7 @@
    "context": "wner confirmation: the positive half of AC-094 is automated but not CI-gated, so a reg"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[22].state",
    "token": "approve-action",
    "editId": "oi-18P-PROTECTED-NONGET",
@@ -763,7 +763,7 @@
    "context": ", the rev 13 section 9 hardening, the --approve-action and --emit-token-to flags, RunToken, Ru"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[22].state",
    "token": "emit-token-to",
    "editId": "oi-18P-PROTECTED-NONGET",
@@ -771,7 +771,7 @@
    "context": "9 hardening, the --approve-action and --emit-token-to flags, RunToken, RunTokenEmitter, Ledge"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[22].state",
    "token": "RunToken",
    "editId": "oi-18P-PROTECTED-NONGET",
@@ -779,7 +779,7 @@
    "context": "prove-action and --emit-token-to flags, RunToken, RunTokenEmitter, LedgerLock, the appro"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[22].state",
    "token": "RunToken",
    "editId": "oi-18P-PROTECTED-NONGET",
@@ -787,7 +787,7 @@
    "context": "on and --emit-token-to flags, RunToken, RunTokenEmitter, LedgerLock, the approvals root "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[22].state",
    "token": "LedgerLock",
    "editId": "oi-18P-PROTECTED-NONGET",
@@ -795,7 +795,7 @@
    "context": "en-to flags, RunToken, RunTokenEmitter, LedgerLock, the approvals root and its migration, "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".openItems[22].state",
    "token": "approvals root",
    "editId": "oi-18P-PROTECTED-NONGET",
@@ -803,7 +803,7 @@
    "context": "Token, RunTokenEmitter, LedgerLock, the approvals root and its migration, the approval-ledger "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[31].components",
    "token": "ApprovalStore",
    "editId": "ac-032",
@@ -811,7 +811,7 @@
    "context": "PlanDigest drift at step 11 + ApprovalStore invalidation"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[51].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "ac-052",
@@ -819,7 +819,7 @@
    "context": "No approval: `APPROVAL_REQUIRED`, zero clicks"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[52].requirement",
    "token": "APPROVAL_MISMATCH",
    "editId": "ac-053",
@@ -827,7 +827,7 @@
    "context": "target origin, action ID; any mismatch `APPROVAL_MISMATCH`"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[53].components",
    "token": "ApprovalStore",
    "editId": "ac-054",
@@ -835,7 +835,7 @@
    "context": "ApprovalStore staleness"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[54].components",
    "token": "ApprovalStore",
    "editId": "ac-055",
@@ -843,7 +843,7 @@
    "context": "ApprovalStore durable exclusive consumption across re"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[55].components",
    "token": "ApprovalStore",
    "editId": "ac-056",
@@ -851,7 +851,7 @@
    "context": "ApprovalStore lookup"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[56].requirement",
    "token": "approver",
    "editId": "ac-057",
@@ -859,7 +859,7 @@
    "context": "ion has one audit entry with timestamp, approver, digest, action, role, decision, code; "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[73].components",
    "token": "approved half",
    "editId": "ac-074",
@@ -867,7 +867,7 @@
    "context": "utcome and is never skipped; the AC-051 approved half (OWNER-12: the former AC-051 approved h"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[73].components",
    "token": "approved half",
    "editId": "ac-074",
@@ -875,7 +875,7 @@
    "context": "roved half (OWNER-12: the former AC-051 approved half is now the fixture-only internal eviden"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[73].components",
    "token": "approved half",
    "editId": "ac-074",
@@ -883,7 +883,7 @@
    "context": "thing here; OWNER-13: the former AC-051 approved half no longer exists as a Phase 18 test; th"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[73].components",
    "token": "tests-only executable",
    "editId": "ac-074",
@@ -891,7 +891,7 @@
    "context": "ion gate on Node 24 \u2014 in-process plus a tests-only executable for the exit codes \u2014 and is neither ski"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[73].components",
    "token": "exit 14",
    "editId": "ac-074",
@@ -899,7 +899,7 @@
    "context": " plan contains a protected step asserts exit 14 as its expected outcome and is never sk"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[82].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "ac-083",
@@ -907,7 +907,7 @@
    "context": "rd mode every protected step is refused APPROVAL_REQUIRED (exit 14) \u2014 statically bound protected "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[82].requirement",
    "token": "exit 14",
    "editId": "ac-083",
@@ -915,7 +915,7 @@
    "context": "cted step is refused APPROVAL_REQUIRED (exit 14) \u2014 statically bound protected actions b"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[83].requirement",
    "token": "approve-action",
    "editId": "ac-084",
@@ -923,7 +923,7 @@
    "context": "ion; and it fails on the existence of --approve-action or --emit-token-to anywhere under src/,"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[83].requirement",
    "token": "emit-token-to",
    "editId": "ac-084",
@@ -931,7 +931,7 @@
    "context": " the existence of --approve-action or --emit-token-to anywhere under src/, falcon.js, scripts"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[83].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "ac-084",
@@ -939,7 +939,7 @@
    "context": "otected action reached in CI is refused APPROVAL_REQUIRED exit 14; the static check resolves npm/"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[83].requirement",
    "token": "tests-only executable",
    "editId": "ac-084",
@@ -947,7 +947,7 @@
    "context": "ts/ and on any workflow invocation of a tests-only executable outside the test gate. This static chec"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[83].requirement",
    "token": "exit 14",
    "editId": "ac-084",
@@ -955,7 +955,7 @@
    "context": "ched in CI is refused APPROVAL_REQUIRED exit 14; the static check resolves npm/yarn/npx"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[84].requirement",
    "token": "approvals root",
    "editId": "ac-085",
@@ -963,7 +963,7 @@
    "context": "history \u2014 the resolved real path of the approvals root absent, which requires both realpath an"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[84].requirement",
    "token": "approvals root",
    "editId": "ac-085",
@@ -971,7 +971,7 @@
    "context": "oval_history_unverifiable; and when the approvals root is missing beneath a symlinked parent, "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[84].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "ac-085",
@@ -979,7 +979,7 @@
    "context": "present and an empty directory \u2014 yields APPROVAL_REQUIRED exit 14 and is never reconstructed from"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[84].requirement",
    "token": "exit 14",
    "editId": "ac-085",
@@ -987,7 +987,7 @@
    "context": "ty directory \u2014 yields APPROVAL_REQUIRED exit 14 and is never reconstructed from a recei"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[84].requirement",
    "token": "exit 14",
    "editId": "ac-085",
@@ -995,7 +995,7 @@
    "context": "nverifiable, and is never downgraded to exit 14; a dangling symlink at the root, where "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[84].requirement",
    "token": "pty",
    "editId": "ac-085",
@@ -1003,7 +1003,7 @@
    "context": "ve ENOENT, or the root present and an empty directory \u2014 yields APPROVAL_REQUIRED ex"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[84].requirement",
    "token": "pty",
    "editId": "ac-085",
@@ -1011,7 +1011,7 @@
    "context": "g; and a root that is present and non-empty but holds no verifiable chain, includin"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[84].components",
    "token": "approval root",
    "editId": "ac-085",
@@ -1019,7 +1019,7 @@
    "context": "y matrix; operator guide states why the approval root must be durable (OD-20-Q1 resolved by O"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[85].requirement",
    "token": "pty",
    "editId": "ac-086",
@@ -1027,7 +1027,7 @@
    "context": " for 2 to the 53 plus 1, 5000 for the empty string and for null, 5001 for true, 500"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[85].requirement",
    "token": "pty",
    "editId": "ac-086",
@@ -1035,7 +1035,7 @@
    "context": "inity, -Infinity, the string \"5\", the empty string, null, undefined, true, 2.5, an "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[88].requirement",
    "token": "APPROVAL_MISMATCH",
    "editId": "ac-089",
@@ -1043,7 +1043,7 @@
    "context": "iffers from the approved one is refused APPROVAL_MISMATCH exit 14"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[88].requirement",
    "token": "exit 14",
    "editId": "ac-089",
@@ -1051,7 +1051,7 @@
    "context": "proved one is refused APPROVAL_MISMATCH exit 14"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "ApprovalStore",
    "editId": "ac-090",
@@ -1059,7 +1059,7 @@
    "context": "e.json or any workflow requires it, the ApprovalStore constructor accepts no authority, sourc"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "ApprovalStore",
    "editId": "ac-090",
@@ -1067,7 +1067,7 @@
    "context": ", reason fixture_approval_non_loopback. ApprovalStore.mintFixtureScoped and FALCON_PILOT_TEST"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "ApprovalStore",
    "editId": "ac-090",
@@ -1075,7 +1075,7 @@
    "context": "dule-private WeakSet registered only by ApprovalStore's private verified-consumption path, wi"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "ApprovalStore",
    "editId": "ac-090",
@@ -1083,7 +1083,7 @@
    "context": "eezes the approval and its binding, and ApprovalStore exposes no writer or mint surface of an"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "approve-action",
    "editId": "ac-090",
@@ -1091,7 +1091,7 @@
    "context": "LCON_PILOT_TEST_RUNNER are withdrawn; --approve-action and --emit-token-to still refuse exit 1"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "approve-action",
    "editId": "ac-090",
@@ -1099,7 +1099,7 @@
    "context": "oken-to still refuse exit 1 in CI and --approve-action requires a TTY, both as accident guards"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "approve-action",
    "editId": "ac-090",
@@ -1107,7 +1107,7 @@
    "context": " only through falcon.js's interactive --approve-action path, which requires tty.isatty on fds "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "emit-token-to",
    "editId": "ac-090",
@@ -1115,7 +1115,7 @@
    "context": "R are withdrawn; --approve-action and --emit-token-to still refuse exit 1 in CI and --approve"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "ac-090",
@@ -1123,7 +1123,7 @@
    "context": "any non-loopback destination is refused APPROVAL_REQUIRED exit 14, reason fixture_approval_non_lo"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "ac-090",
@@ -1131,7 +1131,7 @@
    "context": "nally refuses every unbranded approval (APPROVAL_REQUIRED exit 14, fixture_approval_in_production"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "exit 14",
    "editId": "ac-090",
@@ -1139,7 +1139,7 @@
    "context": "nding and a serialised copy is refused (exit 14, fixture_approval_not_live). Consumptio"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "exit 14",
    "editId": "ac-090",
@@ -1147,7 +1147,7 @@
    "context": "estination is refused APPROVAL_REQUIRED exit 14, reason fixture_approval_non_loopback. "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].requirement",
    "token": "exit 14",
    "editId": "ac-090",
@@ -1155,7 +1155,7 @@
    "context": "y unbranded approval (APPROVAL_REQUIRED exit 14, fixture_approval_in_production_runtime"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].components",
    "token": "ApprovalStore",
    "editId": "ac-090",
@@ -1163,7 +1163,7 @@
    "context": "ccepted-with-owner-decision, OWNER-09); ApprovalStore closure-held ledger registry + isLedger"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].components",
    "token": "PilotApprovalResolver",
    "editId": "ac-090",
@@ -1171,7 +1171,7 @@
    "context": "PilotApprovalResolver injection seam + tests/pilot/approval/F"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[89].components",
    "token": "ApprovalCliWriter",
    "editId": "ac-090",
@@ -1179,7 +1179,7 @@
    "context": "registry + isLedgerApproval predicate + ApprovalCliWriter + PilotFixtureServer.isFixtureServer (r"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "ApprovalStore",
    "editId": "pre-existing-deferred",
@@ -1187,7 +1187,7 @@
    "context": "ph contains no fs, fs/promises, SafeFs, ApprovalStore, AuditLog, RunToken or child_process mo"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "RunToken",
    "editId": "pre-existing-deferred",
@@ -1195,7 +1195,7 @@
    "context": "mises, SafeFs, ApprovalStore, AuditLog, RunToken or child_process module, no src/ or scr"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "pre-existing-deferred",
@@ -1203,7 +1203,7 @@
    "context": "e listener array intact. Any failure is APPROVAL_REQUIRED exit 14, fixture_server_repurposed. A h"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "pre-existing-deferred",
@@ -1211,7 +1211,7 @@
    "context": "lure rather than a pass. Any failure is APPROVAL_REQUIRED exit 14, fixture_server_repurposed. Fur"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "exit 14",
    "editId": "pre-existing-deferred",
@@ -1219,7 +1219,7 @@
    "context": "ntact. Any failure is APPROVAL_REQUIRED exit 14, fixture_server_repurposed. A handler w"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "exit 14",
    "editId": "pre-existing-deferred",
@@ -1227,7 +1227,7 @@
    "context": " pass. Any failure is APPROVAL_REQUIRED exit 14, fixture_server_repurposed. Further run"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "exit 14",
    "editId": "pre-existing-deferred",
@@ -1235,7 +1235,7 @@
    "context": " and never as fixture_server_repurposed exit 14. It further captures an enumerated set "
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "pty",
    "editId": "pre-existing-deferred",
@@ -1243,7 +1243,7 @@
    "context": "ing, child_process, worker_threads or a pty from a new or edited test file, and any"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[91].requirement",
    "token": "pty",
    "editId": "pre-existing-deferred",
@@ -1251,7 +1251,7 @@
    "context": "er refusal under both piped stdio and a pty, the runtime mint scan that calls every"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "ApprovalStore",
    "editId": "pre-existing-deferred",
@@ -1259,7 +1259,7 @@
    "context": "hip in a module-private WeakSet held in ApprovalStore's closure, whose add and has are captur"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "ApprovalStore",
    "editId": "pre-existing-deferred",
@@ -1267,7 +1267,7 @@
    "context": "d, and registration happens only inside ApprovalStore's private verified-consumption path aft"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "ApprovalStore",
    "editId": "pre-existing-deferred",
@@ -1275,7 +1275,7 @@
    "context": "NAL_ERROR exit 18, approval_not_sealed. ApprovalStore exposes no writer; the interactive ledg"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "approve-action",
    "editId": "pre-existing-deferred",
@@ -1283,7 +1283,7 @@
    "context": "not_entry), reached only by falcon.js --approve-action after falcon.js asserts it is itself th"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "ledger approval",
    "editId": "pre-existing-deferred",
@@ -1291,7 +1291,7 @@
    "context": "No production code distinguishes a ledger approval from any other object by a scope string"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "approvals root",
    "editId": "pre-existing-deferred",
@@ -1299,7 +1299,7 @@
    "context": "cal path, manifest digest, build id and approvals root real path is rendered before the challe"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "pre-existing-deferred",
@@ -1307,7 +1307,7 @@
    "context": "time-built gate it is refused outright (APPROVAL_REQUIRED exit 14, fixture_approval_in_production"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "pre-existing-deferred",
@@ -1315,7 +1315,7 @@
    "context": " never present on the object; otherwise APPROVAL_REQUIRED exit 14. Captured net intrinsics authen"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "exit 14",
    "editId": "pre-existing-deferred",
@@ -1323,7 +1323,7 @@
    "context": " is refused outright (APPROVAL_REQUIRED exit 14, fixture_approval_in_production_runtime"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].requirement",
    "token": "exit 14",
    "editId": "pre-existing-deferred",
@@ -1331,7 +1331,7 @@
    "context": "the object; otherwise APPROVAL_REQUIRED exit 14. Captured net intrinsics authenticate n"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].components",
    "token": "ApprovalStore",
    "editId": "pre-existing-deferred",
@@ -1339,7 +1339,7 @@
    "context": "ApprovalStore closure-held ledger WeakSet with captur"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[92].components",
    "token": "approve-action",
    "editId": "pre-existing-deferred",
@@ -1347,7 +1347,7 @@
    "context": "freeze + gate-side capability WeakMap + approve-action.js entry-only interactive writer with b"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].id",
    "token": "AC-094",
    "editId": "ac-094",
@@ -1355,7 +1355,7 @@
    "context": "P18-AC-094"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "approve-action",
    "editId": "ac-094",
@@ -1363,7 +1363,7 @@
    "context": "ode to src/: it spawns node falcon.js --approve-action under a pty against a hermetic loopback"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "approvals root",
    "editId": "ac-094",
@@ -1371,7 +1371,7 @@
    "context": "th, manifest digest, falconBuild id and approvals root real path \u2014 types the generated challen"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "approvals root",
    "editId": "ac-094",
@@ -1379,7 +1379,7 @@
    "context": "ing pty-approve; the helper refuses any approvals root or audit root whose real path is not un"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "approvals root",
    "editId": "ac-094",
@@ -1387,7 +1387,7 @@
    "context": "4 walker; pointing it at the repository approvals root must be refused; removing the first-sta"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "APPROVAL_REQUIRED",
    "editId": "ac-094",
@@ -1395,7 +1395,7 @@
    "context": " entry, then asserts that replay yields APPROVAL_REQUIRED exit 14 and that each of the eight sing"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "exit 14",
    "editId": "ac-094",
@@ -1403,7 +1403,7 @@
    "context": "ts that replay yields APPROVAL_REQUIRED exit 14 and that each of the eight single-field"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "exit 14",
    "editId": "ac-094",
@@ -1411,7 +1411,7 @@
    "context": "ngle-field binding substitutions yields exit 14, removes all approval state in teardown"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "pty",
    "editId": "ac-094",
@@ -1419,7 +1419,7 @@
    "context": "node falcon.js --approve-action under a pty against a hermetic loopback fixture, wi"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "pty",
    "editId": "ac-094",
@@ -1427,7 +1427,7 @@
    "context": "ated challenge exactly once through the pty, asserts exit 0 and exactly one verifyi"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "pty",
    "editId": "ac-094",
@@ -1435,7 +1435,7 @@
    "context": "list must each make the test fail.. The pty helper cannot run in CI by structure, a"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "pty",
    "editId": "ac-094",
@@ -1443,7 +1443,7 @@
    "context": "at reaches that directory or the string pty-approve; the helper refuses any approva"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].requirement",
    "token": "pty",
    "editId": "ac-094",
@@ -1451,7 +1451,7 @@
    "context": " GITHUB_ variables are stripped, throws pty_helper_refused_in_ci if its own environ"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[93].components",
    "token": "pty",
    "editId": "ac-094",
@@ -1459,7 +1459,7 @@
    "context": "eractive-path.test.js + tests/pilot/bin/pty-approve.cjs + the 18F pilot-manual proj"
   },
   {
-   "source": "docs/phase-18-acceptance-criteria.json",
+   "source": "docs/governance/phase-18-acceptance-criteria.json",
    "locator": ".criteria[94].components",
    "token": "ApprovalStore",
    "editId": "ac-095",
@@ -1467,7 +1467,7 @@
    "context": "capture block of rev 13 section 7a.1 in ApprovalStore.js, PilotActionGate.js and PilotFixture"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L3",
    "token": "RunToken",
    "editId": "plan-status-banner",
@@ -1475,7 +1475,7 @@
    "context": "he approval writer, the approval flags, RunToken, RunTokenEmitter, LedgerLock, AC-092, A"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L3",
    "token": "RunToken",
    "editId": "plan-status-banner",
@@ -1483,7 +1483,7 @@
    "context": "l writer, the approval flags, RunToken, RunTokenEmitter, LedgerLock, AC-092, AC-093 and "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L3",
    "token": "LedgerLock",
    "editId": "plan-status-banner",
@@ -1491,7 +1491,7 @@
    "context": "roval flags, RunToken, RunTokenEmitter, LedgerLock, AC-092, AC-093 and (pending owner conf"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L12",
    "token": "replay-protected",
    "editId": "plan-sec1-item4",
@@ -1499,7 +1499,7 @@
    "context": "4. Revision-bound, run-scoped, replay-protected approval for protected actions (18D). "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L28",
    "token": "approvals root",
    "editId": "plan-18E-row",
@@ -1507,7 +1507,7 @@
    "context": "10 adds: per-root filesystem admission (approvals root refuses tmpfs, exit 18 approvals_root_n"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L28",
    "token": "pty",
    "editId": "plan-18E-row",
@@ -1515,7 +1515,7 @@
    "context": "s_root_not_durable); rev 12 adds: the empty-root, dangling-symlink and non-empty-wi"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L28",
    "token": "pty",
    "editId": "plan-18E-row",
@@ -1523,7 +1523,7 @@
    "context": " empty-root, dangling-symlink and non-empty-without-chain rows of the AC-085 matrix"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "ApprovalStore",
    "editId": "plan-18D-row",
@@ -1531,7 +1531,7 @@
    "context": "| 18D | `src/core/pilot/approval/{ApprovalStore,ApprovalRecord,AuditLog,Binding,RunToke"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "ApprovalStore",
    "editId": "plan-18D-row",
@@ -1539,7 +1539,7 @@
    "context": "lock and its load-time assertion across ApprovalStore.js, PilotActionGate.js and PilotFixture"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "ApprovalRecord",
    "editId": "plan-18D-row",
@@ -1547,7 +1547,7 @@
    "context": "`src/core/pilot/approval/{ApprovalStore,ApprovalRecord,AuditLog,Binding,RunToken}.js`; edits `"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "approve-action",
    "editId": "plan-18D-row",
@@ -1555,7 +1555,7 @@
    "context": "; edits `falcon.js` (approval flags (`--approve-action`, `--emit-token-to`; `--approval-run-to"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "approve-action",
    "editId": "plan-18D-row",
@@ -1563,7 +1563,7 @@
    "context": "0; rev 12 adds: src/core/pilot/approval/approve-action.js (entry-only interactive writer), the"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "approve-action",
    "editId": "plan-18D-row",
@@ -1571,7 +1571,7 @@
    "context": " rev 17 (OWNER-13): **DEFERRED to 18P - approve-action.js, the falcon.js --approve-action and "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "approve-action",
    "editId": "plan-18D-row",
@@ -1579,7 +1579,7 @@
    "context": "8P - approve-action.js, the falcon.js --approve-action and --emit-token-to flags, RunToken, Ru"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "emit-token-to",
    "editId": "plan-18D-row",
@@ -1587,7 +1587,7 @@
    "context": "(approval flags (`--approve-action`, `--emit-token-to`; `--approval-run-token=` never ships))"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "emit-token-to",
    "editId": "plan-18D-row",
@@ -1595,7 +1595,7 @@
    "context": "s, the falcon.js --approve-action and --emit-token-to flags, RunToken, RunTokenEmitter, Ledge"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "RunToken",
    "editId": "plan-18D-row",
@@ -1603,7 +1603,7 @@
    "context": "alStore,ApprovalRecord,AuditLog,Binding,RunToken}.js`; edits `falcon.js` (approval flags"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "RunToken",
    "editId": "plan-18D-row",
@@ -1611,7 +1611,7 @@
    "context": "prove-action and --emit-token-to flags, RunToken, RunTokenEmitter, LedgerLock, the appro"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "RunToken",
    "editId": "plan-18D-row",
@@ -1619,7 +1619,7 @@
    "context": "on and --emit-token-to flags, RunToken, RunTokenEmitter, LedgerLock, the approvals root "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "LedgerLock",
    "editId": "plan-18D-row",
@@ -1627,7 +1627,7 @@
    "context": "en-to flags, RunToken, RunTokenEmitter, LedgerLock, the approvals root and its migration, "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "approvals root",
    "editId": "plan-18D-row",
@@ -1635,7 +1635,7 @@
    "context": "Token, RunTokenEmitter, LedgerLock, the approvals root and its migration, AC-092, AC-093; m-51"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "AC-094",
    "editId": "plan-18D-row",
@@ -1643,7 +1643,7 @@
    "context": "js and tests/pilot/bin/pty-approve.cjs (AC-094, local/manual), tests/unit/pilot/pilot-"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "pty",
    "editId": "plan-18D-row",
@@ -1651,7 +1651,7 @@
    "context": "active-path.test.js and tests/pilot/bin/pty-approve.cjs (AC-094, local/manual), tes"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L32",
    "token": "PilotApprovalResolver",
    "editId": "plan-18D-row",
@@ -1659,7 +1659,7 @@
    "context": "caps` | 18B, 18C | \u2014; rev 10 adds: the `PilotApprovalResolver` injection seam, `tests/pilot/approval/"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L33",
    "token": "AC-094",
    "editId": "plan-18F-row",
@@ -1667,7 +1667,7 @@
    "context": "roject and test:pilot-manual script for AC-094, excluded from ci.yml; the \"use strict\""
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L33",
    "token": "pty",
    "editId": "plan-18F-row",
@@ -1675,7 +1675,7 @@
    "context": "ring tests/pilot/manual/ and the string pty-approve | "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L63",
    "token": "APPROVAL_REQUIRED",
    "editId": "plan-rollback-18D",
@@ -1683,7 +1683,7 @@
    "context": "l store, protected actions refuse with `APPROVAL_REQUIRED` \u2014 fail closed, never permit. | "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L76",
    "token": "APPROVAL_REQUIRED",
    "editId": "plan-rollback-rev2-18D",
@@ -1691,7 +1691,7 @@
    "context": "on disk; protected actions then refuse `APPROVAL_REQUIRED`. Run tokens become inert. | "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L100",
    "token": "PILOT_APPROVAL",
    "editId": "plan-migration-envkeys",
@@ -1699,7 +1699,7 @@
    "context": "OT_ROLE_*_PASSWORD`, `PILOT_APPROVER`, `PILOT_APPROVAL_RUN_TOKEN`. "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L110",
    "token": "RunToken",
    "editId": "plan-18P-section",
@@ -1707,7 +1707,7 @@
    "context": "interactive writer, the approval flags, RunToken, RunTokenEmitter, LedgerLock, the appro"
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L110",
    "token": "RunToken",
    "editId": "plan-18P-section",
@@ -1715,7 +1715,7 @@
    "context": "e writer, the approval flags, RunToken, RunTokenEmitter, LedgerLock, the approvals root "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L110",
    "token": "LedgerLock",
    "editId": "plan-18P-section",
@@ -1723,7 +1723,7 @@
    "context": "roval flags, RunToken, RunTokenEmitter, LedgerLock, the approvals root and its migration, "
   },
   {
-   "source": "docs/phase-18-plan.md",
+   "source": "docs/governance/phase-18-plan.md",
    "locator": "L110",
    "token": "approvals root",
    "editId": "plan-18P-section",
@@ -1867,7 +1867,7 @@
    "context": " owner requirements are integrated: the AC-094 interactive-path test, the named runtim"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L11",
    "token": "exit 14",
    "editId": "trace-D3",
@@ -1875,7 +1875,7 @@
    "context": "ed-action` (extended: static pre-flight exit 14 before launch); `neg-shard-token-file-r"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "approved half",
    "editId": "trace-D4",
@@ -1883,7 +1883,7 @@
    "context": " non-frozen --case value)`, and `AC-051 approved half (OWNER-12: the former AC-051 approved h"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "approved half",
    "editId": "trace-D4",
@@ -1891,7 +1891,7 @@
    "context": "roved half (OWNER-12: the former AC-051 approved half is now the fixture-only internal eviden"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "approved half",
    "editId": "trace-D4",
@@ -1899,7 +1899,7 @@
    "context": "stated under R-8. OWNER-13: the former \"approved half\" test is deferred with the approval mac"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "tests-only executable",
    "editId": "trace-D4",
@@ -1907,7 +1907,7 @@
    "context": "lus a direct workflow invocation of the tests-only executable and a non-frozen --case value)`, and `A"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "tests-only executable",
    "editId": "trace-D4",
@@ -1915,7 +1915,7 @@
    "context": "ion gate: in-process injection plus the tests-only executable for exit 0 and exit 14`. OD-24-Q1 resol"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "exit 14",
    "editId": "trace-D4",
@@ -1923,7 +1923,7 @@
    "context": "umption against a non-loopback origin \u2192 exit 14 fixture_approval_non_loopback; proxy pr"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "exit 14",
    "editId": "trace-D4",
@@ -1931,7 +1931,7 @@
    "context": "resent \u2192 exit 18; serialised approval \u2192 exit 14 fixture_approval_not_live; second resol"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "exit 14",
    "editId": "trace-D4",
@@ -1939,7 +1939,7 @@
    "context": "he tests-only executable for exit 0 and exit 14`. OD-24-Q1 resolved by OWNER-09; mintFi"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "AC-094",
    "editId": "trace-D4",
@@ -1947,7 +1947,7 @@
    "context": "t 1 with the run/ digest set unchanged; AC-094 (new); the named runtime cases L1-L16 ("
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "AC-094",
    "editId": "trace-D4",
@@ -1955,7 +1955,7 @@
    "context": " under piped stdio and under a pty; the AC-094 interactive-path pty test with its seve"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "pty",
    "editId": "trace-D4",
@@ -1963,7 +1963,7 @@
    "context": "a-9c each under piped stdio and under a pty; the AC-094 interactive-path pty test w"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L12",
    "token": "pty",
    "editId": "trace-D4",
@@ -1971,7 +1971,7 @@
    "context": "nder a pty; the AC-094 interactive-path pty test with its seven inversions`. Note a"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L13",
    "token": "approvals root",
    "editId": "trace-D5",
@@ -1979,7 +1979,7 @@
    "context": "run per root, plus a case asserting the approvals root refuses a tmpfs id that the auth root a"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L13",
    "token": "APPROVAL_REQUIRED",
    "editId": "trace-D5",
@@ -1987,7 +1987,7 @@
    "context": "ed per root; missing approval history \u2192 APPROVAL_REQUIRED exit 14 with no reconstruction from any"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L13",
    "token": "exit 14",
    "editId": "trace-D5",
@@ -1995,7 +1995,7 @@
    "context": "ng approval history \u2192 APPROVAL_REQUIRED exit 14 with no reconstruction from any source,"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L13",
    "token": "exit 14",
    "editId": "trace-D5",
@@ -2003,7 +2003,7 @@
    "context": "m 3): root ENOENT or no ledger object \u2192 exit 14 with a genesis entry on fresh initialis"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L13",
    "token": "pty",
    "editId": "trace-D5",
@@ -2011,7 +2011,7 @@
    "context": "realpath and lstat both ENOENT, or an empty root; a dangling symlink is exit 18 app"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L13",
    "token": "pty",
    "editId": "trace-D5",
@@ -2019,7 +2019,7 @@
    "context": "exit 18 approvals_root_symlink; a non-empty root with no verifiable chain, includin"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L46",
    "token": "approved half",
    "editId": "trace-flag-1",
@@ -2027,7 +2027,7 @@
    "context": "1. **D4 makes AC-051's approved half untestable in CI under a strict reading"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L50",
    "token": "exit 14",
    "editId": "trace-flag-5",
@@ -2035,7 +2035,7 @@
    "context": "5. **D3's exit 14 plus D10's accepted \"exit 14 may outran"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L50",
    "token": "exit 14",
    "editId": "trace-flag-5",
@@ -2043,7 +2043,7 @@
    "context": "5. **D3's exit 14 plus D10's accepted \"exit 14 may outrank ordinary failure\"** means a"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L62",
    "token": "approve-action",
    "editId": "phase-18-decision-traceability-append",
@@ -2051,7 +2051,7 @@
    "context": "ture approval refuses a launch proxy; --approve-action also requires a TTY. The environment-va"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L64",
    "token": "APPROVAL_MISMATCH",
    "editId": "phase-18-decision-traceability-append",
@@ -2059,7 +2059,7 @@
    "context": "y atomically before dispatch, refusing `APPROVAL_MISMATCH` (`heal_changed_classified_element`, ex"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L64",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2067,7 +2067,7 @@
    "context": "CH` (`heal_changed_classified_element`, exit 14) | 18B | `neg-c02-no-lowering` addition"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L64",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2075,7 +2075,7 @@
    "context": " the actionability wait is refused with exit 14 and zero requests; inversion removes th"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L72",
    "token": "approvals root",
    "editId": "phase-18-decision-traceability-append",
@@ -2083,7 +2083,7 @@
    "context": "r-root admission; tmpfs refused for the approvals root). "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L75",
    "token": "tests-only executable",
    "editId": "phase-18-decision-traceability-append",
@@ -2091,7 +2091,7 @@
    "context": "- Flagged item 11: The tests-only executable is not named by any package script, but"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L89",
    "token": "ApprovalStore",
    "editId": "phase-18-decision-traceability-append",
@@ -2099,7 +2099,7 @@
    "context": "use a test may legitimately open a real ApprovalStore at a temporary root. The closure depend"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L89",
    "token": "ApprovalStore",
    "editId": "phase-18-decision-traceability-append",
@@ -2107,7 +2107,7 @@
    "context": "ry root. The closure depends equally on ApprovalStore having no writer and on the ledger writ"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L98",
    "token": "pty",
    "editId": "phase-18-decision-traceability-append",
@@ -2115,7 +2115,7 @@
    "context": " must run under piped stdio and under a pty | 18D | cases 9a, 9b, 9c of rev 12 sect"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L101",
    "token": "pty",
    "editId": "phase-18-decision-traceability-append",
@@ -2123,7 +2123,7 @@
    "context": "quire realpath and lstat ENOENT or an empty root; a dangling symlink is exit 18; an"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L124",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2131,7 +2131,7 @@
    "context": ", build, run token), one per sub-case | exit 14 each | relax one compare \u2192 that sub-cas"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L126",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2139,7 +2139,7 @@
    "context": " gate presented an unbranded approval | exit 14 `fixture_approval_in_production_runtime"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L127",
    "token": "pty",
    "editId": "phase-18-decision-traceability-append",
@@ -2147,7 +2147,7 @@
    "context": "9c **each under piped stdio and under a pty** | refusals as named; no ledger entry;"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L134",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2155,7 +2155,7 @@
    "context": "| F1 | plain duck-typed server | exit 14 `fixture_approval_server_untrusted` | "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L139",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2163,7 +2163,7 @@
    "context": " of the approval | no `WeakMap` entry \u2192 exit 14 `fixture_approval_not_live` | "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L141",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2171,7 +2171,7 @@
    "context": ".0.0.0` bind; `::ffff:127.0.0.1` bind | exit 14 `fixture_approval_non_loopback` | "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L142",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2179,7 +2179,7 @@
    "context": "ng to `127.0.0.1`) admitted; all others exit 14 | "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L144",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2187,7 +2187,7 @@
    "context": "ing and lease triple | value unchanged; exit 14 | "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L145",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2195,7 +2195,7 @@
    "context": "(closes SEC-11's UNVERIFIED (a) item) | exit 14 each | "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L150",
    "token": "approve-action",
    "editId": "phase-18-decision-traceability-append",
@@ -2203,7 +2203,7 @@
    "context": "o workflow reaches an approve flag, the approve-action module, a token key, a token file or an"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L151",
    "token": "AC-094",
    "editId": "phase-18-decision-traceability-append",
@@ -2211,7 +2211,7 @@
    "context": "strict\".` **New item 18**: `Running the AC-094 pty test in CI would make an approve fl"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L151",
    "token": "pty",
    "editId": "phase-18-decision-traceability-append",
@@ -2219,7 +2219,7 @@
    "context": ".` **New item 18**: `Running the AC-094 pty test in CI would make an approve flag w"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L164",
    "token": "pty",
    "editId": "phase-18-decision-traceability-append",
@@ -2227,7 +2227,7 @@
    "context": "h shows POST converted to GET with an empty body). Corrected in rev 13 section 7g.0"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L174",
    "token": "approve-action",
    "editId": "phase-18-decision-traceability-append",
@@ -2235,7 +2235,7 @@
    "context": " 6b.2(1) as \"not reachable by require\"; approve-action.js must itself run the literal-argv all"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L174",
    "token": "approve-action",
    "editId": "phase-18-decision-traceability-append",
@@ -2243,7 +2243,7 @@
    "context": " 18F walker must treat any reference to approve-action.js, any vm or Module.wrap use on it, or"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L176",
    "token": "approvals root",
    "editId": "phase-18-decision-traceability-append",
@@ -2251,7 +2251,7 @@
    "context": "I or GITHUB_ACTIONS set; it refuses any approvals root not under the os.tmpdir() root the test"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L176",
    "token": "AC-094",
    "editId": "phase-18-decision-traceability-append",
@@ -2259,7 +2259,7 @@
    "context": "elper with CI=true throws | 18D / 18F | AC-094 as amended: the AC-084 walker reachabil"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L176",
    "token": "pty",
    "editId": "phase-18-decision-traceability-append",
@@ -2267,7 +2267,7 @@
    "context": "ils if any CI-reachable module requires pty-approve.cjs; add a CI case that requiri"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L176",
    "token": "pty",
    "editId": "phase-18-decision-traceability-append",
@@ -2275,7 +2275,7 @@
    "context": "`tests/pilot/manual/**` and the string `pty-approve`; the tmpdir-root refusal; the "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L230",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2283,7 +2283,7 @@
    "context": "PILOT_INTERNAL_ERROR exit 18 and not as exit 14 | "
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L244",
    "token": "exit 14",
    "editId": "phase-18-decision-traceability-append",
@@ -2291,7 +2291,7 @@
    "context": " `ServerResponse.prototype` and expects exit 14; F25 on `OutgoingMessage.prototype.end`"
   },
   {
-   "source": "docs/phase-18-decision-traceability.md",
+   "source": "docs/governance/phase-18-decision-traceability.md",
    "locator": "L268",
    "token": "tests-only executable",
    "editId": "phase-18-decision-traceability-append",
@@ -2299,7 +2299,7 @@
    "context": "ng a protected action and D4 required a tests-only executable reaching exit 0, together implying a pr"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L3",
    "token": "AC-094",
    "editId": "phase-18-owner-decisions-append",
@@ -2307,7 +2307,7 @@
    "context": "integrates four owner requirements (the AC-094 interactive-path test, the named runtim"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L3",
    "token": "pty",
    "editId": "phase-18-owner-decisions-append",
@@ -2315,7 +2315,7 @@
    "context": "without requesting a decision: R-9 (the pty test is local/manual because CI would f"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L30",
    "token": "APPROVAL_REQUIRED",
    "editId": "phase-18-owner-decisions-append",
@@ -2323,7 +2323,7 @@
    "context": "e or approval-bearing) step is refused `APPROVAL_REQUIRED` (exit 14) in a shard, and a run token "
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L30",
    "token": "exit 14",
    "editId": "phase-18-owner-decisions-append",
@@ -2331,7 +2331,7 @@
    "context": "g) step is refused `APPROVAL_REQUIRED` (exit 14) in a shard, and a run token present in"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L40",
    "token": "approver",
    "editId": "phase-18-owner-decisions-append",
@@ -2339,7 +2339,7 @@
    "context": " not an authentication of a person (the approver string is a non-secret run-scoped label"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L41",
    "token": "approver",
    "editId": "phase-18-owner-decisions-append",
@@ -2347,7 +2347,7 @@
    "context": "hey run only interactively with a human approver. "
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L74",
    "token": "approver",
    "editId": "phase-18-owner-decisions-append",
@@ -2355,7 +2355,7 @@
    "context": "the token TTL and wall-clock trust. The approver string is not authentication. "
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L82",
    "token": "approvals root",
    "editId": "phase-18-owner-decisions-append",
@@ -2363,7 +2363,7 @@
    "context": "11. **Mixing builds against one approvals root.** "
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L96",
    "token": "ApprovalStore",
    "editId": "od-residual-24",
@@ -2371,7 +2371,7 @@
    "context": " executing in the Falcon process before ApprovalStore's first statement, and that it is reach"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L98",
    "token": "ledger approval",
    "editId": "od-residual-25-and-25a",
@@ -2379,7 +2379,7 @@
    "context": "2 item 4).** The only path to a branded ledger approval is an interactive approval at a real te"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L98",
    "token": "pty",
    "editId": "od-residual-25-and-25a",
@@ -2387,7 +2387,7 @@
    "context": "o types it, or an actor who allocates a pty in a child process, is an approver by d"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L98",
    "token": "approver",
    "editId": "od-residual-25-and-25a",
@@ -2395,7 +2395,7 @@
    "context": "locates a pty in a child process, is an approver by definition \u2014 the same residual alrea"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L100",
    "token": "exit 14",
    "editId": "od-residual-26",
@@ -2403,7 +2403,7 @@
    "context": " gate refuses every unbranded approval (exit 14), so the fixture branch is never evalua"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L118",
    "token": "exit 14",
    "editId": "phase-18-owner-decisions-append",
@@ -2411,7 +2411,7 @@
    "context": "ation and bounded claims); residual 15 (exit 14 may outrank an ordinary failure), which"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L124",
    "token": "ApprovalStore",
    "editId": "phase-18-owner-decisions-append",
@@ -2419,7 +2419,7 @@
    "context": "CLI option or production mint function; ApprovalStore.mintFixtureScoped and FALCON_PILOT_TEST"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L124",
    "token": "APPROVAL_REQUIRED",
    "editId": "phase-18-owner-decisions-append",
@@ -2427,7 +2427,7 @@
    "context": "closed, missing approval history yields APPROVAL_REQUIRED and restores trust from nothing, operat"
   },
   {
-   "source": "docs/phase-18-owner-decisions.md",
+   "source": "docs/governance/phase-18-owner-decisions.md",
    "locator": "L175",
    "token": "AC-094",
    "editId": "od-R-9-body",

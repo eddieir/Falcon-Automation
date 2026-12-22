@@ -1,5 +1,6 @@
 const fs   = require("fs");
 const path = require("path");
+const Logger = require("../../utils/Logger");
 require("dotenv").config({ quiet: true });
 
 /**
@@ -23,8 +24,8 @@ class ConfigManager {
         if (!fs.existsSync(this.configPath)) {
             // The published package ships no config file; env vars are the way in.
             if (this.configPath.split(path.sep).includes("node_modules")) return {};
-            console.warn(
-                `⚠️  [ConfigManager] Config file not found at ${this.configPath}. ` +
+            Logger.warning(
+                `[ConfigManager] Config file not found at ${this.configPath}. ` +
                 "Falling back to environment variables only."
             );
             return {};
@@ -32,7 +33,7 @@ class ConfigManager {
 
         const raw = fs.readFileSync(this.configPath, "utf-8").trim();
         if (!raw) {
-            console.warn(`⚠️  [ConfigManager] Config file is empty: ${this.configPath}`);
+            Logger.warning(`[ConfigManager] Config file is empty: ${this.configPath}`);
             return {};
         }
 

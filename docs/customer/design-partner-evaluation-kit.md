@@ -122,3 +122,62 @@ After a stop, follow the deletion steps agreed in the consent form and record th
 - Scenario behaviour is a **target**, not a verified feature set. S2 refusal and S3 no-false-green must be confirmed by deterministic tests before any evaluation.
 - No evaluation data exists. No metrics are reported.
 - Legal review of section 2 is **required** before use.
+
+## 9. Two-week pilot script (proposal, not run)
+
+Status: a script to follow if the CTO approves recruitment. Nothing here has been executed. It contains no pricing and no support or response-time commitment.
+
+### 9.1 Entry criteria (all required)
+
+- Partner has a Playwright suite that runs in CI, on Node 22 or later, against a disposable or staging environment the partner owns.
+- Consent form from section 2 is signed, after CTO and legal review. No signature, no start.
+- Partner has named one reviewer who approves or rejects each proposed repair.
+- At least two weeks of prior CI history is available for the baseline.
+- The Falcon revision under test is recorded as a commit SHA and package version (1.2.1 at the time of writing).
+
+### 9.2 Baseline metrics
+
+| Metric | Definition | How it is measured |
+|---|---|---|
+| Selector-caused red builds per week | Failed CI runs whose failure is a missing or timed-out locator, divided by the number of weeks in the window | Count CI runs over the baseline window; the reviewer labels each failure from its error output |
+| Minutes to fix | Wall-clock minutes from the first red build caused by a selector to the next green run on the main branch; report the median per incident | CI run timestamps and merge times |
+| False heals | Repairs that were later rejected or rolled back, plus any passing test whose business result was wrong | Locator decision history for rejected or rolled-back repairs; a manual audit of a sample of passing tests against a manual oracle |
+
+Record the same three metrics on Day 14 with the same definitions. A metric not measured is recorded as TBD, never estimated.
+
+### 9.3 Data and consent rules
+
+- Collect only the data listed in the consent form. No production URLs, production credentials, or real customer records.
+- Verify `BASE_URL` points at the staging environment before every run.
+- Keep run artifacts in a dated folder outside the repository. Do not commit them.
+- Retention and deletion follow the consent form. Whether any data leaves the partner environment is set by the partner, and stays off unless configured.
+- If the partner withdraws, stop immediately and follow section 6 and section 7.
+
+### 9.4 Day-1 checklist
+
+- [ ] Signed consent on file (reference only; no copy in the repository).
+- [ ] Staging `BASE_URL` verified.
+- [ ] Revision SHA and package version recorded in the data sheet (section 6).
+- [ ] Baseline metrics frozen with their definitions.
+- [ ] Credentials injected through the environment only; none printed in reports.
+- [ ] Reviewer named.
+- [ ] Stop conditions in section 7 read to the partner and reviewer.
+
+### 9.5 Day-14 checklist
+
+- [ ] Post metrics recorded with the same definitions as 9.2.
+- [ ] Data sheet complete; every run row has an outcome and an approver or a refusal reason.
+- [ ] Stop-condition log reviewed; any stop recorded with its reason.
+- [ ] Retention and deletion steps completed or scheduled per the consent form.
+- [ ] Exit interview scheduled.
+
+### 9.6 Exit interview (maximum 8 questions)
+
+1. How many red builds in the last two weeks came from selectors?
+2. Which selector failure took longest to fix, and why?
+3. Did Falcon propose any repair you rejected? Why?
+4. Did any passing test check the wrong result?
+5. Which refusals were correct, and which were unhelpful?
+6. How much reviewer time did each proposed repair take?
+7. What would have to change for you to keep running it?
+8. Would you run it on a second suite, and what would you need first?

@@ -66,7 +66,7 @@ test("AC76-02 negative: invalid status, missing file, missing limit, unregistere
     "| CAP-3 | a | b | PARTIAL | `tests/regression/cli.check.cjs` |  |",
     "| CAP-4 | a | b | UNVERIFIED | none | See G-9. |",
     "| CAP-5 | a | b | PLANNED | `tests/regression/cli.check.cjs` | l |",
-    "| CAP-5 | a | b | SHIPPED | `docs/PHASE-PLANS.md` | l |",
+    "| CAP-5 | a | b | SHIPPED | `docs/governance/PHASE-PLANS.md` | l |",
     "",
     "| Gap | Affects | What is missing |",
     "| --- | --- | --- |",
@@ -98,7 +98,7 @@ test("AC76-01,03: every status is used, gaps are all referenced, and README link
 });
 
 test("AC76-01,03: misleading comparative claims stay corrected", () => {
-  const plans = read("docs/PHASE-PLANS.md");
+  const plans = read("docs/governance/PHASE-PLANS.md");
   for (const bad of [
     "No generation, no healing, no flake intelligence",
     "silent and proprietary",

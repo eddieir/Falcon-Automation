@@ -1,6 +1,6 @@
 {
  "schema": "phase-18-rev19-edits/1",
- "revision": "63f80e4 on docs/phase-18-architecture",
+ "revision": "63f80e4 on docs/governance/phase-18-architecture",
  "producedBy": "ARCH-19 rev 19 patch; apply with a script; docs/architecture/phase-18-rev19-patch.md is normative",
  "notes": [
   "Every 'old' string was asserted by script to occur exactly once in its target field or file at the stated revision.",
@@ -45,7 +45,7 @@
       "every APPROVAL_REQUIRED exit 14 refusal of this criterion"
      ]
     },
-    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/phase-18-acceptance-criteria.json, P18-AC-090. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
+    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/governance/phase-18-acceptance-criteria.json, P18-AC-090. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
    },
    "replaceText": [
     {
@@ -76,13 +76,13 @@
       "APPROVAL_MISMATCH exit 14"
      ]
     },
-    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/phase-18-acceptance-criteria.json, P18-AC-089. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
+    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/governance/phase-18-acceptance-criteria.json, P18-AC-089. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
    }
   },
   {
    "id": "P18-AC-085",
    "set": {
-    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/phase-18-acceptance-criteria.json, P18-AC-085. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
+    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/governance/phase-18-acceptance-criteria.json, P18-AC-085. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
    },
    "replaceText": [
     {
@@ -95,7 +95,7 @@
   {
    "id": "P18-AC-083",
    "set": {
-    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/phase-18-acceptance-criteria.json, P18-AC-083. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
+    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/governance/phase-18-acceptance-criteria.json, P18-AC-083. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
    },
    "replaceText": [
     {
@@ -108,19 +108,19 @@
   {
    "id": "P18-AC-074",
    "set": {
-    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/phase-18-acceptance-criteria.json, P18-AC-074. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
+    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/governance/phase-18-acceptance-criteria.json, P18-AC-074. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
    }
   },
   {
    "id": "P18-AC-095",
    "set": {
-    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/phase-18-acceptance-criteria.json, P18-AC-095. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
+    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/governance/phase-18-acceptance-criteria.json, P18-AC-095. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key."
    }
   },
   {
    "id": "P18-AC-084",
    "set": {
-    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/phase-18-acceptance-criteria.json, P18-AC-084. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key.",
+    "deferredTextRef": "Non-normative: the rev 17 text of this criterion, including the sentences withdrawn by rev 18, is preserved at git revision 909d794, docs/governance/phase-18-acceptance-criteria.json, P18-AC-084. The proposed annotated tag phase-18-design-rev17-text-909d794 on 909d794 is NOT created and NOT pushed; pushing it is a coordinator action requiring recorded owner authorisation (rev 19 section G, SEC-18 m-68). The section F lint skips this key.",
     "prohibitedLiterals": [
      "--approve-action",
      "--emit-token-to",
@@ -176,7 +176,7 @@
  ],
  "docEdits": [
   {
-   "file": "docs/phase-18-plan.md",
+   "file": "docs/governance/phase-18-plan.md",
    "replace": [
     {
      "old": "Design is architecture rev 2 plus the rev 3..rev 17 patches.",
@@ -238,7 +238,7 @@
    ]
   },
   {
-   "file": "docs/phase-18-decision-traceability.md",
+   "file": "docs/governance/phase-18-decision-traceability.md",
    "replace": [
     {
      "old": "refusing `APPROVAL_MISMATCH` (`heal_changed_classified_element`, exit 14)",
@@ -251,7 +251,7 @@
    ]
   },
   {
-   "file": "docs/phase-18-owner-decisions.md",
+   "file": "docs/governance/phase-18-owner-decisions.md",
    "replace": [
     {
      "old": "Rev 12 bounds this: no in-process caller can prompt at all,",
@@ -303,15 +303,15 @@
   "method": "case-insensitive occurrence count (not line count) over tracked files, excluding docs/security/phase-18-design-review-*.md and docs/architecture/phase-18-rev*",
   "measuredAt": "63f80e4, before the rev 19 edits are applied; recompute once on application and commit that result as the baseline",
   "counts": {
-   "docs/phase-18-acceptance-criteria.json": 90,
-   "docs/phase-18-plan.md": 83,
+   "docs/governance/phase-18-acceptance-criteria.json": 90,
+   "docs/governance/phase-18-plan.md": 83,
    "docs/architecture/phase-18-authenticated-pilots.md": 80,
-   "docs/phase-18-decision-traceability.md": 65,
+   "docs/governance/phase-18-decision-traceability.md": 65,
    "docs/security/phase-18-threat-model.md": 47,
-   "docs/phase-18-owner-decisions.md": 38,
+   "docs/governance/phase-18-owner-decisions.md": 38,
    "tests/regression/p16-locator-merge.check.cjs": 11,
    "docs/research/phase-18/proposed-scope-and-criteria.md": 6,
-   "docs/PHASE-PLANS.md": 1,
+   "docs/governance/PHASE-PLANS.md": 1,
    "tests/regression/p14-memory.check.cjs": 1
   },
   "rules": [

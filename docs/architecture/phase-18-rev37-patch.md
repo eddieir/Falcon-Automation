@@ -2,7 +2,7 @@
 
 Narrow addendum on rev 36 (`52e3c94`), rev 35 (`cd9f843`), rev 34 (`0418106`) and rev 33 (`183e341`). **Docs-only. No implementation, no merge, no tag, no release, no customer claim is authorised by this document.**
 
-Reviewed-against: Security **SEC-32** (`docs/security/phase-18-design-review-31.md`): majors m-110..m-113, minors m-114/m-115, plus prior **m-108 NOT CLOSED** and **m-109 PARTIAL**. Measurement inputs: `docs/phase-18-netw02-hardened-isolation-findings.md` (NETW-02, a coordinator reading of raw results, including the coordinator's sandbox correction), `docs/phase-18-netw01-isolated-proxy-findings.md` (NETW-01), `docs/phase-18-conf11-gate-supervisor-results.md` (CONF-11).
+Reviewed-against: Security **SEC-32** (`docs/security/phase-18-design-review-31.md`): majors m-110..m-113, minors m-114/m-115, plus prior **m-108 NOT CLOSED** and **m-109 PARTIAL**. Measurement inputs: `docs/governance/phase-18-netw02-hardened-isolation-findings.md` (NETW-02, a coordinator reading of raw results, including the coordinator's sandbox correction), `docs/governance/phase-18-netw01-isolated-proxy-findings.md` (NETW-01), `docs/governance/phase-18-conf11-gate-supervisor-results.md` (CONF-11).
 
 It **supersedes**: rev 36 sections 1.1 (sandbox status and positive-control wording), 1.3 items C6-O1/C6-O6, 3 (the in-process layer-2 claim), 4 (the literal check), 5 (gates table), 6 and 7. Everything else in rev 33/34/35/36 stands. `decide32.js` unchanged (sha256 `e197ec58…b898b3a522`). New reference texts: `gate37.js` (sha256 `6c6d888ae0fca2fe865fba1907e1c7235838ef34e788fb84b434f8486469a5ae`) replacing `gate34.js`, and `supervisor37.js` (sha256 `dd87998e8241c1077f789649334789bafb5bf3d616873b9d75b3553f95b9bb94`), both reproduced verbatim below.
 

@@ -1,7 +1,7 @@
 # Phase 18 architecture patch — revision 26 (ARCH-26)
 
-Base: architecture rev 2 plus the rev 3..rev 25 patches, at `0063e78` on `docs/phase-18-architecture`.
-Inputs: `docs/security/phase-18-design-review-23.md` (SEC-24: M-26 new, M-25 carried, m-87..m-90), `docs/architecture/phase-18-rev25-patch.md` and `phase-18-rev25-edits.json`, `docs/phase-18-spike-w6-findings.md` (SPIKEW-06, executed, with its coordinator note), `docs/architecture/phase-18-rev23-patch.md`, `docs/phase-18-acceptance-criteria.json`, plus the owner decisions OWNER-24 and OWNER-25 recorded in the ARCH-26 task packet.
+Base: architecture rev 2 plus the rev 3..rev 25 patches, at `0063e78` on `docs/governance/phase-18-architecture`.
+Inputs: `docs/security/phase-18-design-review-23.md` (SEC-24: M-26 new, M-25 carried, m-87..m-90), `docs/architecture/phase-18-rev25-patch.md` and `phase-18-rev25-edits.json`, `docs/governance/phase-18-spike-w6-findings.md` (SPIKEW-06, executed, with its coordinator note), `docs/architecture/phase-18-rev23-patch.md`, `docs/governance/phase-18-acceptance-criteria.json`, plus the owner decisions OWNER-24 and OWNER-25 recorded in the ARCH-26 task packet.
 Scope: design text only. No production source file, `package.json` script or workflow step is edited by rev 26.
 Machine-applicable edits: `docs/architecture/phase-18-rev26-edits.json`; this document is normative for intent.
 
@@ -234,7 +234,7 @@ Command form: `git grep -nI -- "<pattern>" 0063e78 -- docs/` over `shared_worker
 
 | Hit | Disposition |
 |---|---|
-| `docs/phase-18-acceptance-criteria.json` openItem `SPIKE-W` (line ~33): "SPIKE-W2 IS REQUIRED BEFORE 18C MERGES ... MEASURED-PASS", plus the CDP/`shared_worker_blocked` design consequence | **LIVE → fixed.** rev 26 `openItems` `appendText` adds the in-place SUPERSEDED note (the rev 25 note was specified but never applied to this item) |
+| `docs/governance/phase-18-acceptance-criteria.json` openItem `SPIKE-W` (line ~33): "SPIKE-W2 IS REQUIRED BEFORE 18C MERGES ... MEASURED-PASS", plus the CDP/`shared_worker_blocked` design consequence | **LIVE → fixed.** rev 26 `openItems` `appendText` adds the in-place SUPERSEDED note (the rev 25 note was specified but never applied to this item) |
 | `phase-18-rev23-patch.md:52` `shared_worker_blocked` refusal sentence | **LIVE → fixed** (in-place note; reason withdrawn) |
 | `phase-18-rev23-patch.md:64` "every case in B.5 ... MEASURED-PASS" | **LIVE → fixed** (in-place note; requirement withdrawn, refuse-to-arm kept) |
 | `phase-18-rev23-patch.md:209` gate 1 (W2-1..W2-16) | **LIVE → fixed** (withdrawn; replaced by W6-T required rows + section J) |

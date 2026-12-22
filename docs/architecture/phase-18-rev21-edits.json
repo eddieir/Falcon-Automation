@@ -1,6 +1,6 @@
 {
  "schema": "phase-18-rev21-edits/1",
- "revision": "3763891 on docs/phase-18-architecture",
+ "revision": "3763891 on docs/governance/phase-18-architecture",
  "producedBy": "ARCH-21 rev 21 patch; apply with a script; docs/architecture/phase-18-rev21-patch.md is normative",
  "notes": [
   "Same schema as phase-18-rev20-edits.json: ac[] with set/replaceText/appendText {field,text}, openItems/openItemsAdd, counts, exitCodes, docEdits[{file,replace[{old,new}],append,after}], coverage.",
@@ -171,7 +171,7 @@
  },
  "docEdits": [
   {
-   "file": "docs/phase-18-plan.md",
+   "file": "docs/governance/phase-18-plan.md",
    "replace": [
     {
      "old": "rev 3..rev 20 patches",
@@ -213,7 +213,7 @@
    ]
   },
   {
-   "file": "docs/phase-18-owner-decisions.md",
+   "file": "docs/governance/phase-18-owner-decisions.md",
    "replace": [
     {
      "old": "Annotation (rev 17): residual 21 now also covers exit 18 masking exits 17 and 1; the lostCoverage summary is written on those paths (11f.3). Nothing newly accepted.",

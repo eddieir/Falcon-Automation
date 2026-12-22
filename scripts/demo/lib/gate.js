@@ -16,6 +16,7 @@
  * recorded, not what is run or asserted.
  */
 
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
@@ -142,10 +143,10 @@ async function runScenario({ mode, workDir, agencySource, agencyPort = 5173, lin
    * The real dashboard of a Falcon run. When capturing, two recorded views of it:
    * the counters, and the locator-evidence panel (kept in view). Otherwise one page.
    */
-  const openDashboard = async (port, label) => {
+  const openDashboard = async (port, label, query = "") => {
     if (!capture) {
       const page = await browser.newPage({ viewport: { width: 1440, height: 2400 } });
-      for (let i = 0; i < 150; i++) { try { await page.goto(`http://127.0.0.1:${port}/`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
+      for (let i = 0; i < 150; i++) { try { await page.goto(`http://127.0.0.1:${port}/${query}`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
       return { summary: page, locator: page, close: async () => page.close() };
     }
     const open = async (view) => {
@@ -154,7 +155,7 @@ async function runScenario({ mode, workDir, agencySource, agencyPort = 5173, lin
       const page = await context.newPage();
       const startedAt = Date.now();
       if (view === "locator") await page.addInitScript(cursorScript);
-      for (let i = 0; i < 150; i++) { try { await page.goto(`http://127.0.0.1:${port}/`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
+      for (let i = 0; i < 150; i++) { try { await page.goto(`http://127.0.0.1:${port}/${query}`, { timeout: 1500 }); break; } catch { await E.sleep(200); } }
       if (view === "locator") {
         // A viewer-side convenience: keep the locator panel in view as the page grows.
         await page.evaluate(() => {
@@ -247,8 +248,14 @@ async function runScenario({ mode, workDir, agencySource, agencyPort = 5173, lin
 
     // Unchanged saved plan against the changed application, with the dashboard up.
     const port = await freePort();
-    const run = falconRun("falcon-recovery", [`--plan=${planFile}`], { DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: String(capture ? 16000 : lingerMs) });
-    const views = await openDashboard(port, "recovery");
+    // Approve as a named reviewer: the approved-heals gate does not count an
+    // approval nobody is named on. The token is generated for this run only.
+    const token = crypto.randomBytes(24).toString("hex");
+    const run = falconRun("falcon-recovery", [`--plan=${planFile}`], {
+      DASHBOARD_PORT: String(port), DASHBOARD_LINGER_MS: String(capture ? 16000 : lingerMs),
+      DASHBOARD_TOKEN: token, DASHBOARD_IDENTITIES: JSON.stringify([{ token, id: "demo-reviewer", role: "approver" }]),
+    });
+    const views = await openDashboard(port, "recovery", `?token=${token}`);
     mark("recovery:dashboard-open");
 
     if (mode === "structural") {
@@ -295,7 +302,8 @@ async function runScenario({ mode, workDir, agencySource, agencyPort = 5173, lin
     const rep2 = readJson(path.join(falconDir, "reports", "test-report.json"));
     const resolvedEvents = rep2.healingEvents.filter((e) => e.resolved);
     out.evidence.recovery = { exitCode: code2, result: rep2.result, summary: rep2.summary, events: rep2.healingEvents };
-    step("journey-passes-after-recovery", code2 === 0 && rep2.summary.passed === 7 && rep2.summary.total === 7, rep2.summary);
+    // PARTIAL, exit 1: the repair is still unapproved when the report is written.
+    step("journey-passes-after-recovery", code2 === 1 && rep2.result === "PARTIAL" && rep2.summary.passed === 7 && rep2.summary.total === 7, rep2.summary);
     step("report-contains-recovery", resolvedEvents.length >= 1 && resolvedEvents[0].original === agentsLocator, resolvedEvents[0]);
     out.evidence.resolvedLocator = resolvedEvents[0].resolved;
     const memAfter = readJson(path.join(falconDir, "data", "locator_memory.json"));

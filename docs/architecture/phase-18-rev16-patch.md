@@ -1,6 +1,6 @@
 # Phase 18 architecture — revision 16 patch (ARCH-16): R-7 = Option C
 
-Author role: Solution Architect (`claude-opus-5`). Base revision: `574f580` on `docs/phase-18-architecture` (architecture rev 2 plus the [rev 3](phase-18-rev3-patch.md) to [rev 15](phase-18-rev15-patch.md) patches). Purpose: integrate the owner's **R-7 = Option C** decision (ledger **OWNER-12**) into the design.
+Author role: Solution Architect (`claude-opus-5`). Base revision: `574f580` on `docs/governance/phase-18-architecture` (architecture rev 2 plus the [rev 3](phase-18-rev3-patch.md) to [rev 15](phase-18-rev15-patch.md) patches). Purpose: integrate the owner's **R-7 = Option C** decision (ledger **OWNER-12**) into the design.
 
 **This patch is design only. Nothing in it authorises implementation, merge, tag, publication or deployment of any Phase 18 PR.** It records one owner decision (R-7), accepts no residual, and selects no new mechanism. Section numbering continues from rev 15: this patch is section **10**.
 
@@ -106,7 +106,7 @@ A″ (M1, same-origin, main-frame-initiated subresource only) and B″ (A″ plu
 
 ## 10f. Exact edit list (style of rev 15 section 9f)
 
-### A. `docs/phase-18-acceptance-criteria.json`
+### A. `docs/governance/phase-18-acceptance-criteria.json`
 
 **A1. Metadata**
 - `designRevision`: `"574f580 (architecture rev 2 plus rev 3..rev 16 patches)"`.
@@ -151,7 +151,7 @@ A″ (M1, same-origin, main-frame-initiated subresource only) and B″ (A″ plu
 - **section 8 gates table** — 18C: replace the protected-non-GET arming rows with `AC-051 as rewritten (refusal before transmission, zero requests at the application server, no approval, no provider call, no healing attempt) and the AC-084 no-reachable-path walker extension`; 18D: keep m-51 and add `AC-098 as internal evidence only`; DOC: add `the rev 16 section 10d claims policy and prohibited-phrase list`; mark the AC-096/AC-097 rows **deferred**.
 - **section 9** — append: `Rev 16 integrates OWNER-12. M-17, M-18 and the SPIKE-R extension rows have no Phase 18 trigger under Option C and are deferred with their text preserved; m-52 becomes a deferred-work requirement while every refusal test proving zero transmission is kept; m-51 stays mandatory for 18D. Carried open and unchanged: m-21, m-23, m-24, m-26, m-27, m-28, m-30, H-1, H-3, H-7, H-8, R-8 and R-9. Nothing here risk-accepts them.`
 
-### D. `docs/phase-18-decision-traceability.md`
+### D. `docs/governance/phase-18-decision-traceability.md`
 
 - **New row OWNER-12** — Decision: R-7 = Option C. Design: rev 16 sections 10a to 10d. ACs: `AC-051 (rewritten)`, `AC-098 (new)`, `AC-084 (extended)`, `AC-086/096/097 (deferred)`. Tests: the AC-051 refusal case with its inversion, the AC-084 walker extension, the AC-098 fixture cases, the prohibited-phrase check.
 - **D7 row** — append: `Superseded for Phase 18 by OWNER-12: the origin and initiator gate has no Phase 18 trigger and is deferred to 18P-PROTECTED-NONGET with its text preserved and marked superseded/deferred inline.`
@@ -161,14 +161,14 @@ A″ (M1, same-origin, main-frame-initiated subresource only) and B″ (A″ plu
 - **Unsound-or-underspecified list — new item 35**: `AC-051 as written claimed a customer-facing capability ("approved protected submit succeeds") that Phase 18 does not ship under OWNER-12, and that no measurement supported for PUT, PATCH, DELETE, multipart bodies, duplicate sends, service workers or non-Chromium engines. Found by the owner; corrected in rev 16 section 10c by splitting it into a Must refusal criterion and a separate internal-evidence fixture criterion.`
 - **New named-test map** — add the AC-051 refusal case and its inversion, the AC-084 reachability extension, and the AC-098 fixture cases; mark the 18C-M17-* and M-18 cases **deferred**.
 
-### E. `docs/phase-18-owner-decisions.md` (record the decision; nothing else changes meaning)
+### E. `docs/governance/phase-18-owner-decisions.md` (record the decision; nothing else changes meaning)
 
 - **Status line** — append before the design-revision sentence: `Rev 16 records owner decision OWNER-12: R-7 is DECIDED as Option C. Phase 18 ships no protected non-GET action against a customer application; such actions are refused before transmission. R-10 and the SPIKE-R rows are deferred with R-7. AC-051 is split into a customer refusal criterion and an internal fixture-evidence criterion. m-51 stays a mandatory 18D merge condition; m-52 becomes deferred work. R-8, R-9 and H-8 are unchanged and still open.` Then: `Design revision: architecture rev 2 plus patches rev 3 to rev 16.`
 - **R-7 item** — prepend `**DECIDED (OWNER-12): Option C.**` and append the binding requirements of section 10.0 verbatim in substance.
 - **R-10 item** — append: `Deferred with R-7; the ruling is preserved as an input to 18P-PROTECTED-NONGET.`
 - **Residual list** — residuals 4, 15, 21 and 26 annotated: the protected-non-GET execution residuals have no Phase 18 trigger under Option C; nothing is newly accepted and nothing is deleted.
 
-### F. `docs/phase-18-plan.md`
+### F. `docs/governance/phase-18-plan.md`
 
 - `:3` status line — append: `Owner decision OWNER-12 selects Option C for R-7. Rev 16 integrates it as a scope reduction: no protected non-GET execution against customer applications, refusal before transmission, no dormant transport code. 18C shrinks to the refusal path; 18B loses the SPIKE-R extension conditions; 18D keeps m-51 and carries AC-098 as internal evidence. Implementation remains blocked pending SEC-16 on the rev 16 delta, SPIKE-W, SPIKE-FS, the persistence-test PR, green main and explicit owner authorisation.` and `rev 3..rev 15 patches` -> `rev 3..rev 16 patches`.
 - **18C row** — replace the arming/gate scope with `the refusal rule of rev 16 section 10a, AC-051 as rewritten, the AC-084 reachability extension and the lost-coverage reporting of section 10a.4`; mark the M-17/M-18 cases deferred.

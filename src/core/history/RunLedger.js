@@ -4,7 +4,7 @@
  * src/core/history/RunLedger.js — the Phase 15 run history store.
  *
  * One JSON file, data/run_history.json, shaped { schemaVersion: 1, runs: [...] }
- * and capped at 500 records (oldest evicted first). See docs/phase-15-plan.md
+ * and capped at 500 records (oldest evicted first). See docs/governance/phase-15-plan.md
  * section 7. Nothing here ever throws or rejects: a history problem must never
  * change a run's outcome or exit code (SEC-11).
  *

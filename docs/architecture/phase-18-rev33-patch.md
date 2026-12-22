@@ -1,6 +1,6 @@
 # Phase 18 rev 33 — decision boundary (m-99), FW-2 worker WebSocket fail-closed rule, realm-table resolution, OPEN-BID-27 kept open
 
-Revision base: `31c403a` (branch `docs/phase-18-architecture`). **Docs-only, normative addendum.** It extends, and does not replace, `docs/architecture/phase-18-rev32-patch.md` (reference decision module `decide32.js`, sha256 `e197ec58f6084f03508cac198e21630eb31eb3f2218023c227642fb898b3a522`, unchanged by this revision). No implementation, no merge, no tag, no customer claim is authorised by this document.
+Revision base: `31c403a` (branch `docs/governance/phase-18-architecture`). **Docs-only, normative addendum.** It extends, and does not replace, `docs/architecture/phase-18-rev32-patch.md` (reference decision module `decide32.js`, sha256 `e197ec58f6084f03508cac198e21630eb31eb3f2218023c227642fb898b3a522`, unchanged by this revision). No implementation, no merge, no tag, no customer claim is authorised by this document.
 
 > Paths beginning `scratchpad/` name coordinator-machine evidence locations (not tracked); the normative text they contain is reproduced in this document.
 
@@ -12,7 +12,7 @@ Wording discipline used throughout: **OBSERVED** = measured on a pinned environm
 
 ## 1. m-99 — the decision boundary (normative)
 
-**Context (OBSERVED).** `docs/phase-18-conf08-stress-results.md` FC20 recorded one `RangeError` escaping `decide` under real stack exhaustion on Node 22.19.0 (none on Node 24.21.0); no wrong decision and no arm on invalid input was produced. `decide` contains no `try`/`catch`, so engine resource exhaustion is outside its totality claim. Security logged this as minor **m-99** (`docs/security/phase-18-design-review-26.md` lists the stack-exhaustion throw test as *not done* by the reviewer; m-99 originates from the coordinator's CONF-08 run).
+**Context (OBSERVED).** `docs/governance/phase-18-conf08-stress-results.md` FC20 recorded one `RangeError` escaping `decide` under real stack exhaustion on Node 22.19.0 (none on Node 24.21.0); no wrong decision and no arm on invalid input was produced. `decide` contains no `try`/`catch`, so engine resource exhaustion is outside its totality claim. Security logged this as minor **m-99** (`docs/security/phase-18-design-review-26.md` lists the stack-exhaustion throw test as *not done* by the reviewer; m-99 originates from the coordinator's CONF-08 run).
 
 ### 1.1 Normative rule
 
@@ -73,7 +73,7 @@ module.exports = ObjectFreeze({ createGate: createGate });
 
 ### 1.3 New matrix rows (counts and expected outcomes)
 
-Rows **FC19–FC21** come from `docs/phase-18-conf08-stress-results.md`; **FC22** from `scratchpad/conf07/gate-test.js`. Rows total becomes **57** (53 + FC19 + FC20 + FC21 + FC22). They are **not yet** in `docs/architecture/phase-18-rev32-expectations.json`; adding them is an owed artifact edit, not a claim of coverage.
+Rows **FC19–FC21** come from `docs/governance/phase-18-conf08-stress-results.md`; **FC22** from `scratchpad/conf07/gate-test.js`. Rows total becomes **57** (53 + FC19 + FC20 + FC21 + FC22). They are **not yet** in `docs/architecture/phase-18-rev32-expectations.json`; adding them is an owed artifact edit, not a claim of coverage.
 
 | Row | Case | Count | Expected outcome | Status |
 |---|---|---|---|---|
@@ -99,10 +99,10 @@ Rows **FC19–FC21** come from `docs/phase-18-conf08-stress-results.md`; **FC22*
 
 ### 2.1 What was measured
 
-**OBSERVED** (`docs/phase-18-measa2-f17-f21-fw1-findings.md`; 3 repetitions on each of Node 22.19.0 and 24.21.0, identical; macOS arm64, Playwright 1.64.0, Chromium 156.0.8078.4, loopback fixtures only):
+**OBSERVED** (`docs/governance/phase-18-measa2-f17-f21-fw1-findings.md`; 3 repetitions on each of Node 22.19.0 and 24.21.0, identical; macOS arm64, Playwright 1.64.0, Chromium 156.0.8078.4, loopback fixtures only):
 
 - **Page socket: CONTAINED.** `browserContext.routeWebSocket` fired for the page-level WebSocket in 3 of 3 runs and the handler could close it.
-- **Worker sockets: MEASURED NOT CONTAINED.** For dedicated (URL), blob and nested workers the socket **opened** (`readyState 1`) in **9 of 9** attempts; the route handler fired **0** times; the context `websocket` event reported **none**; the fixture counted **9 opens, 0 closes**. `docs/phase-18-measa-f16-f21-fw1-findings.md` independently OBSERVED the dedicated-worker socket opening with `playwrightSawWs:false` in 3 of 3 runs on both Nodes.
+- **Worker sockets: MEASURED NOT CONTAINED.** For dedicated (URL), blob and nested workers the socket **opened** (`readyState 1`) in **9 of 9** attempts; the route handler fired **0** times; the context `websocket` event reported **none**; the fixture counted **9 opens, 0 closes**. `docs/governance/phase-18-measa-f16-f21-fw1-findings.md` independently OBSERVED the dedicated-worker socket opening with `playwrightSawWs:false` in 3 of 3 runs on both Nodes.
 
 **Consequence (fact, not inference):** on the pinned build, `routeWebSocket` does not intercept WebSockets created in dedicated, blob or nested workers. The design must not state or imply that all customer-bound traffic is observed or refused through Playwright routing, and worker WebSocket traffic must not be excluded from the security claims.
 
@@ -131,7 +131,7 @@ Listed as gates to measure. **No claim is made that any of these works.** Each m
 
 ## 3. Realm table updates (normative)
 
-Replaces the corresponding rows carried into rev 32. Source: `docs/phase-18-measa2-f17-f21-fw1-findings.md` (resolving) and `docs/phase-18-measa-f16-f21-fw1-findings.md` (superseded where the two disagree).
+Replaces the corresponding rows carried into rev 32. Source: `docs/governance/phase-18-measa2-f17-f21-fw1-findings.md` (resolving) and `docs/governance/phase-18-measa-f16-f21-fw1-findings.md` (superseded where the two disagree).
 
 | Realm | Rev 33 status | Evidence and mechanism | Gate outcome |
 |---|---|---|---|
@@ -152,7 +152,7 @@ Replaces the corresponding rows carried into rev 32. Source: `docs/phase-18-meas
 
 ## 4. OPEN-BID-27 — browser identity (stays OPEN)
 
-**Status: OPEN. Candidate only.** `docs/phase-18-measb2-open-bid-27-findings.md` carries a coordinator banner: its claim **"Uncovered scenarios: NONE" is NOT supported**, and this revision does not adopt it.
+**Status: OPEN. Candidate only.** `docs/governance/phase-18-measb2-open-bid-27-findings.md` carries a coordinator banner: its claim **"Uncovered scenarios: NONE" is NOT supported**, and this revision does not adopt it.
 
 **Candidate combination (CANDIDATE, not a decision):** trusted **hash-pinned launcher wrapper** passed as `executablePath` (records `wrapper_pid`, `start_ns`, per-run `token`, the exec'd `exe` path and the full argv) **⨁ per-run nonce** injected by `addInitScript` and read back **⨁ `browser.on('disconnected')`** liveness **⨁ argv diff against a committed baseline ⨁ sha256 pin of the exec'd binary**.
 
@@ -195,11 +195,11 @@ Every row must be **DONE with recorded evidence** before any implementation, mer
 
 Against `docs/architecture/phase-18-rev32-patch.md`:
 
-1. **Added** the m-99 decision boundary as a normative requirement with a verbatim reference gate (`scratchpad/conf07/gate32.js`): all exceptions → `decision-exception`, all malformed results → `decision-result-malformed`, both `shared_worker_block_unverified` exit 18; capture-once is a consumer requirement. Rev 32 had no boundary at all; CONF-08 (`docs/phase-18-conf08-stress-results.md`) only *recommended* one.
-2. **Added** rows FC19, FC20/FC20b, FC21 (from `docs/phase-18-conf08-stress-results.md`) and FC22 (from `scratchpad/conf07/gate-test.js`) with counts and expected outcomes; row total 53 → **57**. Sweep totals from rev 32 item 6 are otherwise unchanged.
-3. **Added** FW-2 as a new, independent pre-arming refusal with reason code `worker_websocket_containment_unverified` and a defined position inside exit 18. Source: `docs/phase-18-measa2-f17-f21-fw1-findings.md`, `docs/phase-18-measa-f16-f21-fw1-findings.md`. Rev 32 contained no worker-WebSocket rule.
-4. **Changed realm statuses:** F17 caveat withdrawn → MEASURED-PRESENT; F19 `frame-not-found`/UNMEASURABLE → MEASURED-PRESENT; F18 → UNMEASURABLE (bfcache not observed); F21 mechanism fixed to `serviceworker.probe`. Supersedes the F17/F18/F19/F21 rows carried from `docs/phase-18-measa-f16-f21-fw1-findings.md`.
-5. **Recorded** the OPEN-BID-27 candidate combination with seven owed measurements and an explicit refusal rule; `docs/phase-18-measb2-open-bid-27-findings.md`'s "Uncovered scenarios: NONE" is **rejected** per its own coordinator banner. Status unchanged: OPEN.
+1. **Added** the m-99 decision boundary as a normative requirement with a verbatim reference gate (`scratchpad/conf07/gate32.js`): all exceptions → `decision-exception`, all malformed results → `decision-result-malformed`, both `shared_worker_block_unverified` exit 18; capture-once is a consumer requirement. Rev 32 had no boundary at all; CONF-08 (`docs/governance/phase-18-conf08-stress-results.md`) only *recommended* one.
+2. **Added** rows FC19, FC20/FC20b, FC21 (from `docs/governance/phase-18-conf08-stress-results.md`) and FC22 (from `scratchpad/conf07/gate-test.js`) with counts and expected outcomes; row total 53 → **57**. Sweep totals from rev 32 item 6 are otherwise unchanged.
+3. **Added** FW-2 as a new, independent pre-arming refusal with reason code `worker_websocket_containment_unverified` and a defined position inside exit 18. Source: `docs/governance/phase-18-measa2-f17-f21-fw1-findings.md`, `docs/governance/phase-18-measa-f16-f21-fw1-findings.md`. Rev 32 contained no worker-WebSocket rule.
+4. **Changed realm statuses:** F17 caveat withdrawn → MEASURED-PRESENT; F19 `frame-not-found`/UNMEASURABLE → MEASURED-PRESENT; F18 → UNMEASURABLE (bfcache not observed); F21 mechanism fixed to `serviceworker.probe`. Supersedes the F17/F18/F19/F21 rows carried from `docs/governance/phase-18-measa-f16-f21-fw1-findings.md`.
+5. **Recorded** the OPEN-BID-27 candidate combination with seven owed measurements and an explicit refusal rule; `docs/governance/phase-18-measb2-open-bid-27-findings.md`'s "Uncovered scenarios: NONE" is **rejected** per its own coordinator banner. Status unchanged: OPEN.
 6. **Added** the mandatory-implementation-gates table (section 5); all ten rows are currently unmet.
 7. **Unchanged:** `decide32.js` and its sha256; the m-96 intrinsic-capture design; the process-integrity boundary; exit precedence; the empty supported-browser set; `m-96` CLOSED and `m-98` fixed per `docs/security/phase-18-design-review-26.md`.
 

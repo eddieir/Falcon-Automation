@@ -76,7 +76,8 @@ function falcon(box, mode, { env = {}, args = [] } = {}) {
   const child = spawnSync(
     process.execPath,
     ["--require", PRELOAD, FALCON, "--no-dashboard", "--url=http://fixture.test/", ...args],
-    { cwd: box.dir, env: envFor(box, { FALCON_FIXTURE_MODE: mode, ...env }), encoding: "utf8", timeout: 20000 },
+    // These cases are about run history; their fixture heals are unapproved.
+    { cwd: box.dir, env: envFor(box, { FALCON_FIXTURE_MODE: mode, FALCON_REQUIRE_APPROVED_HEALS: "0", ...env }), encoding: "utf8", timeout: 20000 },
   );
   assert.equal(child.error, undefined);
   return child;

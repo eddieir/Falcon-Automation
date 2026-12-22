@@ -3,7 +3,7 @@
 /**
  * Phase 17 traceability (P17-AC16/AC18 evidence gate). Run directly with `node --test`.
  *
- * The register (docs/phase-17-acceptance-criteria.json) must carry every id
+ * The register (docs/governance/phase-17-acceptance-criteria.json) must carry every id
  * P17-AC01..AC32 plus P17-AC31b exactly once. Every row marked done or
  * partial must point at implementation paths that exist and at tests that are
  * registered as live test(...) calls in the named file. A done row needs real
@@ -17,7 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { root } = require("./helpers.cjs");
 
-const REGISTER_PATH = path.join(root, "docs", "phase-17-acceptance-criteria.json");
+const REGISTER_PATH = path.join(root, "docs", "governance", "phase-17-acceptance-criteria.json");
 const VERIFIED_BY = new Set(["test", "platform", "review"]);
 const STATUSES = new Set(["done", "partial", "planned", "not-applicable"]);
 const idOf = (n) => `P17-AC${String(n).padStart(2, "0")}`;

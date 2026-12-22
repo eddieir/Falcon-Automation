@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "note": "Owner-authored subject. Reported as its own row and never pooled with the counted external subjects.",
+  "subject": {
+    "id": "axon-radar",
+    "name": "AXON RADAR (owner's site)",
+    "repo": "https://github.com/eddieir/AI-agency",
+    "sha": "f56928fbf2eaf2622c7f7e36157e0abbc2a5996d",
+    "url": "https://axonradar.netlify.app",
+    "licence": "none declared; owner-authored",
+    "source": "one GET of the deployed home page on 2026-12-21, markup only",
+    "authoredByFalconContributor": true,
+    "counted": false
+  }
+}
