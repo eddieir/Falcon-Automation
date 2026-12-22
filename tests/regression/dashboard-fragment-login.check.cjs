@@ -39,3 +39,12 @@ test("#token= signs in without the token ever being in a request URL, then leave
     assert.ok(!page.url().includes(TOKEN));
     assert.ok(urls.every((u) => !u.includes(TOKEN)), "no request URL carries the token");
 });
+
+test("a wrong #token= says so instead of failing silently", async (t) => {
+    const base = await start(t);
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.goto(`${base}/#token=wrong`);
+    await page.getByText("Sign-in failed").waitFor({ timeout: 5000 });
+});

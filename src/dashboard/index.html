@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Falcon Live Dashboard</title>
 <!-- Sign-in by URL fragment: it never leaves the browser in a request line, so proxies and logs do not see it. -->
-<script id="token-fragment">if(location.hash.startsWith("#token=")){const t=decodeURIComponent(location.hash.slice(7));history.replaceState(null,"",location.pathname);fetch("/session",{method:"POST",headers:{"x-dashboard-token":t}}).then(r=>{if(r.ok)location.reload()})}</script>
+<script id="token-fragment">if(location.hash.startsWith("#token=")){const t=decodeURIComponent(location.hash.slice(7));history.replaceState(null,"",location.pathname);fetch("/session",{method:"POST",headers:{"x-dashboard-token":t}}).then(r=>{if(!r.ok)throw 0;location.reload()}).catch(()=>{const n=document.createElement("p");n.setAttribute("role","alert");n.textContent="Sign-in failed. Check the token and open the link again.";document.body.prepend(n)})}</script>
 <script src="/socket.io/socket.io.js"></script>
 <script id="theme-init">try{const t=localStorage.getItem("falcon_dashboard_theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <style>
