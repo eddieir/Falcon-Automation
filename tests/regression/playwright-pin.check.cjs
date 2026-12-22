@@ -73,7 +73,7 @@ test("a wrong expected browser version fails verification, with and without laun
   assert.equal(run([`--expected=${file}`, "--no-launch"]).status, 1);
   const launched = run([`--expected=${file}`]);
   assert.equal(launched.status, 1);
-  assert.match(launched.stderr, /launched browser reports 161\.0\.8219\.4, expected 160\.0\.8195\.20/);
+  assert.match(launched.stderr, /launched browser reports 161\.0\.8219\.4, expected 161\.0\.8219\.5/);
 });
 
 test("a wrong expected Playwright version fails verification", () => {
