@@ -237,7 +237,7 @@ DASHBOARD_IDENTITIES='[{"token":"<same value>","id":"alex","role":"approver"}]'
 No one may roll back their own approval, except an `admin` who adds a note. With a single `approver`
 identity, add a second identity (or make yourself `admin`) so a decision can be undone.
 
-The browser dashboard signs in with `DASHBOARD_TOKEN` only (open `/?token=<value>` once), so give the identity
+The browser dashboard signs in with `DASHBOARD_TOKEN` only (open `/#token=<value>` once; `/?token=<value>` also works but can end up in browser history and proxy logs), so give the identity
 of the person using the browser that same token. Other identities act through the API with
 `Authorization: Bearer <their token>`; when `DASHBOARD_TOKEN` is set, read routes still require that shared token.
 `DASHBOARD_RBAC_MODE=audit` logs would-be denials without blocking them, and `off` restores the single shared token.
@@ -1406,3 +1406,17 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for setup, validation, and pull reques
 ## License
 
 Apache License 2.0. See [LICENSE](../LICENSE). Versions up to and including the `v1.0.0-mit` tag were released under the MIT License.
+
+## Install footprint
+
+`playwright` is a peer dependency (1.65 or 1.66), so a project with its own `@playwright/test` keeps a single copy. The packages behind optional features are installed by default and can be left out with `npm install falcon-automation --omit=optional`:
+
+| Package | Needed for |
+| --- | --- |
+| `openai` | AI healing with OpenAI-compatible providers |
+| `pg` | Database testing |
+| `typescript` | Importing Playwright specs |
+| `express`, `express-rate-limit`, `socket.io` | The live dashboard |
+| `allure-playwright` | Allure reporting |
+
+A feature whose package is missing names it in the error. Without the dashboard packages a run logs a warning and continues. In one measurement, `node_modules` was 120 MB for 1.2.1, 100 MB for a default install and 45 MB with `--omit=optional`.

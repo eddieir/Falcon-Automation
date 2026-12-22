@@ -152,6 +152,18 @@ cp .env.example .env
 
 On Linux environments that need browser system libraries, use `npx playwright install --with-deps chromium`.
 
+**Installing from npm.** `playwright` is a peer dependency (1.65 or 1.66), so a project with its own `@playwright/test` keeps a single copy. The packages behind optional features are installed by default and can be left out with `npm install falcon-automation --omit=optional`:
+
+| Package | Needed for |
+| --- | --- |
+| `openai` | AI healing with OpenAI-compatible providers |
+| `pg` | Database testing |
+| `typescript` | Importing Playwright specs |
+| `express`, `express-rate-limit`, `socket.io` | The live dashboard |
+| `allure-playwright` | Allure reporting |
+
+A feature whose package is missing names it in the error. Without the dashboard packages a run logs a warning and continues. In one measurement, `node_modules` was 120 MB for 1.2.1, 100 MB for a default install and 45 MB with `--omit=optional`.
+
 ### 2. Start the included local application
 
 In the first terminal, from the repository directory:
