@@ -45,6 +45,7 @@ Everything since 1.2.1. This release changes behaviour, so read "Upgrading from 
 - The dashboard's auth and routes moved out of `Dashboard.js` into `src/core/dashboard/`, with no behaviour change.
 - `npm run test:unit` runs every check, continues past failures and prints why a check was skipped.
 - CI installs the packed tarball next to Playwright 1.65 and 1.66.
+- Updated Playwright to 1.66.1 and openai to 7.79.0.
 - Governance and phase documents moved to `docs/governance/`.
 - Added a pilot script, outreach note, scope proposal and post drafts under `docs/customer/`, and corrected the role-based access row in the capability table.
 
@@ -86,7 +87,7 @@ Exploring and running tests needs no new setup. 1.2.0 tightens how repairs are r
 - A mistyped `DASHBOARD_RBAC_MODE` enforces roles instead of turning them off.
 - `locator-report` exits 1 on a corrupt, oversized or wrong-version store.
 - Dependabot PRs now get a CodeQL analysis, and any unsuppressed finding blocks them.
-- Playwright 1.66.1, openai 7.79.0 and TypeScript 6.0.3.
+- Playwright 1.66.0 and TypeScript 6.0.3.
 
 ### Known limits
 
