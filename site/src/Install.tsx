@@ -29,7 +29,7 @@ export function InstallSection({heading: Heading = 'h2'}: {heading?: 'h1' | 'h2'
                     <Text type="supporting" color="secondary">We run Falcon on it with you.</Text>
                   </VStack>
                 </StackItem>
-                <Button label="Request a demo" variant="secondary" size="lg" href="/demo#request" />
+                <Button label="Request a demo" variant="secondary" size="lg" href="/request-demo" />
               </HStack>
             </Section>
           </VStack>

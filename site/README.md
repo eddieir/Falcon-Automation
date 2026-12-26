@@ -53,6 +53,6 @@ To roll back, open the site's Deploys page in Netlify, choose a previous deploy,
 ## Feedback and demo requests
 
 - "Report a bug or suggest" fills in a GitHub issue link. The visitor submits it on GitHub.
-- The demo request form on `/demo` is a Netlify form named `demo-request`. In Netlify, enable
+- The demo request form on `/request-demo` is a Netlify form named `demo-request`. In Netlify, enable
   form detection under Forms, redeploy, then add an email notification for the form. Submissions
   are stored in Netlify; delete them there when they are no longer needed.

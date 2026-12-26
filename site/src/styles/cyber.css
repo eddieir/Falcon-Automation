@@ -25,7 +25,7 @@
 .cl .logo { position: absolute; left: calc(60 * var(--s)); top: calc(35 * var(--s)); display: flex; align-items: center; gap: calc(12 * var(--s)) }
 .cl .logo svg { width: calc(45 * var(--s)); height: calc(45 * var(--s)); display: block }
 .cl .logo span { font-family: 'Space Grotesk'; font-weight: 500; font-size: calc(22 * var(--s)); letter-spacing: calc(-0.5 * var(--s)) }
-.cl nav { position: absolute; left: calc(482 * var(--s)); top: calc(32 * var(--s)); height: calc(58 * var(--s)); display: flex; align-items: center; gap: calc(40 * var(--s)) }
+.cl nav { position: absolute; left: calc(370 * var(--s)); top: calc(32 * var(--s)); height: calc(58 * var(--s)); display: flex; align-items: center; gap: calc(40 * var(--s)) }
 .cl nav > a, .cl nav > .dd > button { font-family: 'JetBrains Mono', monospace; font-weight: 400; font-size: calc(19.9 * var(--s)); display: inline-flex; align-items: center; gap: calc(8 * var(--s)); height: calc(58 * var(--s)) }
 .cl nav > :nth-child(2) { margin-left: calc(13 * var(--s)) }
 .cl nav > :nth-child(4) { margin-left: calc(-3 * var(--s)) }

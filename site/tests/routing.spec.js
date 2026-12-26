@@ -23,6 +23,11 @@ test('every nav item loads its own page', async ({page}) => {
   await expect(page).toHaveURL('/');
   await page.goBack();
   await expect(page).toHaveURL('/demo');
+  await home.goto();
+  await home.navLink('Request a demo').click();
+  await expect(page).toHaveURL('/request-demo');
+  await expect(home.heading).toHaveText('Request a demo');
+  await expect(home.navLink('Request a demo')).toHaveAttribute('aria-current', 'page');
 });
 
 test('Resources links point at the repository documents', async ({page}) => {
@@ -42,4 +47,16 @@ test('mobile menu routes from an inner page', async ({page}) => {
   await how.openMenu();
   await how.menuLink('Demo run').click();
   await expect(page).toHaveURL('/demo');
+});
+
+test('the header menu never runs into the install button', async ({page}) => {
+  const home = new HomePage(page);
+  await home.goto();
+  for (const width of [1024, 1280, 1440, 1920, 2560]) {
+    await page.setViewportSize({width, height: 900});
+    await expect.poll(async () => {
+      const [last, button] = await Promise.all([home.navLink('Request a demo').boundingBox(), home.installButton().boundingBox()]);
+      return button.x - (last.x + last.width);
+    }, {message: `gap at ${width}`}).toBeGreaterThanOrEqual(16);
+  }
 });

@@ -1,14 +1,15 @@
 import {useState, type FormEvent} from 'react';
-import {VStack, HStack, Card} from '@astryxdesign/core/Layout';
+import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {Button} from '@astryxdesign/core/Button';
+import Footer from './Footer';
 
 const EMPTY = {name: '', email: '', app: '', problem: ''};
 
 // A Netlify form: Netlify reads it from the prerendered HTML and emails each submission.
-export default function DemoRequest() {
+function DemoRequest() {
   const [fields, setFields] = useState(EMPTY);
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const [checked, setChecked] = useState(false);
@@ -35,16 +36,18 @@ export default function DemoRequest() {
   }
 
   return (
-    <section id="request" aria-labelledby="request-title">
-      <Card padding={4}>
-        <VStack gap={3}>
-          <Heading level={2} id="request-title">Request a demo</Heading>
+    <section className="shell stage" aria-labelledby="request-title">
+      <VStack gap={4}>
+        <Heading level={1} id="request-title">Request a demo</Heading>
+        <p>Bring one flaky suite and we run Falcon on it with you.</p>
+        <Text type="supporting" color="secondary">Netlify, our host, stores your request and emails it to the maintainer. We use it only to reply, and delete it if you ask in your answer.</Text>
+      </VStack>
+      <div>
           {state === 'sent' ? (
             <p role="status">Your request is sent. We will reply by email.</p>
           ) : (
             <form name="demo-request" method="POST" data-netlify="true" netlify-honeypot="bot-field" noValidate onSubmit={send}>
               <VStack gap={3}>
-                <Text type="supporting" color="secondary">Bring one flaky suite and we run Falcon on it with you. Netlify, our host, stores your request and emails it to the maintainer. We use it only to reply, and delete it if you ask in your answer.</Text>
                 <input type="hidden" name="form-name" value="demo-request" />
                 <p hidden><label>Leave this empty <input name="bot-field" /></label></p>
                 <TextInput label="Name" htmlName="name" isRequired autoComplete="name" value={fields.name} onChange={set('name', 100)} status={error('name', 'Enter your name')} />
@@ -56,8 +59,18 @@ export default function DemoRequest() {
               </VStack>
             </form>
           )}
-        </VStack>
-      </Card>
+      </div>
     </section>
+  );
+}
+
+export default function RequestDemo() {
+  return (
+    <div className="page">
+      <main>
+        <DemoRequest />
+      </main>
+      <Footer />
+    </div>
   );
 }

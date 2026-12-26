@@ -11,7 +11,6 @@ import {Table} from '@astryxdesign/core/Table';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {CodeDiff} from '@astryxdesign/core/CodeDiff';
 import {Divider} from '@astryxdesign/core/Divider';
-import DemoRequest from './DemoRequest';
 import {DIFF_AFTER, DIFF_BEFORE, EVIDENCE, NEW_SELECTOR, OLD_SELECTOR, STEPS} from './data';
 
 type Stage = 'pending' | 'approved' | 'reused' | 'rejected';
@@ -157,7 +156,7 @@ export default function Demo() {
             <VStack gap={1}>
               <HStack gap={4} wrap="wrap">
                 <Link href="/" color="secondary">Back to Falcon</Link>
-                <Link href="#request" color="secondary">Request a demo</Link>
+                <Link href="/request-demo" color="secondary">Request a demo</Link>
               </HStack>
               <Heading level={1}>Demo run on ai-agency /news</Heading>
               <HStack gap={2} vAlign="center" wrap="wrap">
@@ -191,7 +190,6 @@ export default function Demo() {
                 ? <RecoveryRun stage={stage} setStage={set} step={step} setStep={setStep} />
                 : <RefusalRun />}
               {isNarrow && run === 'recovery' && <Section padding={4}><Trail stage={stage} /></Section>}
-              <DemoRequest />
             </VStack>
           </LayoutContent>
         }

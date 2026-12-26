@@ -4,8 +4,9 @@ import {HomePage} from './pages/HomePage.js';
 import {HowItWorksPage} from './pages/HowItWorksPage.js';
 import {InstallPage} from './pages/InstallPage.js';
 import {DemoPage} from './pages/DemoPage.js';
+import {RequestDemoPage} from './pages/RequestDemoPage.js';
 
-const PAGES = [HomePage, HowItWorksPage, InstallPage, DemoPage];
+const PAGES = [HomePage, HowItWorksPage, InstallPage, DemoPage, RequestDemoPage];
 
 for (const Page of PAGES) {
   test(`${Page.name}: no errors under the security policy, no overflow at any width`, async ({page}) => {
@@ -46,6 +47,7 @@ test('pages are readable with JavaScript off', async ({browser, baseURL}) => {
   await demo.goto({hydrated: false});
   await expect(demo.back).toBeVisible();
   // Netlify reads the form from the served HTML.
+  await new RequestDemoPage(page).goto({hydrated: false});
   await expect(page.locator('form[name="demo-request"][data-netlify="true"] input[name="form-name"]')).toHaveValue('demo-request');
   await context.close();
 });
@@ -93,7 +95,7 @@ test('a demo request is validated, then posted to Netlify', async ({page}) => {
     posts.push(new URLSearchParams(r.request().postData()));
     return r.fulfill({status, body: ''});
   });
-  const demo = new DemoPage(page);
+  const demo = new RequestDemoPage(page);
   await demo.goto();
   await demo.send.click();
   await expect(demo.form.getByText('Enter a valid email address')).toBeVisible();
@@ -155,10 +157,10 @@ test('the home page follows the design order', async ({page}) => {
   ]);
 });
 
-test('the home page sends a demo request to the demo page', async ({page}) => {
+test('the home page links to the demo request page', async ({page}) => {
   const home = new HomePage(page);
   await home.goto();
-  await expect(home.request).toHaveAttribute('href', '/demo#request');
+  await expect(home.request).toHaveAttribute('href', '/request-demo');
 });
 
 for (const [width, height] of [[568, 320], [667, 375], [844, 390]]) {
