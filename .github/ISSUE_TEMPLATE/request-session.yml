@@ -1,0 +1,17 @@
+name: Request a session
+description: Bring one flaky suite and we run Falcon on it with you
+title: "Session request: "
+body:
+  - type: markdown
+    attributes:
+      value: This issue is public. Leave out passwords, internal URLs and customer data.
+  - type: input
+    id: app
+    attributes:
+      label: App or stack
+  - type: textarea
+    id: problem
+    attributes:
+      label: What keeps breaking
+    validations:
+      required: true

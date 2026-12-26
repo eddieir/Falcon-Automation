@@ -1,0 +1,176 @@
+/* Cyber Layer first screen, scoped under .cl. Ported from the single-file landing: fixed-ratio
+   scaler --s, left-locked type, right-side atmosphere, one-shot entrance. */
+.cl {
+  --s: min(100vw / 1505, 100vh / 700, 1px);
+  --red: #c81b1c; --red-press: #b01617;
+  --ink: #fff; --sub: #e6e6e6; --lab: #949494;
+  --bx: 60; --by: 36; --bs: 44;
+  --h1y: -12.5; --suby: 167.5; --numy: 19; --laby: 74;
+}
+.cl, .cl * { box-sizing: border-box; margin: 0; padding: 0 }
+.cl a { color: inherit; text-decoration: none }
+.cl button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer }
+.cl :focus-visible { outline: 2px solid #fff; outline-offset: 3px }
+.cl .screen { position: relative; height: 100svh; min-height: 560px; overflow: hidden; background: #000 }
+.cl .bg { position: absolute; inset: 0; pointer-events: none }
+.cl .bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+.cl .scrim { position: absolute; inset: 0; pointer-events: none; display: none }
+.cl .frame { position: absolute; inset: 0; margin-inline: auto; max-width: calc(1505 * var(--s)); display: flex; flex-direction: column; pointer-events: none }
+.cl .frame > * { pointer-events: auto }
+.cl .sp { flex: 0 1 auto; pointer-events: none }
+.cl .sp-a { flex-basis: calc(239 * var(--s)); flex-grow: 239 }
+.cl .sp-b { flex-basis: calc(194 * var(--s)); flex-grow: 194 }
+.cl .sp-c { flex-basis: calc(115 * var(--s)); flex-grow: 115 }
+.cl header { position: relative; height: calc(110 * var(--s)); flex: none }
+.cl .logo { position: absolute; left: calc(60 * var(--s)); top: calc(35 * var(--s)); display: flex; align-items: center; gap: calc(12 * var(--s)) }
+.cl .logo svg { width: calc(45 * var(--s)); height: calc(45 * var(--s)); display: block }
+.cl .logo span { font-family: 'Space Grotesk'; font-weight: 500; font-size: calc(22 * var(--s)); letter-spacing: calc(-0.5 * var(--s)) }
+.cl nav { position: absolute; left: calc(482 * var(--s)); top: calc(32 * var(--s)); height: calc(58 * var(--s)); display: flex; align-items: center; gap: calc(40 * var(--s)) }
+.cl nav > a, .cl nav > .dd > button { font-family: 'JetBrains Mono', monospace; font-weight: 400; font-size: calc(19.9 * var(--s)); display: inline-flex; align-items: center; gap: calc(8 * var(--s)); height: calc(58 * var(--s)) }
+.cl nav > :nth-child(2) { margin-left: calc(13 * var(--s)) }
+.cl nav > :nth-child(4) { margin-left: calc(-3 * var(--s)) }
+.cl nav svg.chev { width: calc(11.6 * var(--s)); height: calc(7.2 * var(--s)); margin-top: calc(-2.6 * var(--s)) }
+.cl .dd { position: relative }
+.cl .dd ul { list-style: none; position: absolute; top: calc(58 * var(--s)); left: calc(-16 * var(--s)); min-width: calc(260 * var(--s)); background: #050505; border: 1px solid #222; padding: calc(8 * var(--s)) 0; display: none }
+.cl .dd.open ul { display: block }
+.cl .dd li a { display: block; padding: calc(10 * var(--s)) calc(16 * var(--s)); font-family: 'JetBrains Mono'; font-size: calc(15 * var(--s)); color: var(--sub) }
+.cl .btn { position: absolute; display: inline-flex; align-items: center; justify-content: space-between; width: calc(212 * var(--s)); height: calc(58 * var(--s)); padding: 0 calc(22 * var(--s)) 0 calc(18 * var(--s)); gap: calc(11 * var(--s)); background: var(--red); color: #fff; border-radius: 0 }
+.cl .btn span { font-family: 'Space Grotesk'; font-weight: 500; font-size: calc(20.85 * var(--s)); letter-spacing: calc(-0.62 * var(--s)); transform: translateY(calc(1.5 * var(--s))); white-space: nowrap }
+.cl .btn svg { width: calc(21.5 * var(--s)); height: calc(18 * var(--s)); flex: none; transition: transform .2s cubic-bezier(.25,1,.5,1) }
+.cl .btn-top { left: calc(1232 * var(--s)); top: calc(30 * var(--s)) }
+.cl .burger { display: none; position: absolute; right: calc(var(--bx) * var(--s)); top: calc(var(--by) * var(--s)); width: calc(var(--bs) * var(--s)); height: calc(var(--bs) * var(--s)); z-index: 30 }
+.cl .burger i { position: absolute; left: 18%; width: 64%; height: 2px; background: #fff; transition: transform .35s cubic-bezier(.2,.7,.2,1), opacity .2s, width .35s }
+.cl .burger i:nth-child(1) { top: 30% }
+.cl .burger i:nth-child(2) { top: 49% }
+.cl .burger i:nth-child(3) { top: 68%; width: 30% }
+body.nav-open .cl .burger i:nth-child(1) { transform: translateY(calc(var(--bs) * var(--s) * .19)) rotate(45deg) }
+body.nav-open .cl .burger i:nth-child(2) { opacity: 0 }
+body.nav-open .cl .burger i:nth-child(3) { width: 64%; transform: translateY(calc(var(--bs) * var(--s) * -.19)) rotate(-45deg) }
+.cl .hero { position: relative; flex: none; height: calc(306 * var(--s)) }
+.cl h1 { position: absolute; left: calc(73 * var(--s)); top: calc(var(--h1y) * var(--s)); font-family: 'Space Grotesk'; font-weight: 700; font-size: calc(68.7 * var(--s)); line-height: calc(76 * var(--s)); letter-spacing: calc(-2.4 * var(--s)); white-space: nowrap }
+.cl h1 .ln { display: block }
+.cl h1 .ln > span { display: block }
+.cl .sub { position: absolute; left: calc(73 * var(--s)); top: calc(var(--suby) * var(--s)); font-family: 'JetBrains Mono', monospace; font-weight: 400; font-size: calc(18.7 * var(--s)); line-height: calc(26 * var(--s)); letter-spacing: calc(-0.87 * var(--s)); color: var(--sub); white-space: nowrap }
+.cl .btn-cta { left: calc(73 * var(--s)); top: calc(248 * var(--s)) }
+.cl .stats { position: relative; flex: none; height: calc(140 * var(--s)) }
+.cl .st { position: absolute; top: 0 }
+.cl .st b { position: absolute; top: calc(var(--numy) * var(--s)); left: 0; font-family: 'JetBrains Mono'; font-weight: 500; font-size: calc(33.45 * var(--s)); white-space: nowrap; font-variant-numeric: tabular-nums }
+.cl .st em { position: absolute; line-height: 1.15; top: calc(var(--laby) * var(--s)); left: 0; font-style: normal; font-family: 'Space Grotesk'; font-weight: 400; font-size: calc(21.9 * var(--s)); letter-spacing: calc(-0.62 * var(--s)); color: var(--lab); white-space: nowrap }
+.cl .s1 { left: calc(73 * var(--s)) }
+.cl .s2 { left: calc(250 * var(--s)) }
+.cl .s3 { left: calc(450 * var(--s)) }
+.cl .rule { position: absolute; top: calc(14 * var(--s)); height: calc(120 * var(--s)); width: 1.5px; background: linear-gradient(180deg, rgba(255,255,255,.085), rgba(255,255,255,.21) 50%, rgba(255,255,255,.085)) }
+.cl .r1 { left: calc(220 * var(--s)) }
+.cl .r2 { left: calc(420 * var(--s)) }
+.cl .foot { position: absolute; left: calc(73 * var(--s)); top: calc(150 * var(--s)); font-family: 'JetBrains Mono'; font-size: calc(12.5 * var(--s)); color: #8f8f8f; white-space: nowrap }
+.cl .menu { position: fixed; inset: 0; z-index: 20; background: #000; display: none; flex-direction: column; padding: calc(100 * var(--s)) calc(26 * var(--s)) calc(30 * var(--s)); opacity: 0; transition: opacity .3s }
+body.nav-open .cl .menu { display: flex; opacity: 1 }
+.cl .menu-tex { position: absolute; inset: 0; opacity: .4; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000, transparent 60%); mask-image: linear-gradient(180deg, #000, transparent 60%) }
+.cl .menu-tex canvas { width: 100%; height: 100%; display: block }
+.cl .menu-rule { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--red); transform: scaleX(0); transform-origin: left; transition: transform .55s cubic-bezier(.2,.7,.2,1) .04s }
+body.nav-open .cl .menu-rule { transform: scaleX(1) }
+.cl .eyebrow { position: relative; font-family: 'JetBrains Mono'; font-size: 11.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--lab); margin-bottom: 18px }
+.cl .menu ul { position: relative; list-style: none }
+.cl .menu > ul > li { border-top: 1px solid #1c1c1c; opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s cubic-bezier(.22,1,.36,1) }
+body.nav-open .cl .menu > ul > li { opacity: 1; transform: none }
+body.nav-open .cl .menu > ul > li:nth-child(1) { transition-delay: .08s }
+body.nav-open .cl .menu > ul > li:nth-child(2) { transition-delay: .14s }
+body.nav-open .cl .menu > ul > li:nth-child(3) { transition-delay: .2s }
+body.nav-open .cl .menu > ul > li:nth-child(4) { transition-delay: .26s }
+.cl .mrow { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 16px 0; font-family: 'Space Grotesk'; font-weight: 700; font-size: 28px; letter-spacing: -0.8px; text-align: left }
+.cl .mrow svg { width: 14px; height: 9px; transition: transform .3s }
+.cl .acc.open .mrow svg { transform: rotate(180deg) }
+.cl .acc ul { display: none; padding: 0 0 14px }
+.cl .acc.open ul { display: block }
+.cl .acc ul a { display: block; padding: 8px 0; font-family: 'JetBrains Mono'; font-size: 15px; color: var(--sub) }
+.cl .menu .btn { position: relative; width: 100%; margin-top: auto; height: 54px; padding: 0 20px }
+.cl .menu .btn span { font-size: 18px; transform: none }
+.cl .menu .btn svg { width: 20px; height: 17px }
+.cl .note { position: relative; margin-top: 12px; font-family: 'JetBrains Mono'; font-size: 12px; color: var(--lab) }
+@media (hover: hover) {
+.cl nav > a:hover, .cl nav > .dd > button:hover, .cl .dd li a:hover { color: var(--red) }
+.cl .btn:hover { background: var(--red-press) }
+.cl .btn:hover svg { transform: translateX(3px) }
+.cl .acc ul a:hover, .cl .mrow:hover { color: var(--red) }
+}
+
+@media (max-width: 1023px) and (max-aspect-ratio: 1/1) {
+.cl { --s: clamp(0.82px, min(100vw / 900, 100vh / 1200), 1.25px); --bx: 56; --by: 33; --bs: 40; --h1y: -10.25; --suby: 137.4; --numy: 15.6; --laby: 60.7 }
+.cl .scrim { display: block; background: linear-gradient(100deg, #000 26%, rgba(0,0,0,.74) 50%, rgba(0,0,0,.18) 76%, transparent 92%) }
+.cl .bg { -webkit-mask-image: linear-gradient(180deg, #000 0 40%, transparent 64%); mask-image: linear-gradient(180deg, #000 0 40%, transparent 64%) }
+.cl .sp-a { flex-basis: calc(340 * var(--s)) }
+.cl .sp-b { flex-basis: calc(276 * var(--s)) }
+.cl .sp-c { flex-basis: calc(163 * var(--s)) }
+.cl h1 { font-size: calc(56 * var(--s)); line-height: calc(62 * var(--s)) }
+.cl .sub { font-size: calc(15.3 * var(--s)); line-height: calc(21.3 * var(--s)) }
+.cl .btn { width: calc(174 * var(--s)); height: calc(47.6 * var(--s)); padding: 0 calc(18 * var(--s)) 0 calc(14.8 * var(--s)); gap: calc(9 * var(--s)) }
+.cl .btn span { font-size: calc(17.1 * var(--s)) }
+.cl .btn-cta { top: calc(203 * var(--s)) }
+.cl .st b { font-size: calc(27.4 * var(--s)) }
+.cl .st em { font-size: calc(18 * var(--s)) }
+}
+
+@media (max-width: 1023px) {
+.cl nav, .cl .btn-top { display: none }
+.cl .burger { display: block } }
+
+@media (max-width: 599px) {
+.cl { --s: min(100vw / 430, 100vh / 620, 1.02px); --bx: 26; --by: 21; --bs: 34; --h1y: -7.1; --suby: 108; --numy: 13; --laby: 50 }
+.cl .scrim { display: block; background: linear-gradient(180deg, rgba(0,0,0,.10) 0%, rgba(0,0,0,.50) 24%, rgba(0,0,0,.86) 42%, #000 66%) }
+.cl .bg { -webkit-mask-image: none; mask-image: none }
+.cl .sp-a { flex-basis: calc(106 * var(--s)) }
+.cl .sp-b { flex-basis: calc(92 * var(--s)) }
+.cl .sp-c { flex-basis: calc(56 * var(--s)) }
+.cl header { height: calc(76 * var(--s)) }
+.cl .logo { left: calc(26 * var(--s)); top: calc(21 * var(--s)) }
+.cl .logo svg { width: calc(34 * var(--s)); height: calc(34 * var(--s)) }
+.cl .logo span { font-size: calc(19 * var(--s)) }
+.cl .hero { height: calc(240 * var(--s)) }
+.cl h1, .cl .sub, .cl .btn-cta, .cl .foot { left: calc(26 * var(--s)) }
+.cl h1 { font-size: calc(34 * var(--s)); line-height: calc(39 * var(--s)); letter-spacing: calc(-1.3 * var(--s)) }
+.cl .sub { font-size: calc(13.4 * var(--s)); line-height: calc(19 * var(--s)); letter-spacing: calc(-0.5 * var(--s)) }
+.cl .btn { width: calc(185 * var(--s)); height: calc(50 * var(--s)); padding: 0 calc(19.1 * var(--s)) 0 calc(15.7 * var(--s)); gap: calc(9.6 * var(--s)) }
+.cl .btn span { font-size: calc(17.5 * var(--s)) }
+.cl .btn-cta { top: calc(168 * var(--s)) }
+.cl .stats { height: calc(116 * var(--s)) }
+.cl .s1 { left: calc(26 * var(--s)) }
+.cl .s2 { left: calc(134 * var(--s)) }
+.cl .s3 { left: calc(270 * var(--s)) }
+.cl .r1 { left: calc(118 * var(--s)) }
+.cl .r2 { left: calc(254 * var(--s)) }
+.cl .st b { font-size: calc(24 * var(--s)) }
+.cl .st em { font-size: calc(14 * var(--s)) }
+.cl .rule { height: calc(92 * var(--s)) }
+.cl .foot { top: calc(118 * var(--s)); font-size: calc(10.5 * var(--s)) }
+}
+
+html.intro .cl .logo, html.intro .cl nav > *, html.intro .cl .burger, html.intro .cl .sub, html.intro .cl .st b, html.intro .cl .st em, html.intro .cl .foot { opacity: 0 }
+html.intro .cl .rule { transform: scaleY(0) }
+html.intro .cl .btn-top, html.intro .cl .btn-cta { clip-path: inset(0 100% 0 0) }
+html.intro .cl h1 .ln { overflow: hidden; padding-bottom: calc(6 * var(--s)); margin-bottom: calc(-6 * var(--s)) }
+html.intro .cl h1 .ln > span { transform: translateY(120%) }
+@media (prefers-reduced-motion: reduce) {
+.cl, .cl * { transition: none !important } }
+/* Scroll cue: the page continues below the first screen. */
+.cl .cue { position: absolute; right: calc(60 * var(--s)); bottom: calc(40 * var(--s)); font-family: 'JetBrains Mono', monospace; font-size: calc(15 * var(--s)); color: var(--lab); display: inline-flex; gap: calc(10 * var(--s)); align-items: center; min-height: 44px; }
+@media (hover: hover) { .cl .cue:hover { color: var(--ink) } }
+@media (max-width: 599px) { .cl .cue { right: auto; left: calc(26 * var(--s)); bottom: calc(14 * var(--s)); font-size: calc(13 * var(--s)) } }
+html.intro .cl .cue { opacity: 0 }
+
+/* Header on the inner pages: the first screen's header without the screen. */
+.cl.bar { background: #000; color: var(--ink); max-width: calc(1505 * var(--s)); margin-inline: auto; position: relative; z-index: 10 }
+.cl [aria-current="page"] { text-decoration: underline; text-underline-offset: .4em; text-decoration-color: var(--red) }
+
+/* Not in the design, which has no sideways-phone layout: without this its text shrinks to about 6px. The screen scrolls instead. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .cl { --s: min(100vw / 900, .8px) }
+  .cl .foot { font-size: max(10px, calc(12.5 * var(--s))) }
+  .cl .scrim { display: block; background: linear-gradient(100deg, #000 30%, rgba(0,0,0,.72) 62%, transparent 92%) }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 599px) { .cl { --s: .95px } .cl .screen { min-height: 660px } .cl .stats { margin-bottom: 72px } }
+/* Short phones: keep the scroll cue clear of the footnote. */
+@media (max-width: 599px) and (max-height: 700px) { .cl .cue { bottom: 0 } }
+/* Fingers need a bigger target than the drawing; the hit area grows, the look does not. */
+@media (pointer: coarse) {
+  .cl .logo::after, .cl .burger::after { content: ""; position: absolute; inset: -12px }
+}
