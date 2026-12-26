@@ -98,6 +98,8 @@ test('a demo request is validated, then posted to Netlify', async ({page}) => {
   await demo.send.click();
   await expect(demo.form.getByText('Enter a valid email address')).toBeVisible();
   expect(posts).toHaveLength(0);
+  await demo.name.fill('a'.repeat(300));
+  await expect(demo.name).toHaveValue('a'.repeat(100));
   await demo.name.fill('Ada');
   await demo.email.fill('ada@example.com');
   await demo.app.fill('React');
