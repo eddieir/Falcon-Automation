@@ -8,7 +8,7 @@ const file = (p) => resolve(__dirname, p);
 
 const partials = {
   name: 'partials',
-  transformIndexHtml: {order: 'pre', handler: (html) => html.replace(/<!--(header|menu)-->/g, (_, n) => readFileSync(file(`src/partials/${n}.html`), 'utf8'))},
+  transformIndexHtml: {order: 'pre', handler: (html) => html.replace(/<!--(header|menu|report)-->/g, (_, n) => readFileSync(file(`src/partials/${n}.html`), 'utf8'))},
 };
 
 // Netlify serves /install from install.html and applies dist/_headers; dev and preview do the same.

@@ -1,0 +1,26 @@
+    <div class="report-strip">
+      <span>Found a bug or have an idea?</span>
+      <a class="act" data-report href="https://github.com/eddieir/Falcon-Automation/issues/new/choose">Report a bug or suggest</a>
+    </div>
+    <dialog id="report" class="ask" aria-labelledby="report-title">
+      <h2 id="report-title">Report a bug or suggest an improvement</h2>
+      <p>This becomes a public GitHub issue. Leave out passwords, internal URLs and customer data.</p>
+      <p>Security problem? <a href="https://github.com/eddieir/Falcon-Automation/blob/main/SECURITY.md">Report it privately</a>.</p>
+      <fieldset>
+        <legend>Type</legend>
+        <label><input type="radio" name="kind" value="bug" checked> Bug</label>
+        <label><input type="radio" name="kind" value="idea"> Suggestion</label>
+      </fieldset>
+      <label>Title
+        <input name="title" maxlength="100">
+      </label>
+      <label>Details
+        <textarea name="details" rows="5" maxlength="1500"></textarea>
+      </label>
+      <p class="ask-link">Your filled-in issue link: <a id="report-url" target="_blank" rel="noopener noreferrer"></a></p>
+      <p id="report-long" role="alert" hidden>Too long for a link. Shorten the details, then add the rest on GitHub.</p>
+      <div class="ask-actions">
+        <button type="button" id="report-go" class="ask-go">Create issue on GitHub</button>
+        <button type="button" id="report-close">Close</button>
+      </div>
+    </dialog>

@@ -36,7 +36,7 @@ const csp = [
   "frame-src 'self'",
   "frame-ancestors 'self'",
   "base-uri 'none'",
-  "form-action 'none'",
+  "form-action 'self'",
 ].join('; ');
 await writeFile('dist/_headers', `/*
   Content-Security-Policy: ${csp}

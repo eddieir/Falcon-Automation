@@ -11,6 +11,13 @@ export class DemoPage extends SitePage {
 
   constructor(page) {
     super(page, '/demo');
+    this.form = page.getByRole('region', {name: 'Request a demo'});
+    this.name = this.form.getByRole('textbox', {name: 'Name'});
+    this.email = this.form.getByRole('textbox', {name: 'Email'});
+    this.app = this.form.getByRole('textbox', {name: 'App or stack'});
+    this.problem = this.form.getByRole('textbox', {name: 'What keeps breaking'});
+    this.send = this.form.getByRole('button', {name: 'Send request'});
+    this.sent = this.form.getByRole('status').filter({hasText: 'Your request is sent'});
     this.back = page.getByRole('link', {name: 'Back to Falcon'});
     this.recoveryTab = page.getByRole('tab', {name: 'Recovery run'});
     this.refusalTab = page.getByRole('tab', {name: 'Refusal run'});

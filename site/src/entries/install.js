@@ -1,12 +1,12 @@
 // The install page is prerendered HTML; React is not loaded here.
 import '../base-styles.js';
+import '../report.js';
 import '../styles/cyber.css';
 import '../nav.js';
-import {wireAsk, focusableCode} from '../ask';
+import {focusableCode} from '../code-focus';
 import {QUICKSTART} from '../data';
 
 function wire() {
-  wireAsk();
   focusableCode();
   const copy = document.querySelector('#install button[aria-label="Copy code"]');
   if (!copy) return;

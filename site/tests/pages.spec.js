@@ -41,10 +41,12 @@ test('pages are readable with JavaScript off', async ({browser, baseURL}) => {
   const install = new InstallPage(page);
   await install.goto();
   await expect(install.quickstart).toContainText('npm install');
-  await expect(install.request).toHaveAttribute('href', /template=request-session\.yml$/);
+  await expect(install.report).toHaveAttribute('href', /\/issues\/new\/choose$/);
   const demo = new DemoPage(page);
   await demo.goto({hydrated: false});
   await expect(demo.back).toBeVisible();
+  // Netlify reads the form from the served HTML.
+  await expect(page.locator('form[name="demo-request"][data-netlify="true"] input[name="form-name"]')).toHaveValue('demo-request');
   await context.close();
 });
 
@@ -57,23 +59,55 @@ test('how it works stays interactive after prerendering', async ({page}) => {
   await expect(how.figure.locator('svg').first()).toBeVisible();
 });
 
-test('requesting a session fills in a GitHub issue link', async ({page, context}) => {
+test('a report fills in a GitHub issue link on every page', async ({page, context}) => {
   // GitHub is never contacted from tests.
   await context.route('https://github.com/**', (r) => r.fulfill({body: 'stub'}));
-  const install = new InstallPage(page);
-  await install.goto();
-  await install.request.click();
-  await expect(install.dialog).toBeVisible();
-  await install.app.fill('React & Playwright');
-  await install.problem.fill('Renamed ids break #checkout');
-  const url = 'https://github.com/eddieir/Falcon-Automation/issues/new?template=request-session.yml&title=Session%20request%3A%20React%20%26%20Playwright&app=React%20%26%20Playwright&problem=Renamed%20ids%20break%20%23checkout';
-  await expect(install.issueLink).toHaveAttribute('href', url);
-  await expect(install.issueLink).toHaveText(url);
-  const [popup] = await Promise.all([context.waitForEvent('page'), install.create.click()]);
-  await expect(popup).toHaveURL(url);
-  await expect(page).toHaveURL('/install');
-  await install.close.click();
-  await expect(install.dialog).toBeHidden();
+  for (const Page of PAGES) {
+    const view = new Page(page);
+    await view.goto();
+    await view.report.click();
+    await expect(view.dialog).toBeVisible();
+    await view.close.click();
+    await expect(view.dialog).toBeHidden();
+  }
+  const view = new InstallPage(page);
+  await view.goto();
+  await view.report.click();
+  await view.title.fill('Renamed ids & hooks');
+  await view.details.fill('Breaks #checkout');
+  const url = 'https://github.com/eddieir/Falcon-Automation/issues/new?template=bug_report.md&labels=bug&title=Renamed%20ids%20%26%20hooks&body=%23%23%20Problem%0ABreaks%20%23checkout';
+  await expect(view.issueLink).toHaveAttribute('href', url);
+  await view.suggestion.check();
+  await expect(view.issueLink).toHaveAttribute('href', /template=feature_request\.md&labels=enhancement&/);
+  const [popup] = await Promise.all([context.waitForEvent('page'), view.create.click()]);
+  await expect(popup).toHaveURL(/feature_request\.md/);
+  await view.details.fill('\u0633'.repeat(1500));
+  await expect(view.create).toBeDisabled();
+});
+
+test('a demo request is validated, then posted to Netlify', async ({page}) => {
+  const posts = [];
+  let status = 500;
+  await page.route('**/', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    posts.push(new URLSearchParams(r.request().postData()));
+    return r.fulfill({status, body: ''});
+  });
+  const demo = new DemoPage(page);
+  await demo.goto();
+  await demo.send.click();
+  await expect(demo.form.getByText('Enter a valid email address')).toBeVisible();
+  expect(posts).toHaveLength(0);
+  await demo.name.fill('Ada');
+  await demo.email.fill('ada@example.com');
+  await demo.app.fill('React');
+  await demo.problem.fill('Renamed ids & hooks');
+  await demo.send.click();
+  await expect(demo.form.getByRole('alert')).toBeVisible();
+  status = 200;
+  await demo.send.click();
+  await expect(demo.sent).toBeVisible();
+  expect(Object.fromEntries(posts.at(-1))).toEqual({'form-name': 'demo-request', 'bot-field': '', name: 'Ada', email: 'ada@example.com', app: 'React', problem: 'Renamed ids & hooks'});
 });
 
 test('site files: favicon, social image, sitemap and 404 page', async ({page, request}) => {
@@ -119,13 +153,10 @@ test('the home page follows the design order', async ({page}) => {
   ]);
 });
 
-test('request a session opens its popup on the home page', async ({page}) => {
+test('the home page sends a demo request to the demo page', async ({page}) => {
   const home = new HomePage(page);
   await home.goto();
-  await home.request.scrollIntoViewIfNeeded();
-  await page.waitForLoadState('networkidle');
-  await home.request.click();
-  await expect(home.dialog).toBeVisible();
+  await expect(home.request).toHaveAttribute('href', '/demo#request');
 });
 
 for (const [width, height] of [[568, 320], [667, 375], [844, 390]]) {
