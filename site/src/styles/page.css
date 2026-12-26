@@ -62,6 +62,7 @@
 .ask::backdrop { background: rgba(0,0,0,.75); }
 .ask h2 { font-size: var(--text-lg); }
 .ask p { margin-top: 12px; }
+.ask p a { text-decoration: underline; }
 .ask label { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
 .ask input, .ask textarea { background: #000; color: inherit; border: 1px solid #777; padding: 10px; }
 .ask-link { font-size: var(--text-sm); overflow-wrap: anywhere; max-height: 6.5em; overflow-y: auto; }
@@ -69,6 +70,9 @@
 .ask-actions button { min-height: 44px; padding: 0 18px; background: none; color: inherit; border: 1px solid #777; cursor: pointer; }
 .ask-actions .ask-go { background: #c81b1c; border-color: #c81b1c; color: #fff; }
 
+.ask fieldset { border: 0; margin: 16px 0 0; padding: 0; display: flex; gap: 20px; }
+.ask fieldset label { flex-direction: row; align-items: center; min-height: 44px; margin: 0; }
+.report-strip { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; padding: 24px 16px; border-top: 1px solid #333; background: #000; color: var(--color-ink); position: relative; }
 .act { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid #777; background: none; color: inherit; cursor: pointer; text-decoration: none; }
 .act.primary { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
 

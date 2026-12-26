@@ -4,7 +4,7 @@ import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {QUICKSTART} from './data';
 import Footer from './Footer';
-import RequestSession from './RequestSession';
+import {Button} from '@astryxdesign/core/Button';
 
 // The section, shown on the home page (h2) and on /install (h1).
 export function InstallSection({heading: Heading = 'h2'}: {heading?: 'h1' | 'h2'}) {
@@ -29,7 +29,7 @@ export function InstallSection({heading: Heading = 'h2'}: {heading?: 'h1' | 'h2'
                     <Text type="supporting" color="secondary">We run Falcon on it with you.</Text>
                   </VStack>
                 </StackItem>
-                <RequestSession />
+                <Button label="Request a demo" variant="secondary" size="lg" href="/request-demo" />
               </HStack>
             </Section>
           </VStack>

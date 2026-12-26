@@ -16,7 +16,7 @@ const site = (process.env.URL || 'http://localhost:4173').replace(/\/$/, '');
 for (const f of (await readdir('dist')).filter((n) => n.endsWith('.html'))) {
   await writeFile(`dist/${f}`, (await readFile(`dist/${f}`, 'utf8')).replaceAll('%SITE%', site));
 }
-const urls = ['/', '/how-it-works', '/install', '/demo'].map((p) => `<url><loc>${site}${p}</loc></url>`).join('');
+const urls = ['/', '/how-it-works', '/install', '/demo', '/request-demo'].map((p) => `<url><loc>${site}${p}</loc></url>`).join('');
 await writeFile('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>\n`);
 await writeFile('dist/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`);
 
@@ -36,7 +36,7 @@ const csp = [
   "frame-src 'self'",
   "frame-ancestors 'self'",
   "base-uri 'none'",
-  "form-action 'none'",
+  "form-action 'self'",
 ].join('; ');
 await writeFile('dist/_headers', `/*
   Content-Security-Policy: ${csp}

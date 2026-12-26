@@ -154,7 +154,10 @@ export default function Demo() {
         <HStack gap={4} vAlign="start" wrap="wrap">
           <StackItem size="fill">
             <VStack gap={1}>
-              <Link href="/" color="secondary">Back to Falcon</Link>
+              <HStack gap={4} wrap="wrap">
+                <Link href="/" color="secondary">Back to Falcon</Link>
+                <Link href="/request-demo" color="secondary">Request a demo</Link>
+              </HStack>
               <Heading level={1}>Demo run on ai-agency /news</Heading>
               <HStack gap={2} vAlign="center" wrap="wrap">
                 <Badge variant="success" label="7 of 7 passed" />

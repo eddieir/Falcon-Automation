@@ -1,10 +1,11 @@
 // The home page is prerendered HTML; React/Astryx load lazily, only once the numbers/
 // questions section (rendered into #root) nears the viewport, so the initial hero stays tiny.
 import '../base-styles.js';
+import '../report.js';
 import '../styles/cyber.css';
 import '../nav.js';
 import '../cyber.js';
-import {wireAsk, focusableCode} from '../ask';
+import {focusableCode} from '../code-focus';
 
 focusableCode();
 
@@ -21,7 +22,6 @@ async function hydrate() {
     import('../Home'),
   ]);
   hydrateRoot(root, React.createElement(Shell, null, React.createElement(Home)));
-  wireAsk(); // until then "Request a session" is a plain link to the issue form
 }
 
 if (root && !import.meta.env.DEV) {
@@ -38,5 +38,4 @@ if (root && !import.meta.env.DEV) {
 // The dev server has no prerendered markup, so render it there first.
 if (import.meta.env.DEV) {
   await import('./home-dev');
-  wireAsk();
 }

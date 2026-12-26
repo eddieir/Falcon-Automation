@@ -6,8 +6,7 @@ export class HomePage extends SitePage {
     this.stats = page.locator('.cl .st b');
     this.cta = page.getByRole('link', {name: 'See a real run'});
     this.sectionHeadings = page.locator('#root main section h2:not(dialog h2)');
-    this.request = page.getByRole('link', {name: 'Request a session'});
-    this.dialog = page.getByRole('dialog', {name: 'Request a session'});
+    this.request = page.locator('#install').getByRole('link', {name: 'Request a demo'});
     this.subline = page.locator(".cl .sub");
     this.footnote = page.locator('.cl .foot');
     this.cue = page.locator('.cl .cue');

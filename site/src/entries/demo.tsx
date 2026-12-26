@@ -1,4 +1,5 @@
 import '../base-styles.js';
+import '../report.js';
 
 // The page is prerendered, so React can wait until the browser has painted and is idle.
 async function start() {
