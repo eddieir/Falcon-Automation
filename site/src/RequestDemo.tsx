@@ -53,7 +53,7 @@ function DemoRequest() {
                 <TextInput label="Name" htmlName="name" isRequired autoComplete="name" value={fields.name} onChange={set('name', 100)} status={error('name', 'Enter your name')} />
                 <TextInput label="Email" type="email" htmlName="email" isRequired autoComplete="email" value={fields.email} onChange={set('email', 254)} status={error('email', 'Enter a valid email address')} />
                 <TextInput label="App or stack" htmlName="app" value={fields.app} onChange={set('app', 200)} />
-                <TextArea label="What keeps breaking" htmlName="problem" isRequired rows={4} htmlMaxLength={1500} value={fields.problem} onChange={set('problem')} status={error('problem', 'Tell us what breaks')} />
+                <TextArea label="What would you like help with?" htmlName="problem" isRequired rows={4} htmlMaxLength={1500} value={fields.problem} onChange={set('problem')} status={error('problem', 'Tell us what you need help with')} />
                 {state === 'failed' && <p role="alert">That did not send. Please try again.</p>}
                 <HStack><Button label="Send request" type="submit" variant="primary" size="lg" isLoading={state === 'sending'} /></HStack>
               </VStack>

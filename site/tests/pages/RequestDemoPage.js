@@ -15,7 +15,7 @@ export class RequestDemoPage extends SitePage {
     this.name = this.form.getByRole('textbox', {name: 'Name'});
     this.email = this.form.getByRole('textbox', {name: 'Email'});
     this.app = this.form.getByRole('textbox', {name: 'App or stack'});
-    this.problem = this.form.getByRole('textbox', {name: 'What keeps breaking'});
+    this.problem = this.form.getByRole('textbox', {name: 'What would you like help with?'});
     this.send = this.form.getByRole('button', {name: 'Send request'});
     this.sent = this.form.getByRole('status').filter({hasText: 'Your request is sent'});
   }
