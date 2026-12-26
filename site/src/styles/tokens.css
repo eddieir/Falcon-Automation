@@ -1,0 +1,29 @@
+:root {
+  color-scheme: dark;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
+  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.75rem); --text-display: clamp(2.75rem, 5vw + 1rem, 5.25rem);
+  --text-section: clamp(2rem, 2.5vw + 1rem, 3.5rem); --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem); --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: #000; --color-paper-2: #0b0b0b; --color-paper-3: #050505;
+  --color-ink: #fff; --color-ink-2: #e6e6e6; --color-muted: #a3a3a3;
+  --color-rule: #232323; --color-rule-2: #3a3a3a;
+  --color-accent: #c81b1c; --color-accent-ink: #fff; --color-accent-soft: #2a0909; --color-accent-text: #ff5a5a; --color-focus: #fff;
+  --color-wait: oklch(82% 0.15 80); --color-wait-soft: oklch(29% 0.05 80);
+  --color-cool: oklch(77% 0.12 245); --color-cool-soft: oklch(29% 0.05 245);
+  --color-ok: oklch(76% 0.15 150); --color-ok-soft: oklch(24.5% 0.03 150); --color-bad: oklch(70% 0.17 25); --color-bad-soft: oklch(24.5% 0.035 25);
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif; --font-body: var(--font-display);
+  --font-outlier: "JetBrains Mono", ui-monospace, monospace;
+  --radius-card: 0px; --radius-pill: 0px; --rule-hair: 1px;
+  --shadow-card: none;
+  --tracking-display: -0.035em; --display-weight: 700;
+  /* v3 night stage (Cyber Layer direction): near-black tinted toward the graphite ramp, hairlines in ink. */
+  --color-night: oklch(11% 0.004 250); --color-night-ink: oklch(11% 0.004 250);
+  --line-faint: oklch(100% 0 0 / .035); --line-fainter: oklch(100% 0 0 / .025); --line-rule-a: oklch(100% 0 0 / .08); --line-rule-b: oklch(100% 0 0 / .22);
+  --line-flow: oklch(100% 0 0 / .42); --line-stem: oklch(100% 0 0 / .18); --line-node: oklch(100% 0 0 / .1); --line-node-hover: oklch(100% 0 0 / .35);
+  --color-node: oklch(24% 0.005 250 / .8);
+}

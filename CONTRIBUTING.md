@@ -45,6 +45,10 @@ UI and API scenarios use external demo services and require network access. Data
 
 All applicable tests must pass in headless mode before opening a PR. Record the commands and results, including skipped checks and unavailable dependencies. Add regression coverage for changed behavior where appropriate.
 
+## Website
+
+The website has its own package under `site/`. See [site/README.md](site/README.md); the `Website` workflow runs its tests.
+
 ## Pull requests
 
 - Target `main`. It's the default branch GitHub evaluates, and every merged PR to date has gone there directly.

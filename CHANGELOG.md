@@ -6,6 +6,11 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## Unreleased: project website
+
+- A static website in `site/`, with its own page-object tests and CI workflow. It is not part of the npm package.
+- A "Request a session" issue form.
+
 ## 1.2.2: safer defaults, lighter install
 
 Everything since 1.2.1. This release changes behaviour, so read "Upgrading from 1.2.x" first even though the version number is a patch.

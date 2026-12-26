@@ -1,0 +1,7 @@
+# Security headers come from dist/_headers, written by postbuild.mjs.
+[build]
+  base = "site"
+  command = "npm ci && npm run build"
+  publish = "dist"
+[build.environment]
+  NODE_VERSION = "24"

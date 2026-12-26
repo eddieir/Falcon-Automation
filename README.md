@@ -336,6 +336,8 @@ The current review audit records decision channels such as CLI and dashboard, no
 
 ## Documentation
 
+The project website is in [`site/`](site/README.md), with its own build, tests and deploy steps.
+
 | Start here | What you will find |
 | --- | --- |
 | [Architecture guide](docs/ARCHITECTURE.md) | Runtime layers, execution flows, recovery, trust boundaries, deployment, and detailed design links. |

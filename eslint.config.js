@@ -64,6 +64,8 @@ module.exports = [
             "data/**",
             "benchmarks/**",
             "docs/**",
+            // Separate ESM package with its own toolchain.
+            "site/**",
         ],
     },
 ];
