@@ -12,7 +12,7 @@ Falcon is an open-source test automation framework built on Playwright. It explo
 
 **Technical preview · Node.js 22+ · Playwright · Apache 2.0 licensed**
 
-[See the demo](#see-falcon-in-action) · [Try it locally](#quick-start) · [View the architecture](docs/ARCHITECTURE.md) · [Explore the docs](#documentation) · [View the roadmap](#roadmap)
+[Website](https://falcon-heal.netlify.app) · [See the demo](#see-falcon-in-action) · [Try it locally](#quick-start) · [View the architecture](docs/ARCHITECTURE.md) · [Explore the docs](#documentation) · [View the roadmap](#roadmap)
 
 ---
 
@@ -336,7 +336,7 @@ The current review audit records decision channels such as CLI and dashboard, no
 
 ## Documentation
 
-The project website is in [`site/`](site/README.md), with its own build, tests and deploy steps.
+The project website is live at [falcon-heal.netlify.app](https://falcon-heal.netlify.app). Its source is in [`site/`](site/README.md), with its own build, tests and deploy steps.
 
 | Start here | What you will find |
 | --- | --- |
