@@ -147,22 +147,16 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: reports/baselines
-          key: vr-baselines-${{ github.ref_name }}
-          restore-keys: |
-            vr-baselines-
+          key: vr-baselines-local-store-v1-${{ github.ref_name }}
 
-      # ── Scenario tests (custom runner) ──────────────────────────────────────
-      - name: Run Login test
-        run: node tests/ui/LoginTest.js
-
-      - name: Run Checkout test
-        run: node tests/ui/CheckoutTest.js
-
-      - name: Run User API test
-        run: node tests/api/UserApiTest.js
-
-      - name: Run Product API test
-        run: node tests/api/ProductApiTest.js
+      # ── Scenario tests + native suite, all against the local CI-store fixture ──
+      # scripts/ci/run-local-scenarios.js starts tests/fixtures/ci-store/server.js
+      # on an ephemeral 127.0.0.1 port once, runs Login/Checkout/User-API/
+      # Product-API and `npx playwright test` against it in sequence (resetting
+      # fixture state between each), and stops on the first failure — so none of
+      # this required gate depends on a real external site.
+      - name: Run local-store scenario and native tests
+        run: node scripts/ci/run-local-scenarios.js
 
       # ── Database tests (Phase 6) ────────────────────────────────────────────
       # Deliberately no continue-on-error: these now run against a real,
@@ -335,10 +329,8 @@ jobs:
       - name: Check review queue staleness
         run: node scripts/review/status.js
 
-      # ── Playwright native suite (with Allure reporter) ──────────────────────
-      - name: Run Playwright native tests
-        run: npx playwright test
-
+      # Playwright native suite (with Allure reporter) now runs as the last step
+      # of "Run local-store scenario and native tests" above.
 
       # ── Allure report generation ────────────────────────────────────────────
       - name: Generate Allure report

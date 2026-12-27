@@ -3,6 +3,7 @@ const Logger      = require("../../utils/Logger");
 const Middleware  = require("../../src/core/Middleware");
 const ErrorHandler = require("../../src/core/ErrorHandler");
 const AIHealer    = require("../../src/core/AIHealer/AIHealer");
+const { requireLocal } = require("../fixtures/ci-store/requireLocal");
 
 /**
  * CheckoutTest — end-to-end checkout scenario for saucedemo.com.
@@ -32,7 +33,7 @@ class CheckoutTest extends BaseTest {
             Logger.info("🔹 Running Checkout Test with AI-Healing...");
 
             // ── Step 1: Login ─────────────────────────────────────────────
-            await page.goto("https://www.saucedemo.com/", { waitUntil: "domcontentloaded" });
+            await page.goto(`${requireLocal("STORE_URL")}/`, { waitUntil: "domcontentloaded" });
             await healer.healAndClick("#user-name",              "Username field");
             await page.fill("#user-name", "standard_user");
             await healer.healAndClick("#password",               "Password field");

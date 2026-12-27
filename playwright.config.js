@@ -1,6 +1,7 @@
 // @ts-check
 const { defineConfig, devices } = require("@playwright/test");
 const { optionalRequire } = require("./src/core/util/optionalRequire");
+const { requireLocal } = require("./tests/fixtures/ci-store/requireLocal");
 
 // Allure is an optional package: without it the run goes on with the other reporters.
 function allureReporter() {
@@ -57,8 +58,8 @@ module.exports = defineConfig({
     ],
 
     use: {
-        // Base URL — overridable via environment variable
-        baseURL: process.env.BASE_URL || "https://www.saucedemo.com",
+        // Local targets only; unset means no base URL, never a public one.
+        baseURL: process.env.BASE_URL ? requireLocal("BASE_URL") : undefined,
 
         // Capture screenshots on every failure
         screenshot: "only-on-failure",

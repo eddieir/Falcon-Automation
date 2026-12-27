@@ -2,6 +2,7 @@ const BaseTest     = require("../../src/core/BaseTest");
 const Logger       = require("../../utils/Logger");
 const Middleware   = require("../../src/core/Middleware");
 const ErrorHandler = require("../../src/core/ErrorHandler");
+const { requireLocal } = require("../fixtures/ci-store/requireLocal");
 
 /**
  * UserApiTest — validates the JSONPlaceholder /users endpoint.
@@ -23,7 +24,7 @@ class UserApiTest extends BaseTest {
             this.reportManager.startRun();
             Logger.info("🔹 Running User API Test...");
 
-            const BASE_URL = process.env.API_BASE_URL || "https://jsonplaceholder.typicode.com";
+            const BASE_URL = requireLocal("API_BASE_URL");
 
             // ── 1. List users ─────────────────────────────────────────────
             Logger.info(`📡 GET ${BASE_URL}/users`);
