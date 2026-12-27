@@ -106,58 +106,29 @@ jobs:
       - name: Verify Playwright pin
         run: node scripts/playwright/verify-pin.js
 
+      # Required gate: runs every tests/unit/*.check.js file via the runner
+      # (same runner `npm run test:unit` invokes), so a file added to the
+      # directory is never silently absent from CI, and its "N skipped
+      # case(s)" count is the real one rather than an unexercised "0
+      # skipped". FALCON_UNIT_REQUIRE_BROWSER=1 only because the pinned
+      # Chromium above is already installed: a check that still can't launch
+      # a browser here is a real CI defect, not a local dev shrug.
+      - name: Run full unit check suite (required)
+        env:
+          FALCON_UNIT_REQUIRE_BROWSER: "1"
+        run: npm run test:unit
+
       - name: Lint
         run: npm run lint
 
-      # ── Regression test for the Phase 6 exit-code fix ───────────────────────
-      # No browser, no DB — runs first and fast. Locks in that
-      # ReportManager.generateReport() actually sets process.exitCode, so a
-      # future refactor can't silently reintroduce "CI step is always green
-      # regardless of the actual test result."
-      - name: Run ReportManager exit-code regression test
-        run: node tests/unit/ReportManagerExitCode.check.js
-
-      # A misconfigured database (wrong password, unreachable host) must be a
-      # real failure, never mistaken for "no database configured." Doesn't
-      # need the seeded Postgres below — it only needs the DB test files
-      # themselves, run as child processes with deliberately broken configs.
-      - name: Run DB config skip-vs-fail regression test
-        run: node tests/unit/DBConfigBehavior.check.js
-
-      # Real Dashboard instance on an ephemeral port, real HTTP requests, real
-      # socket.io-client connections — proves both that auth is enforced when
-      # DASHBOARD_TOKEN is set (unauthenticated POST /emit, GET /events, and
-      # socket connections are all rejected) and that the default no-token
-      # local-dev experience is unchanged.
-      - name: Run Dashboard auth regression test
-        run: node tests/unit/DashboardAuth.check.js
-
-      # Business-outcome contract and approval store (issue #125): steal-mutex
-      # fail-closed (R1-B), FIFO/symlink/type-swap/size-cap file handling
-      # (FH), lock option bounds (LT), the gitignored default location (GS)
-      # and fingerprint hardening. Real child processes, FIFOs and
-      # filesystem identity checks, so this is the Linux evidence for the
-      # approval store. No browser, no DB, no network.
-      - name: Run Contract and ContractStore unit tests
-        run: |
-          node tests/unit/Contract.check.js
-          node tests/unit/ContractStore.check.js
-          node tests/unit/ContractStoreConcurrency.check.js
-          node tests/unit/ContractStoreHardening.check.js
-          node tests/unit/ContractStoreLockOptions.check.js
-          node tests/unit/ContractStoreDefaultLocation.check.js
-          node tests/unit/ContractStoreFingerprint.check.js
-          node tests/unit/ContractStoreSnapshot.check.js
-          node tests/unit/NavigationProposal.check.js
-          node tests/unit/NavigationEvaluator.check.js
-          node tests/unit/DataEvaluator.check.js
-          node tests/unit/BackendEvaluator.check.js
-          node tests/unit/ContractCli.check.js
-          node tests/unit/ExecutionBinding.check.js
-          node tests/unit/PlanContract.check.js
-          node tests/unit/TestRunnerVerify.check.js
-          node tests/unit/JourneyAggregation.check.js
-          node tests/unit/JourneyCoordinator.check.js
+      # The individual "Run ReportManager exit-code regression test" / "Run DB
+      # config skip-vs-fail regression test" / "Run Dashboard auth regression
+      # test" / "Run Contract and ContractStore unit tests" steps that used to
+      # run these same files one-by-one in this job, with the same env and no
+      # extra conditions, were removed: the "Run full unit check suite
+      # (required)" step above already executes every one of them (via
+      # run-all.js) before the DB is seeded, so re-running them here would
+      # only duplicate that coverage.
 
       # ── Database fixture (Phase 6) ──────────────────────────────────────────
       # Applies the same scripts/db/ci-seed.sql schema verified locally against
