@@ -9,10 +9,11 @@ version: 2
 # pinned to an exact version and checked by scripts/playwright/verify-pin.js. A
 # Playwright update PR must also update scripts/playwright/expected-browser.json
 # and pass fresh validation; until it does, the CI verification step fails.
-# That is a CI check only. GitHub does not enforce required checks or reviews on
-# main today, so the failing check does not by itself block a merge. A person
-# has to edit expected-browser.json on a Playwright update branch; this is a
-# known operational limitation.
+# That is a CI check only. A repository ruleset on main requires status checks,
+# but this comment does not record which checks it lists, so confirm that the
+# Playwright verification check is among them. A person has to edit
+# expected-browser.json on a Playwright update branch; this is a known
+# operational limitation.
 #
 # tests/regression/dependabot-groups.check.cjs only checks this file against
 # package.json. It is not evidence of how GitHub Dependabot resolves groups.
@@ -50,3 +51,27 @@ updates:
     ignore:
       - dependency-name: "typescript"
         versions: [">=7.0.0"]
+  - package-ecosystem: "npm"
+    directory: "/benchmarks/competitive"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      npm-production:
+        dependency-type: "production"
+        patterns: ["*"]
+      npm-development:
+        dependency-type: "development"
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      npm-production:
+        dependency-type: "production"
+        patterns: ["*"]
+      npm-development:
+        dependency-type: "development"
+        patterns: ["*"]

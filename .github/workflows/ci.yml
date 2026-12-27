@@ -12,6 +12,10 @@ on:
   # an empty string. An operator who wants a different repeat count runs
   # `node falcon.js --repeat=N` locally instead.
   workflow_dispatch:
+  # Catches a newly-disclosed advisory in a dependency nobody bumped; the PR
+  # trigger below only catches what a given diff touches.
+  schedule:
+    - cron: "0 3 * * 1"
 
 permissions:
   contents: read
@@ -704,4 +708,36 @@ jobs:
           rm -rf node_modules package-lock.json
           npm install --omit=optional
           npx --no-install falcon --help
+
+  # Full (all deps) and runtime (--omit=dev) advisory audits for every
+  # directory that carries its own package-lock.json. Never runs `npm ci`
+  # or `npm install` here -- `npm audit` reads package.json/package-lock.json
+  # directly, so no dependency's install script (e.g. the benchmark harness's
+  # cypress/selenium-webdriver) ever executes. A missing lockfile or a
+  # registry failure makes `npm audit` itself exit non-zero, which fails this
+  # job the same as a real high/critical advisory -- there is no code path
+  # that reports a lockfile-less or network-failed leg as clean. Default
+  # matrix behaviour (fail-fast: false, no continue-on-error) means
+  # one failing/skip-worthy leg fails the whole job rather than letting the
+  # other legs report an all-clear on their own.
+  npm-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [".", "benchmarks/competitive", "site"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Full audit (production + development dependencies)
+        run: npm audit --audit-level=high --prefix "${{ matrix.dir }}"
+      - name: Runtime audit (production dependencies only)
+        run: npm audit --omit=dev --audit-level=high --prefix "${{ matrix.dir }}"
 

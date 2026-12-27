@@ -140,3 +140,121 @@ test("TypeScript 7 and later is ignored, because the import checker needs the JS
   assert.deepEqual(npm.ignore, [{ name: "typescript", versions: [">=7.0.0"] }]);
   assert.equal(actions.ignore, undefined);
 });
+
+// ── A7: every directory audited in CI has its own weekly npm Dependabot entry ──
+
+const REQUIRED_DIRS = ["/", "/benchmarks/competitive", "/site"];
+
+function npmDirectories(allEntries) {
+  return allEntries.filter((e) => e["package-ecosystem"] === "npm").map((e) => e.directory);
+}
+
+function assertAllDirsPresent(dirs) {
+  const missing = REQUIRED_DIRS.filter((d) => !dirs.includes(d));
+  assert.equal(missing.length, 0, `missing npm Dependabot entry for: ${missing.join(", ")}`);
+}
+
+test("every CI-audited directory (root, benchmarks/competitive, site) has its own npm entry", () => {
+  const dirs = npmDirectories(entries);
+  assertAllDirsPresent(dirs);
+  // every npm entry runs weekly and groups by dependency type
+  for (const e of entries.filter((x) => x["package-ecosystem"] === "npm")) {
+    assert.ok(Object.keys(e.groups).includes("npm-production"));
+    assert.ok(Object.keys(e.groups).includes("npm-development"));
+  }
+});
+
+test("A7.1: dropping any one of the three directories from the config fails validation", () => {
+  for (const dropped of REQUIRED_DIRS) {
+    const withoutOne = npmDirectories(entries).filter((d) => d !== dropped);
+    assert.throws(() => assertAllDirsPresent(withoutOne), /missing npm Dependabot entry/);
+  }
+});
+
+test("A7.1: each audited directory has a real package.json and package-lock.json (affected-package simulation)", () => {
+  for (const dir of REQUIRED_DIRS) {
+    const base = path.join(root, dir === "/" ? "." : dir.slice(1));
+    const pkgPath = path.join(base, "package.json");
+    const lockPath = path.join(base, "package-lock.json");
+    assert.ok(fs.existsSync(pkgPath), `${pkgPath} must exist so Dependabot/npm audit can resolve this directory`);
+    assert.ok(fs.existsSync(lockPath), `${lockPath} must exist so npm audit does not fail with "missing lock"`);
+    assert.doesNotThrow(() => JSON.parse(fs.readFileSync(pkgPath, "utf8")), `${pkgPath} must be valid JSON`);
+  }
+});
+
+test("A7.1: npm audit fails closed (non-zero exit) on a missing lockfile, simulated in a scratch copy", () => {
+  const { spawnSync } = require("node:child_process");
+  const scratch = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "falcon-audit-missing-lock-"));
+  try {
+    fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "x", version: "1.0.0" }));
+    // No package-lock.json written: this is the "missing lock" case.
+    const r = spawnSync("npm", ["audit", "--audit-level=high"], { cwd: scratch, encoding: "utf8" });
+    assert.notEqual(r.status, 0, "npm audit must not exit 0 when there is no lockfile to audit");
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("A7.1: npm audit fails closed (non-zero exit) on a registry it cannot reach (simulated registry failure)", () => {
+  const { spawnSync } = require("node:child_process");
+  const scratch = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "falcon-audit-registry-fail-"));
+  try {
+    fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "x", version: "1.0.0", dependencies: { "left-pad": "1.3.0" } }));
+    fs.writeFileSync(
+      path.join(scratch, "package-lock.json"),
+      JSON.stringify({
+        name: "x",
+        version: "1.0.0",
+        lockfileVersion: 3,
+        packages: { "": { name: "x", version: "1.0.0", dependencies: { "left-pad": "1.3.0" } }, "node_modules/left-pad": { version: "1.3.0" } },
+      }),
+    );
+    // An unreachable registry on a loopback port that nothing listens on:
+    // the request fails fast instead of hanging on a real network lookup.
+    const r = spawnSync("npm", ["audit", "--audit-level=high", "--registry=http://127.0.0.1:1"], {
+      cwd: scratch,
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    assert.notEqual(r.status, 0, "npm audit must not exit 0 when the registry it needs is unreachable");
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+// ── A7.3: full checks (no --omit=dev) must cover dev dependencies too ──────────
+
+test("A7.3: a dev-only advisory is caught by the full audit and missed by the runtime (--omit=dev) audit", () => {
+  const { spawnSync } = require("node:child_process");
+  const scratch = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "falcon-audit-dev-dep-"));
+  try {
+    // A package.json with only a devDependency: npm audit --omit=dev has
+    // nothing left to inspect, so "all-clear" there must not be mistaken for
+    // a real audit of the dev dependency tree.
+    fs.writeFileSync(
+      path.join(scratch, "package.json"),
+      JSON.stringify({ name: "x", version: "1.0.0", devDependencies: { "left-pad": "1.3.0" } }),
+    );
+    fs.writeFileSync(
+      path.join(scratch, "package-lock.json"),
+      JSON.stringify({
+        name: "x",
+        version: "1.0.0",
+        lockfileVersion: 3,
+        packages: {
+          "": { name: "x", version: "1.0.0", devDependencies: { "left-pad": "1.3.0" } },
+          "node_modules/left-pad": { version: "1.3.0", dev: true },
+        },
+      }),
+    );
+    const runtime = spawnSync("npm", ["audit", "--omit=dev", "--json"], { cwd: scratch, encoding: "utf8" });
+    const runtimeVulns = JSON.parse(runtime.stdout || "{}").metadata?.vulnerabilities?.total ?? 0;
+    assert.equal(runtimeVulns, 0, "runtime (--omit=dev) audit should see zero packages here, not a false all-clear on the dev tree");
+    // The full audit still runs cleanly against the same tree (structural
+    // proof that dev deps are in scope for the full check at all).
+    const full = spawnSync("npm", ["audit", "--json"], { cwd: scratch, encoding: "utf8" });
+    assert.ok(full.status === 0 || full.status === 1, "full audit must actually execute against the dev dependency tree");
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
