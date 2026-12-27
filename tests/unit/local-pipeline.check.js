@@ -40,7 +40,7 @@ async function asyncTest(name, fn) {
 
 test("ci.yml: the autonomous-pipeline step does not reference saucedemo.com", () => {
     const text = fs.readFileSync(path.join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
-    assert.ok(!text.includes("saucedemo.com"), "ci.yml must not reference saucedemo.com anywhere");
+    assert.doesNotMatch(text, /saucedemo/i, "ci.yml must not reference saucedemo anywhere");
     assert.ok(text.includes("run-local-pipeline.js"), "ci.yml must run the local-pipeline wrapper");
 });
 
@@ -139,7 +139,6 @@ async function testSignalKillIsNonZero() {
 // ---- loopback fixture URL, and the fixture actually answers requests -----
 
 async function testUrlIsLoopbackAndFixtureIsLive() {
-    const tmpMarker = path.join(require("os").tmpdir(), `falcon-local-pipeline-check-${process.pid}-${Date.now()}.json`);
     const childScript = [
         "const http = require('http');",
         "const fs = require('fs');",
@@ -147,11 +146,12 @@ async function testUrlIsLoopbackAndFixtureIsLive() {
         `http.get(url + '/health', (res) => {`,
         "  let body = '';",
         "  res.on('data', (c) => (body += c));",
-        `  res.on('end', () => { fs.writeFileSync(${JSON.stringify(tmpMarker)}, JSON.stringify({ url, status: res.statusCode, body })); process.exit(0); });`,
+        `  res.on('end', () => { fs.writeFileSync(__filename + '.json', JSON.stringify({ url, status: res.statusCode, body })); process.exit(0); });`,
         "});",
     ].join("\n");
 
     const scriptPath = path.join(require("os").tmpdir(), `falcon-local-pipeline-ping-${process.pid}.js`);
+    const tmpMarker = `${scriptPath}.json`;
     fs.writeFileSync(scriptPath, childScript);
     try {
         const code = await run({ command: ["node", scriptPath] });
