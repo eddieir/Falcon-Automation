@@ -60,6 +60,15 @@ Falcon skips controls that look destructive (delete, pay, submit, sign out and t
 
 Generated scenarios check that interactions work. You still define the business assertions that prove a journey is correct.
 
+After a run, the CLI prints a `Business verification — <level> · N required assertions` line under `Test Run Complete`. The level says what was checked:
+
+- `BUSINESS_VERIFIED`: every required business assertion passed.
+- `INTERACTION_ONLY`: the interactions completed, but no business outcome was verified.
+- `UNVERIFIED`: the business outcome could not be verified.
+- `FAILED`: a required business assertion or interaction failed.
+
+`PASSED` alone does not mean a business outcome was checked. Check the verification level and the required assertion count.
+
 ## Common options
 
 ```bash

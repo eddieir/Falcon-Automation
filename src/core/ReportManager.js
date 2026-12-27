@@ -430,6 +430,18 @@ class ReportManager {
         /* eslint-disable no-console */
         const icon = overallResult === "PASSED" ? "✅" : overallResult === "FAILED" ? "❌" : "⚠️";
         console.log(`\n${icon} Test Run Complete — ${overallResult}`);
+        // A run of three clicks and zero assertions still printed as a bare
+        // PASSED, which reads as "the business outcome was checked" even
+        // though nothing was. `verification.level`/`assertions.required` are
+        // already computed by buildReport — never re-derived from `passed`
+        // here — so this line can only ever say what was actually reported.
+        if (report.verification) {
+            const { level, assertions } = report.verification;
+            const required = assertions ? assertions.required : 0;
+            console.log(`   Business verification — ${level} · ${required} required assertion${required === 1 ? "" : "s"}`);
+            const qualifier = ReportManager.VERIFICATION_QUALIFIERS[level];
+            if (qualifier) console.log(`   ${qualifier}`);
+        }
         console.log(
             `   Total: ${total}  |  Passed: ${passed}  |  Failed: ${failed}  |  Skipped: ${skipped}` +
             (quarantined > 0 ? `  |  Quarantined: ${quarantined}` : "") +
@@ -490,5 +502,15 @@ class ReportManager {
         return report;
     }
 }
+
+// One plain, true qualifier per verification level that actually exists
+// (see src/core/outcome/Verification.js aggregateRun/aggregateJourneys —
+// levels are FAILED, UNVERIFIED, INTERACTION_ONLY, BUSINESS_VERIFIED).
+ReportManager.VERIFICATION_QUALIFIERS = Object.freeze({
+    BUSINESS_VERIFIED: "Every required business assertion passed.",
+    INTERACTION_ONLY: "The interactions completed. No business outcome was verified.",
+    UNVERIFIED: "The business outcome could not be verified.",
+    FAILED: "A required business assertion or interaction failed.",
+});
 
 module.exports = ReportManager;
