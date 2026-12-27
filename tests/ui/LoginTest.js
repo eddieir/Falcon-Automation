@@ -3,6 +3,7 @@ const Logger = require("../../utils/Logger");
 const Middleware = require("../../src/core/Middleware");
 const ErrorHandler = require("../../src/core/ErrorHandler");
 const AIHealer = require("../../src/core/AIHealer/AIHealer");
+const { requireLocal } = require("../fixtures/ci-store/requireLocal");
 
 /**
  * LoginTest — end-to-end login scenario for saucedemo.com.
@@ -34,7 +35,7 @@ class LoginTest extends BaseTest {
             Logger.info("🔹 Running UI Login Test with AI-Healing...");
 
             // ── Navigate ──────────────────────────────────────────────────
-            await page.goto("https://www.saucedemo.com/", { waitUntil: "domcontentloaded" });
+            await page.goto(`${requireLocal("STORE_URL")}/`, { waitUntil: "domcontentloaded" });
 
             // ── Fill credentials ──────────────────────────────────────────
             await healer.healAndClick("#user-name");

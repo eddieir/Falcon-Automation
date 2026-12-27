@@ -12,6 +12,10 @@ on:
   # an empty string. An operator who wants a different repeat count runs
   # `node falcon.js --repeat=N` locally instead.
   workflow_dispatch:
+  # Catches a newly-disclosed advisory in a dependency nobody bumped; the PR
+  # trigger below only catches what a given diff touches.
+  schedule:
+    - cron: "0 3 * * 1"
 
 permissions:
   contents: read
@@ -106,58 +110,29 @@ jobs:
       - name: Verify Playwright pin
         run: node scripts/playwright/verify-pin.js
 
+      # Required gate: runs every tests/unit/*.check.js file via the runner
+      # (same runner `npm run test:unit` invokes), so a file added to the
+      # directory is never silently absent from CI, and its "N skipped
+      # case(s)" count is the real one rather than an unexercised "0
+      # skipped". FALCON_UNIT_REQUIRE_BROWSER=1 only because the pinned
+      # Chromium above is already installed: a check that still can't launch
+      # a browser here is a real CI defect, not a local dev shrug.
+      - name: Run full unit check suite (required)
+        env:
+          FALCON_UNIT_REQUIRE_BROWSER: "1"
+        run: npm run test:unit
+
       - name: Lint
         run: npm run lint
 
-      # ── Regression test for the Phase 6 exit-code fix ───────────────────────
-      # No browser, no DB — runs first and fast. Locks in that
-      # ReportManager.generateReport() actually sets process.exitCode, so a
-      # future refactor can't silently reintroduce "CI step is always green
-      # regardless of the actual test result."
-      - name: Run ReportManager exit-code regression test
-        run: node tests/unit/ReportManagerExitCode.check.js
-
-      # A misconfigured database (wrong password, unreachable host) must be a
-      # real failure, never mistaken for "no database configured." Doesn't
-      # need the seeded Postgres below — it only needs the DB test files
-      # themselves, run as child processes with deliberately broken configs.
-      - name: Run DB config skip-vs-fail regression test
-        run: node tests/unit/DBConfigBehavior.check.js
-
-      # Real Dashboard instance on an ephemeral port, real HTTP requests, real
-      # socket.io-client connections — proves both that auth is enforced when
-      # DASHBOARD_TOKEN is set (unauthenticated POST /emit, GET /events, and
-      # socket connections are all rejected) and that the default no-token
-      # local-dev experience is unchanged.
-      - name: Run Dashboard auth regression test
-        run: node tests/unit/DashboardAuth.check.js
-
-      # Business-outcome contract and approval store (issue #125): steal-mutex
-      # fail-closed (R1-B), FIFO/symlink/type-swap/size-cap file handling
-      # (FH), lock option bounds (LT), the gitignored default location (GS)
-      # and fingerprint hardening. Real child processes, FIFOs and
-      # filesystem identity checks, so this is the Linux evidence for the
-      # approval store. No browser, no DB, no network.
-      - name: Run Contract and ContractStore unit tests
-        run: |
-          node tests/unit/Contract.check.js
-          node tests/unit/ContractStore.check.js
-          node tests/unit/ContractStoreConcurrency.check.js
-          node tests/unit/ContractStoreHardening.check.js
-          node tests/unit/ContractStoreLockOptions.check.js
-          node tests/unit/ContractStoreDefaultLocation.check.js
-          node tests/unit/ContractStoreFingerprint.check.js
-          node tests/unit/ContractStoreSnapshot.check.js
-          node tests/unit/NavigationProposal.check.js
-          node tests/unit/NavigationEvaluator.check.js
-          node tests/unit/DataEvaluator.check.js
-          node tests/unit/BackendEvaluator.check.js
-          node tests/unit/ContractCli.check.js
-          node tests/unit/ExecutionBinding.check.js
-          node tests/unit/PlanContract.check.js
-          node tests/unit/TestRunnerVerify.check.js
-          node tests/unit/JourneyAggregation.check.js
-          node tests/unit/JourneyCoordinator.check.js
+      # The individual "Run ReportManager exit-code regression test" / "Run DB
+      # config skip-vs-fail regression test" / "Run Dashboard auth regression
+      # test" / "Run Contract and ContractStore unit tests" steps that used to
+      # run these same files one-by-one in this job, with the same env and no
+      # extra conditions, were removed: the "Run full unit check suite
+      # (required)" step above already executes every one of them (via
+      # run-all.js) before the DB is seeded, so re-running them here would
+      # only duplicate that coverage.
 
       # ── Database fixture (Phase 6) ──────────────────────────────────────────
       # Applies the same scripts/db/ci-seed.sql schema verified locally against
@@ -176,22 +151,16 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: reports/baselines
-          key: vr-baselines-${{ github.ref_name }}
-          restore-keys: |
-            vr-baselines-
+          key: vr-baselines-local-store-v1-${{ github.ref_name }}
 
-      # ── Scenario tests (custom runner) ──────────────────────────────────────
-      - name: Run Login test
-        run: node tests/ui/LoginTest.js
-
-      - name: Run Checkout test
-        run: node tests/ui/CheckoutTest.js
-
-      - name: Run User API test
-        run: node tests/api/UserApiTest.js
-
-      - name: Run Product API test
-        run: node tests/api/ProductApiTest.js
+      # ── Scenario tests + native suite, all against the local CI-store fixture ──
+      # scripts/ci/run-local-scenarios.js starts tests/fixtures/ci-store/server.js
+      # on an ephemeral 127.0.0.1 port once, runs Login/Checkout/User-API/
+      # Product-API and `npx playwright test` against it in sequence (resetting
+      # fixture state between each), and stops on the first failure — so none of
+      # this required gate depends on a real external site.
+      - name: Run local-store scenario and native tests
+        run: node scripts/ci/run-local-scenarios.js
 
       # ── Database tests (Phase 6) ────────────────────────────────────────────
       # Deliberately no continue-on-error: these now run against a real,
@@ -234,9 +203,9 @@ jobs:
             data/quarantine_decisions.json
             data/healing_pending.json
             data/healing_decisions.json
-          key: falcon-state-${{ github.ref_name }}-${{ github.run_id }}
+          key: falcon-state-local-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            falcon-state-${{ github.ref_name }}-
+            falcon-state-local-${{ github.ref_name }}-
 
       # ── Run history ledger (Phase 15) ───────────────────────────────────────
       # data/run_history.json is cached on its own key, deliberately apart from
@@ -252,13 +221,19 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: data/run_history.json
-          key: falcon-history-${{ github.ref_name }}-${{ github.run_id }}
+          key: falcon-history-local-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            falcon-history-${{ github.ref_name }}-
+            falcon-history-local-${{ github.ref_name }}-
 
       # ── Autonomous exploration (no dashboard in CI) ─────────────────────────
+      # Runs against scripts/fixture/server.js on an ephemeral 127.0.0.1 port
+      # (started/stopped by scripts/ci/run-local-pipeline.js), not a real
+      # external site — a public-network dependency here was a source of CI
+      # flakiness unrelated to Falcon's own behaviour, and the fixture's URL
+      # differs from any previously-cached baseline from that external site
+      # so this run's history/quarantine samples never collide with those.
       - name: Run Falcon autonomous pipeline
-        run: node falcon.js --no-dashboard --repeat=3 --url=https://www.saucedemo.com
+        run: node scripts/ci/run-local-pipeline.js -- node falcon.js --no-dashboard --repeat=3
 
       # Runs even if the pipeline step above failed — the exact case where a
       # new failure sample must be persisted for D2/quarantine to accumulate.
@@ -281,7 +256,7 @@ jobs:
             data/quarantine_decisions.json
             data/healing_pending.json
             data/healing_decisions.json
-          key: falcon-state-${{ github.ref_name }}-${{ github.run_id }}
+          key: falcon-state-local-${{ github.ref_name }}-${{ github.run_id }}
 
       # Same reasoning as the state save above: runs even when the pipeline
       # failed, because a failing run is exactly the record the trend needs.
@@ -294,7 +269,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: data/run_history.json
-          key: falcon-history-${{ github.ref_name }}-${{ github.run_id }}
+          key: falcon-history-local-${{ github.ref_name }}-${{ github.run_id }}
 
       # Exports the ledger as JSON and CSV into reports/history/, which the
       # falcon-reports upload at the end of the job already covers (14 days),
@@ -358,10 +333,8 @@ jobs:
       - name: Check review queue staleness
         run: node scripts/review/status.js
 
-      # ── Playwright native suite (with Allure reporter) ──────────────────────
-      - name: Run Playwright native tests
-        run: npx playwright test
-
+      # Playwright native suite (with Allure reporter) now runs as the last step
+      # of "Run local-store scenario and native tests" above.
 
       # ── Allure report generation ────────────────────────────────────────────
       - name: Generate Allure report
@@ -735,4 +708,36 @@ jobs:
           rm -rf node_modules package-lock.json
           npm install --omit=optional
           npx --no-install falcon --help
+
+  # Full (all deps) and runtime (--omit=dev) advisory audits for every
+  # directory that carries its own package-lock.json. Never runs `npm ci`
+  # or `npm install` here -- `npm audit` reads package.json/package-lock.json
+  # directly, so no dependency's install script (e.g. the benchmark harness's
+  # cypress/selenium-webdriver) ever executes. A missing lockfile or a
+  # registry failure makes `npm audit` itself exit non-zero, which fails this
+  # job the same as a real high/critical advisory -- there is no code path
+  # that reports a lockfile-less or network-failed leg as clean. Default
+  # matrix behaviour (fail-fast: false, no continue-on-error) means
+  # one failing/skip-worthy leg fails the whole job rather than letting the
+  # other legs report an all-clear on their own.
+  npm-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [".", "benchmarks/competitive", "site"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Full audit (production + development dependencies)
+        run: npm audit --audit-level=high --prefix "${{ matrix.dir }}"
+      - name: Runtime audit (production dependencies only)
+        run: npm audit --omit=dev --audit-level=high --prefix "${{ matrix.dir }}"
 

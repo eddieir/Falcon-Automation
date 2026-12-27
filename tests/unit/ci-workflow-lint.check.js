@@ -642,4 +642,56 @@ test("CASE: negative control -- the lowercase spelling stays unaffected (still s
     assert.strictEqual(r.ok, true, JSON.stringify(r.problems));
 });
 
+// --- A7: npm-audit job (full + runtime audits for /, /benchmarks/competitive, /site) ---
+
+const YAML = require("yaml");
+const ciText = fs.readFileSync(path.join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+const ciDoc = YAML.parse(ciText);
+
+test("A7: ci.yml runs on a schedule as well as pull_request, so advisories are caught even with no open PR", () => {
+    assert.ok(ciDoc.on && Object.prototype.hasOwnProperty.call(ciDoc.on, "schedule"), "expected a schedule trigger");
+    assert.ok(Array.isArray(ciDoc.on.schedule) && ciDoc.on.schedule.length > 0 && ciDoc.on.schedule[0].cron, "expected a cron entry");
+    assert.ok(Object.prototype.hasOwnProperty.call(ciDoc.on, "pull_request"), "expected pull_request to still trigger audits");
+});
+
+test("A7: npm-audit job audits exactly the three required directories, full and runtime, per leg", () => {
+    const job = ciDoc.jobs["npm-audit"];
+    assert.ok(job, "expected a job named npm-audit");
+    assert.deepEqual(job.strategy.matrix.dir, [".", "benchmarks/competitive", "site"]);
+    const runs = job.steps.map((s) => s.run).filter(Boolean);
+    const full = runs.find((r) => r.includes("npm audit") && !r.includes("--omit=dev"));
+    const runtime = runs.find((r) => r.includes("npm audit") && r.includes("--omit=dev"));
+    assert.ok(full, "expected a full audit step without --omit=dev (covers dev dependencies)");
+    assert.ok(runtime, "expected a runtime audit step with --omit=dev");
+    assert.ok(full.includes("--audit-level=high") && runtime.includes("--audit-level=high"), "both legs must block on high/critical, not just report");
+});
+
+test("A7.2: neither audit step is softened with continue-on-error, so high/critical blocks and inconclusive is never green", () => {
+    const job = ciDoc.jobs["npm-audit"];
+    for (const step of job.steps) {
+        if (step.run && step.run.includes("npm audit")) {
+            assert.ok(!("continue-on-error" in step), `audit step must not swallow its own exit code: ${JSON.stringify(step)}`);
+        }
+    }
+});
+
+test("A7.3: a skipped matrix leg cannot yield an all-clear (no fail-fast:true, no continue-on-error on the job)", () => {
+    const job = ciDoc.jobs["npm-audit"];
+    assert.notEqual(job.strategy["fail-fast"], true, "fail-fast:true would cancel remaining legs and must never be read as those legs passing");
+    assert.ok(!("continue-on-error" in job), "the job itself must not be allowed to report green despite a failed/cancelled leg");
+});
+
+test("A7: npm-audit job never installs dependencies, so a benchmark dependency's install script never runs", () => {
+    const job = ciDoc.jobs["npm-audit"];
+    const runs = job.steps.map((s) => s.run).filter(Boolean);
+    assert.ok(!runs.some((r) => /\bnpm (ci|install)\b/.test(r)), `npm-audit must not run npm ci/install: ${JSON.stringify(runs)}`);
+});
+
+test("A7: npm-audit job is read-only (contents: read) and every action it uses is SHA-pinned", () => {
+    const job = ciDoc.jobs["npm-audit"];
+    assert.equal(job.permissions && job.permissions.contents, "read");
+    const result = lintWorkflowText(ciText);
+    assert.ok(!result.problems.some((p) => p.code === "UNPINNED_ACTION"), JSON.stringify(result.problems));
+});
+
 process.stdout.write(`\n${passed} passing\n`);

@@ -344,7 +344,7 @@ async function main() {
         const b = await chromium.launch({ headless: true });
         await b.close();
     } catch (e) {
-        console.log(`SKIP: Chromium unavailable here (${String(e.message).split("\n")[0]}); process-level flag checks only.`);
+        console.log(`SKIP: [required-browser] Chromium unavailable here (${String(e.message).split("\n")[0]}); process-level flag checks only.`);
         for (const [name, fn] of cases.slice(0, 1)) { try { await fn(); console.log(`ok - ${name}`); } catch (err) { console.log(`not ok - ${name}\n${err.stack}`); await cleanup(); process.exit(1); } }
         await cleanup();
         process.exit(0);

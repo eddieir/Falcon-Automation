@@ -64,7 +64,7 @@ test("plain anchors are resolved from their href, buttons are clicked, new-tab l
     const other = await site({ "/": "<h1>other</h1>" });
     const pages = {
         "/": `<a href="/a">A</a><a href="/b" target="_blank">B new tab</a><button id="go" onclick="location.href='/c'">Go</button>` +
-             `<a href="${other.url}/">Elsewhere</a><a href="mailto:x@example.com">Mail</a><a href="#top">Top</a>`,
+             `<a href="${other.url}/">Elsewhere</a><a href="mailto:falconhealsupport@gmail.com">Mail</a><a href="#top">Top</a>`,
         "/a": `<a href="/d">D</a>`,
         "/c": `<a href="/e">E</a>`,
         "/d": "<h1>d</h1>", "/e": "<h1>e</h1>", "/b": "<h1>b</h1>",

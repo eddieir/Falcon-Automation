@@ -476,8 +476,9 @@ test("ledger: a t3 row with proposedAt gives a real time-to-decision, not n/a", 
   const dir = withTempDir(t);
   const memoryPath = path.join(dir, "locator_memory.json");
   const ledgerPath = path.join(dir, "review_ledger.jsonl");
-  const at = new Date(Date.now() - 1000).toISOString();
-  const proposedAt = new Date(Date.now() - 6000).toISOString();
+  const now = Date.now(); // one clock read, so the two times are exactly 5000 ms apart
+  const at = new Date(now - 1000).toISOString();
+  const proposedAt = new Date(now - 6000).toISOString();
   fs.writeFileSync(ledgerPath, `${JSON.stringify({ v: 1, src: "t3", kind: "approve", actor: "erin", at, proposedAt, proposalId: null })}\n`);
 
   const run = runCLI(["locator-report", "--format=json"], memoryPath, { FALCON_TEST_REVIEW_LEDGER_PATH: ledgerPath });
