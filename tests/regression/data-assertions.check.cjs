@@ -174,13 +174,14 @@ function assertNoSecretLeak(ctx, stdout) {
     const secrets = [REF, "59.97", String(MINOR)];
     const files = walk(path.join(ctx.dir, "reports"));
     for (const f of files) {
-        const content = fs.readFileSync(f, "utf8");
+        // reports record the fixture URL, and its random port can contain the digits of the secret amount
+        const content = fs.readFileSync(f, "utf8").split(base).join("");
         for (const s of secrets) {
             assert.ok(!content.includes(s), `${f} must not contain "${s}"`);
         }
     }
     for (const s of secrets) {
-        assert.ok(!stdout.includes(s), `stdout/stderr must not contain "${s}"`);
+        assert.ok(!stdout.split(base).join("").includes(s), `stdout/stderr must not contain "${s}"`);
     }
 }
 
