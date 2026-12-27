@@ -234,9 +234,9 @@ jobs:
             data/quarantine_decisions.json
             data/healing_pending.json
             data/healing_decisions.json
-          key: falcon-state-${{ github.ref_name }}-${{ github.run_id }}
+          key: falcon-state-local-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            falcon-state-${{ github.ref_name }}-
+            falcon-state-local-${{ github.ref_name }}-
 
       # ── Run history ledger (Phase 15) ───────────────────────────────────────
       # data/run_history.json is cached on its own key, deliberately apart from
@@ -252,13 +252,19 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: data/run_history.json
-          key: falcon-history-${{ github.ref_name }}-${{ github.run_id }}
+          key: falcon-history-local-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            falcon-history-${{ github.ref_name }}-
+            falcon-history-local-${{ github.ref_name }}-
 
       # ── Autonomous exploration (no dashboard in CI) ─────────────────────────
+      # Runs against scripts/fixture/server.js on an ephemeral 127.0.0.1 port
+      # (started/stopped by scripts/ci/run-local-pipeline.js), not a real
+      # external site — a public-network dependency here was a source of CI
+      # flakiness unrelated to Falcon's own behaviour, and the fixture's URL
+      # differs from any previously-cached baseline from that external site
+      # so this run's history/quarantine samples never collide with those.
       - name: Run Falcon autonomous pipeline
-        run: node falcon.js --no-dashboard --repeat=3 --url=https://www.saucedemo.com
+        run: node scripts/ci/run-local-pipeline.js -- node falcon.js --no-dashboard --repeat=3
 
       # Runs even if the pipeline step above failed — the exact case where a
       # new failure sample must be persisted for D2/quarantine to accumulate.
@@ -281,7 +287,7 @@ jobs:
             data/quarantine_decisions.json
             data/healing_pending.json
             data/healing_decisions.json
-          key: falcon-state-${{ github.ref_name }}-${{ github.run_id }}
+          key: falcon-state-local-${{ github.ref_name }}-${{ github.run_id }}
 
       # Same reasoning as the state save above: runs even when the pipeline
       # failed, because a failing run is exactly the record the trend needs.
@@ -294,7 +300,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: data/run_history.json
-          key: falcon-history-${{ github.ref_name }}-${{ github.run_id }}
+          key: falcon-history-local-${{ github.ref_name }}-${{ github.run_id }}
 
       # Exports the ledger as JSON and CSV into reports/history/, which the
       # falcon-reports upload at the end of the job already covers (14 days),
