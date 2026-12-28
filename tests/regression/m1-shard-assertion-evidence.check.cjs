@@ -448,3 +448,69 @@ test("G5 a FAIL row with id/digest stays FAILED", async () => {
     assert.strictEqual(report.tests[0].status, "failed");
     assert.strictEqual(report.tests[0].assertion.id, "assert-1");
 });
+
+// ------------------------------------------------------------ C2: strict release decision fixtures
+
+const RM = require(path.join(R, "src/core/outcome/ReleaseManifest"));
+const RD = require(path.join(R, "src/core/outcome/ReleaseDecision"));
+
+function strictFixture({ shards = [1], attempt = 1 } = {}) {
+    const journeys = [{ journeyId: "cart", role: "buyer-A", contract: "c1", proposalRevision: 1, shard: 1, assertions: [{ id: "qty", mandatory: true, expected: 2 }, { id: "cents", mandatory: true, expected: 4200 }] }];
+    const expectationInput = { project: "shop", environment: "stg", commit: "abc123", runId: "r1", attempt, shards, journeys, forbiddenEffects: [{ id: "payment" }] };
+    const { expectation } = RM.buildExpectation(expectationInput);
+    const idn = { project: "shop", environment: "stg", commit: "abc123", runId: "r1", attempt };
+    const rec = (o) => ({ ...idn, ...o });
+    const good = [
+        rec({ v: 1, kind: "assertion", shard: 1, role: "buyer-A", journey: "cart", assertion: "qty", contract: "c1", proposalRevision: 1, status: "pass", observed: 2 }),
+        rec({ v: 1, kind: "assertion", shard: 1, role: "buyer-A", journey: "cart", assertion: "cents", contract: "c1", proposalRevision: 1, status: "pass", observed: 4200 }),
+        rec({ v: 1, kind: "forbidden_effect", shard: 1, effect: "payment", observed: 0 }),
+    ];
+    const approvals = [{ journeyId: "cart", expectationDigest: expectation.expectationDigest, commit: "abc123", runId: "r1", proposalRevision: 1, issuedAt: 1 }];
+    const legacy = { runId: "r1", commit: "abc123", verification: { level: "BUSINESS_VERIFIED", journeys: { total: 1, businessVerified: 1, interactionOnly: 0, unverified: 0, failed: 0 }, assertions: { required: 2, pass: 2, fail: 0, inconclusive: 0, refused: 0, notTested: 0, proposedUnapproved: 0 }, reasonCodes: [] } };
+    const decide = (records, extra = {}) => RD.evaluate({
+        expectation: expectationInput, records, expectationStamp: expectation.expectationDigest,
+        legacy, approvals, now: 10, ...extra,
+    });
+    return { expectation, good, decide };
+}
+
+test("C2 single-journey, single-shard strict run ALLOWs and the legacy block needs no perJourney", () => {
+    const f = strictFixture();
+    const d = f.decide(f.good);
+    assert.strictEqual(d.decision, "ALLOW");
+    assert.deepStrictEqual(d.reasons, []);
+    const missingEffect = f.decide(f.good.slice(0, 2));
+    assert.strictEqual(missingEffect.decision, "HOLD");
+    assert.ok(missingEffect.reasons.includes("INCOMPLETE_EVIDENCE"));
+});
+
+test("C2 wrong-project evidence BLOCKs even when a complete correct set is also present", () => {
+    const f = strictFixture();
+    const foreign = f.good.map((r) => ({ ...r, project: "other-shop" }));
+    for (const records of [foreign, [...f.good, ...foreign], [...foreign, ...f.good]]) {
+        const d = f.decide(records);
+        assert.strictEqual(d.decision, "BLOCK");
+        assert.ok(d.reasons.includes("BAD_REPORT_IDENTITY"));
+    }
+});
+
+test("C2 previous-attempt evidence is rejected, never reused, and cannot ALLOW a retry", () => {
+    const f = strictFixture({ attempt: 2 });
+    const prev = f.good.map((r) => ({ ...r, attempt: 1 }));
+
+    const d = f.decide(prev);
+    assert.strictEqual(d.decision, "BLOCK");
+    assert.ok(d.reasons.includes("BAD_REPORT_IDENTITY"));
+
+    // A failing attempt-1 "retry" mixed in with the current attempt's own
+    // complete, matching evidence: the stale record is still rejected
+    // (never reused to manufacture or hide anything), and its mere presence
+    // keeps the decision BLOCKed on BAD_REPORT_IDENTITY — identically
+    // regardless of ordering, exactly like the wrong-project case above.
+    const failedPrev = prev.map((r) => (r.kind === "assertion" ? { ...r, status: "fail", observed: 3 } : r));
+    const mixedBefore = f.decide([...failedPrev, ...f.good]);
+    const mixedAfter = f.decide([...f.good, ...failedPrev]);
+    assert.strictEqual(mixedBefore.decision, "BLOCK");
+    assert.ok(mixedBefore.reasons.includes("BAD_REPORT_IDENTITY"));
+    assert.deepStrictEqual(mixedBefore, mixedAfter, "order of rejected prior-attempt evidence must not change the decision");
+});

@@ -512,6 +512,40 @@ async function main() {
         assert.throws(() => { "use strict"; bound.contract = {}; }, TypeError);
     });
 
+    await test("M3: real verification output for a passing run is accepted by the release decision", async () => {
+        const RM = require("../../src/core/outcome/ReleaseManifest");
+        const RD = require("../../src/core/outcome/ReleaseDecision");
+        const root = await tmpRoot();
+        const a = await approvedBinding(root, "journey-release-a", [A("A1", true)]);
+        const b = await approvedBinding(root, "journey-release-b", [A("B1", true)]);
+        const ids = { project: "p", environment: "staging", commit: "abc123", runId: "run-1", attempt: 1 };
+        const journeys = [[a, "journey-release-a", "A1"], [b, "journey-release-b", "B1"]];
+        const input = {
+            ...ids, shards: [1], forbiddenEffects: [],
+            journeys: journeys.map(([bound, journeyId, id]) => ({
+                journeyId, role: "buyer-A", contract: `sha256:${bound.digest.replace(/^sha256:/, "")}`,
+                proposalRevision: 1, shard: 1, assertions: [{ id, mandatory: true, expected: "x" }],
+            })),
+        };
+        const { expectationDigest } = RM.buildExpectation(input).expectation;
+        const records = input.journeys.map((j) => ({
+            ...ids, v: 1, kind: "assertion", shard: 1, role: j.role, journey: j.journeyId, assertion: j.assertions[0].id,
+            contract: j.contract, proposalRevision: 1, status: "pass", observed: "x",
+        }));
+        const approvals = input.journeys.map((j) => ({
+            journeyId: j.journeyId, expectationDigest, commit: ids.commit, runId: ids.runId, proposalRevision: 1, issuedAt: 1,
+        }));
+        for (const [entries, expected] of [[journeys.slice(0, 1), ["HOLD", ["INCONCLUSIVE"]]], [journeys, ["ALLOW", []]]]) {
+            const verification = aggregateJourneys(entries.map(([bound, journeyId, id]) =>
+                ({ binding: bound.bound, rows: [row(journeyId, id, bound.digest, "passed")] })));
+            const decision = RD.evaluate({
+                expectation: input, records, expectationStamp: expectationDigest,
+                legacy: { runId: ids.runId, commit: ids.commit, verification }, approvals, quarantined: null, now: 2,
+            });
+            assert.deepStrictEqual([decision.decision, decision.reasons], expected);
+        }
+    });
+
     await test("21 (M2): aggregateJourneys([]) is never BUSINESS_VERIFIED; exact output", () => {
         const expectedBlock = {
             schemaVersion: 1,
