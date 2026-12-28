@@ -68,6 +68,15 @@ jobs:
           mv candidate.json release-candidate/candidate.json
           echo "Approval entry for release/approved-candidates.json (tag must be v<version>):"
           node -e 'const c = require("./release-candidate/candidate.json"); console.log(JSON.stringify({ name: c.name, version: c.version, tag: `v${c.version}`, repo: c.repo, sha512: c.sha512 }))'
+      - name: Record the SBOM of what a consumer installs from this tarball
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          cd "$TMP"
+          npm init --yes --scope none >/dev/null
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund "$GITHUB_WORKSPACE/release-candidate/package.tgz"
+          npm sbom --package-lock-only --sbom-format=cyclonedx > "$GITHUB_WORKSPACE/release-candidate/sbom.cdx.json"
+          echo "SBOM sha256: $(sha256sum "$GITHUB_WORKSPACE/release-candidate/sbom.cdx.json" | cut -d' ' -f1)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
         with:
           name: npm-release-candidate

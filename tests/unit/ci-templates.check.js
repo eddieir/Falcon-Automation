@@ -242,4 +242,17 @@ test("ci.yml: ci-gate needs every other job, and no path filter can strand it", 
     assert.ok(!/^\s*paths(-ignore)?:/m.test(text.slice(text.indexOf("\non:"), text.indexOf("\njobs:"))));
 });
 
+test("ci.yml: the ci-gate script fails on a skipped, failed or cancelled job and allows only shard-negative to skip", () => {
+    const text = readReal(path.join(__dirname, "..", "..", ".github", "workflows", "ci.yml"));
+    const script = text.slice(text.indexOf("\n  ci-gate:")).match(/node -e '\n([\s\S]*?)\n {10}'/)[1];
+    const exit = (results) => require("node:child_process").spawnSync(process.execPath, ["-e", script], {
+        env: { RESULTS: JSON.stringify(results) },
+    }).status;
+    const ok = { result: "success" };
+    assert.strictEqual(exit({ test: ok, "shard-negative": { result: "skipped" } }), 0);
+    for (const result of ["skipped", "failure", "cancelled"]) {
+        assert.strictEqual(exit({ test: ok, aggregate: { result } }), 1, result);
+    }
+});
+
 process.stdout.write(`\n${passed} passing\n`);

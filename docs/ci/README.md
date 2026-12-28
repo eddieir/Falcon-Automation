@@ -46,8 +46,18 @@ GitLab run; do not report it as met without that evidence.
 
 ## Aggregate gate and `ci-gate` (1.3.0 wave, card B5)
 
-Status: these changes are verified by local unit tests only. They have **not
-run on a hosted GitHub runner yet**; the first hosted run is the evidence.
+The unit tests cover the gate logic. The hosted evidence is the check run on the
+commit being merged. The GitLab template has not run on a hosted GitLab runner.
+
+How evidence is kept apart in the reusable template:
+
+| Identity | Carried by |
+|---|---|
+| Project | `FALCON_PROJECT_ID` in the artifact name and evidence path |
+| Commit | `github.sha` |
+| Run and attempt | `github.run_id` and `github.run_attempt` |
+| Shard | shard index |
+| Branch and fork | the template saves no cache and reads no secrets. In this repository's own `ci.yml`, the state, history and baseline cache keys carry the ref name, and GitHub does not let a pull request write the cache of `main` |
 
 - `scripts/ci/ci-aggregate-gate.js` requires `test-report.json` in each expected
   shard folder. An empty or report-less shard folder fails the gate (exit 2).

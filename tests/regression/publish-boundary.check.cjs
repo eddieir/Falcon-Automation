@@ -475,3 +475,11 @@ test("R1.3: a missing approval leaves the publish shim uncalled", (t) => {
   assert.equal(verify.code, 1, "verify step must fail closed on no approval");
   assert.equal(fs.existsSync(logFile), false, "npm publish must never be invoked when verify failed");
 });
+
+test("R1: pack records an SBOM from the packed tarball, without running scripts, before upload", () => {
+  const pack = jobs.pack.join("\n");
+  assert.match(pack, /npm install --package-lock-only --ignore-scripts [^\n]*release-candidate\/package\.tgz/);
+  const sbom = pack.indexOf("npm sbom --package-lock-only --sbom-format=cyclonedx");
+  assert.ok(sbom > -1 && sbom < pack.indexOf("actions/upload-artifact"));
+  assert.match(pack, /release-candidate\/sbom\.cdx\.json/);
+});

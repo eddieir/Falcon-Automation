@@ -53,8 +53,9 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 | Independent review | `docs/security/independent-review-brief.md` | NOT PERFORMED |
 | Open P0/P1 defects | Issue tracker at release time | PENDING |
 | Changelog entry | `CHANGELOG.md` | PENDING for the release version |
-| npm publish boundary (card R1) | Dry run (`workflow_dispatch`) on the candidate commit; `sha512` from the pack job; merged PR adding the matching entry to `release/approved-candidates.json` | PENDING, not run on a hosted runner |
-| Consumer smoke (card B4) | `node scripts/release/consumer-smoke.js --playwright=1.65`, `--playwright=1.66`, `--rollback` on hosted CI | PENDING, not run on a hosted runner. PENDING cells fail when `CI` is set |
+| npm publish boundary (card R1) | Dry run (`workflow_dispatch`) on the candidate commit; `sha512` and `sbom.cdx.json` from the pack job; merged PR adding the matching entry to `release/approved-candidates.json` | PENDING, dry run not performed |
+| Consumer smoke (card B4) | `node scripts/release/consumer-smoke.js --playwright=1.65`, `--playwright=1.66`, `--rollback` on hosted CI | PENDING on the 1.3.0 candidate; the `playwright-peer` and `consumer-rollback` CI jobs rehearse it. PENDING cells fail when `CI` is set |
+| Project and workflow isolation (card B5) | `tests/unit/ci-templates.check.js`, `tests/unit/ci-aggregate-gate.check.js`, `ci-gate` on the SHA | PENDING on the 1.3.0 candidate. GitLab hosted sample not run, so CAP-39 stays unverified |
 
 ### npm publish order (card R1)
 

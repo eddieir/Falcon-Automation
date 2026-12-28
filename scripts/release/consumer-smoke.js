@@ -140,6 +140,8 @@ function checkOptionalFeatureNaming(dir) {
   const mod = path.join(pkgRoot, "src", "core", "migrate", "PlaywrightImport.js");
   // Run out-of-process: the consumer project has no "typescript" of its own,
   // so the optional-dependency message must name it, never crash opaquely.
+  // The importer stats the spec before it loads typescript, so the file must exist.
+  fs.writeFileSync(path.join(dir, "x.spec.ts"), "");
   const code = `
     const { importSpecs } = require(${JSON.stringify(mod)});
     importSpecs(["x.spec.ts"], { root: ${JSON.stringify(dir)} })
@@ -391,7 +393,7 @@ async function main() {
   }
 }
 
-module.exports = { buildTarball, peerLeg, rollbackLeg, cell, childEnv, countsAdvanced, summarize, checkPublishContents };
+module.exports = { buildTarball, peerLeg, rollbackLeg, cell, childEnv, countsAdvanced, summarize, checkPublishContents, checkOptionalFeatureNaming };
 
 if (require.main === module) {
   main().catch((error) => { process.stderr.write(`${error.stack || error.message}\n`); process.exitCode = 1; });

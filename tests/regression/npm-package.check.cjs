@@ -117,3 +117,14 @@ test("B4.2: publish-contents rejects a different tarball and a published private
   fs.writeFileSync(path.join(pkg, "site", "index.html"), "x");
   assert.throws(() => checkPublishContents(dir, hex), /forbidden/);
 });
+
+test("optional-feature check names typescript when the consumer has none", (t) => {
+  const { checkOptionalFeatureNaming } = require("../../scripts/release/consumer-smoke.js");
+  const dir = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "falcon-optional-"));
+  t.after(() => require("node:fs").rmSync(dir, { recursive: true, force: true }));
+  for (const sub of ["src", "utils"]) {
+    require("node:fs").cpSync(require("node:path").join(__dirname, "..", "..", sub),
+      require("node:path").join(dir, "node_modules", "falcon-automation", sub), { recursive: true });
+  }
+  assert.match(checkOptionalFeatureNaming(dir), /needs the optional package "typescript"/);
+});
