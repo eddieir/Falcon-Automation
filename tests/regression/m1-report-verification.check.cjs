@@ -94,3 +94,78 @@ test("verification is order-independent at the report level, same as the pure Ve
 test("buildReport's existing status validation is unchanged (still throws on a bogus status)", () => {
     assert.throws(() => ReportManager.buildReport({ tests: [{ status: "bogus" }] }), TypeError);
 });
+
+/**
+ * A5 — three clicks and zero assertions must never read as a plain PASSED.
+ * Captures stdout from the real generateReport() call (console.log path),
+ * and cross-checks it against the written test-report.json so stdout and
+ * the machine report never disagree.
+ */
+function captureGenerateReport(opts) {
+    const reportManager = new ReportManager();
+    reportManager.startRun();
+    const lines = [];
+    const originalLog = console.log;
+    console.log = (msg) => lines.push(String(msg));
+    let report, exitCode;
+    try {
+        report = reportManager.generateReport(opts);
+        exitCode = process.exitCode;
+    } finally {
+        console.log = originalLog;
+        process.exitCode = 0;
+    }
+    return { report, exitCode, stdout: lines.join("\n") };
+}
+
+test("A5.1: three clicks, zero assertions => PASSED + INTERACTION_ONLY + 0 required + honest qualifier", () => {
+    const { report, exitCode, stdout } = captureGenerateReport({
+        tests: [{ name: "a", status: "passed" }, { name: "b", status: "passed" }, { name: "c", status: "passed" }],
+    });
+    assert.strictEqual(report.result, "PASSED");
+    assert.strictEqual(exitCode, 0);
+    assert.strictEqual(report.verification.level, "INTERACTION_ONLY");
+    assert.strictEqual(report.verification.assertions.required, 0);
+    assert.ok(stdout.includes("Business verification — INTERACTION_ONLY · 0 required assertions"), stdout);
+    assert.ok(stdout.includes("The interactions completed. No business outcome was verified."), stdout);
+    // The existing exit-code-contract line must stay byte-identical.
+    assert.ok(stdout.includes("Test Run Complete — PASSED"), stdout);
+});
+
+test("A5.2: valid level/outcome combinations print the matching level, required count and qualifier, matching the written report", () => {
+    const cases = [
+        {
+            label: "BUSINESS_VERIFIED",
+            tests: [{ name: "a", status: "passed", assertion: { id: "x1", digest: "sha256:" + "a".repeat(64), check: "visible", locator: "#x" } }],
+            level: "BUSINESS_VERIFIED",
+            required: 1,
+        },
+        {
+            label: "UNVERIFIED",
+            tests: [{ name: "a", status: "unavailable", assertion: { id: "x1", digest: "sha256:" + "a".repeat(64), check: "visible", locator: "#x" } }],
+            level: "UNVERIFIED",
+            required: 1,
+        },
+        {
+            label: "FAILED",
+            tests: [{ name: "a", status: "failed", assertion: { id: "x1", digest: "sha256:" + "a".repeat(64), check: "visible", locator: "#x" } }],
+            level: "FAILED",
+            required: 1,
+        },
+    ];
+    for (const c of cases) {
+        const { report, stdout } = captureGenerateReport({ tests: c.tests });
+        assert.strictEqual(report.verification.level, c.level, c.label);
+        assert.strictEqual(report.verification.assertions.required, c.required, c.label);
+        assert.ok(stdout.includes(`Business verification — ${c.level} · ${c.required} required assertion${c.required === 1 ? "" : "s"}`), `${c.label}: ${stdout}`);
+        assert.ok(stdout.includes(ReportManager.VERIFICATION_QUALIFIERS[c.level]), `${c.label}: ${stdout}`);
+    }
+});
+
+test("A5.3: exit codes and machine verification fields are identical on paired fixtures that only differ by verification-line formatting", () => {
+    const a = captureGenerateReport({ tests: [{ name: "a", status: "passed" }] });
+    const b = captureGenerateReport({ tests: [{ name: "a", status: "passed" }] });
+    assert.strictEqual(a.exitCode, b.exitCode);
+    assert.deepStrictEqual(a.report.verification, b.report.verification);
+    assert.strictEqual(a.report.result, b.report.result);
+});

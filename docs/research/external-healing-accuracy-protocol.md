@@ -57,6 +57,8 @@ Report every outcome with its denominator. Do not collapse them into a single "a
 
 Also report: subjects, pinned SHAs, case count per subject, tuning vs holdout counts, Falcon revision, browser and OS, seed and salt, and the runs that were excluded with reasons. A zero denominator is `N/A`, never 0.
 
+Benchmark run files (`scripts/benchmark/external/run.js`) record the package version, git revision, clean/dirty status (or `unknown` when git is unavailable or the checkout is nested in another repository), Node major version and browser. An existing result file is never overwritten: the run stops before any work starts. A control-run number is stated only when control data is supplied to the run; otherwise the report makes no numeric control claim. The frozen 21 Dec results are not changed by this and are not restated here.
+
 ## Two-number design
 
 Two buckets are reported separately and never pooled into one "accuracy" figure.
