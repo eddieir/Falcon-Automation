@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const ShardBundle = require("../../src/core/parallel/ShardBundle");
-const { globToRegex, compileAllowList, isAllowed, NAME_CHARSET } = require("../../scripts/ci/stage-evidence");
+const { globMatch, compileAllowList, isAllowed, NAME_CHARSET } = require("../../scripts/ci/stage-evidence");
 
 const SCRIPT = path.join(__dirname, "..", "..", "scripts", "ci", "stage-evidence.js");
 
@@ -33,13 +33,27 @@ function run(args) {
 // ── pure glob/allowlist unit tests ──────────────────────────────────────────
 
 test("glob matches nested path with single star within a segment", () => {
-    assert.ok(globToRegex("reports/*.json").test("reports/test-report.json"));
-    assert.ok(!globToRegex("reports/*.json").test("reports/sub/test-report.json"));
+    assert.ok(globMatch("reports/*.json", "reports/test-report.json"));
+    assert.ok(!globMatch("reports/*.json", "reports/sub/test-report.json"));
 });
 
 test("** matches across directory boundaries", () => {
-    assert.ok(globToRegex("allure-report/**").test("allure-report/data/suites/a.json"));
-    assert.ok(globToRegex("allure-report/**").test("allure-report/index.html"));
+    assert.ok(globMatch("allure-report/**", "allure-report/data/suites/a.json"));
+    assert.ok(globMatch("allure-report/**", "allure-report/index.html"));
+});
+
+test("every pattern shape used in the workflows matches what it should and no more", () => {
+    const cases = [
+        ["a.json", "a.json", true], ["a.json", "aXjson", false], ["a.json", "sub/a.json", false],
+        ["history/*", "history/x.csv", true], ["history/*", "history/sub/x.csv", false],
+        ["allure-results/*-result.json", "allure-results/u-result.json", true],
+        ["allure-results/*-result.json", "allure-results/u-attachment.json", false],
+        ["fragments/page-*.json", "fragments/page-.json", true], ["fragments/page-*.json", "fragments/page.json", false],
+        ["**/error-context.md", "error-context.md", true], ["**/error-context.md", "a/b/error-context.md", true],
+        ["**/*.png", "a/shot.png", true], ["**/*.png", "a/video.webm", false],
+        ["allure-report/**", "allure-report", false], ["a*a", "a", false], ["?.json", "x.json", false],
+    ];
+    for (const [glob, rel, want] of cases) assert.strictEqual(globMatch(glob, rel), want, `${glob} vs ${rel}`);
 });
 
 test("exclusion glob (!) removes files matched by a broader include", () => {

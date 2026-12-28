@@ -56,26 +56,34 @@ function parseArgs(argv) {
     return out;
 }
 
-/** glob -> RegExp. "**" matches any sequence (including "/"); "*" matches within one segment. */
-function globToRegex(glob) {
-    let re = "";
-    for (let i = 0; i < glob.length; i++) {
-        const c = glob[i];
-        if (c === "*") {
-            if (glob[i + 1] === "*") {
-                re += ".*";
-                i++;
-                if (glob[i + 1] === "/") i++;
-            } else {
-                re += "[^/]*";
-            }
-        } else if (".+^${}()|[]\\".includes(c)) {
-            re += "\\" + c;
-        } else {
-            re += c;
-        }
+// No RegExp here: patterns come from the command line.
+/** "*" matches within one path segment. */
+function segmentMatch(pattern, name) {
+    const parts = pattern.split("*");
+    if (parts.length === 1) return pattern === name;
+    const first = parts.shift();
+    const last = parts.pop();
+    if (!name.startsWith(first) || !name.endsWith(last)) return false;
+    let at = first.length;
+    for (const part of parts) {
+        const found = name.indexOf(part, at);
+        if (found === -1) return false;
+        at = found + part.length;
     }
-    return new RegExp("^" + re + "$");
+    return at <= name.length - last.length;
+}
+
+/** "**" as a whole segment spans directories: zero or more before more pattern, one or more at the end. */
+function globMatch(glob, relPath) {
+    const match = (pat, segs) => {
+        if (!pat.length) return !segs.length;
+        if (pat[0] === "**") {
+            if (pat.length === 1) return segs.length > 0;
+            return segs.some((_, n) => match(pat.slice(1), segs.slice(n)));
+        }
+        return segs.length > 0 && segmentMatch(pat[0], segs[0]) && match(pat.slice(1), segs.slice(1));
+    };
+    return match(glob.split("/"), relPath.split("/"));
 }
 
 function compileAllowList(patterns) {
@@ -83,16 +91,15 @@ function compileAllowList(patterns) {
     const exclude = [];
     for (const p of patterns) {
         if (typeof p !== "string" || p.length === 0) continue;
-        if (p.startsWith("!")) exclude.push(globToRegex(p.slice(1)));
-        else include.push(globToRegex(p));
+        if (p.startsWith("!")) exclude.push(p.slice(1));
+        else include.push(p);
     }
     return { include, exclude };
 }
 
 function isAllowed(relPath, allowList) {
-    if (!allowList.include.some((re) => re.test(relPath))) return false;
-    if (allowList.exclude.some((re) => re.test(relPath))) return false;
-    return true;
+    if (!allowList.include.some((glob) => globMatch(glob, relPath))) return false;
+    return !allowList.exclude.some((glob) => globMatch(glob, relPath));
 }
 
 /** Recursively lists regular files under root, never following symlinked directories. */
@@ -269,4 +276,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { parseArgs, globToRegex, compileAllowList, isAllowed, listRegularFiles, MAX_FILE_BYTES, NAME_CHARSET };
+module.exports = { parseArgs, globMatch, compileAllowList, isAllowed, listRegularFiles, MAX_FILE_BYTES, NAME_CHARSET };
