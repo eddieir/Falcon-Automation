@@ -108,6 +108,45 @@ input), and output that never prints the `--root` path, a key file path, or
 key bytes. `export` requires `FALCON_AUDIT_KEY_FILE` to point at a 0600,
 non-symlink key file. Covered by `tests/unit/HistoryRetentionCli.check.js`.
 
+### Safe log messages (DB/TLS and review ledger)
+
+- Database and TLS errors log a fixed category, not the raw error text. Examples:
+  "file not found", "permission denied", "connection refused", "authentication failed".
+  Query text is not logged. The original error is still thrown to the caller unchanged,
+  so an uncaught error printed by Node can still name a path or host.
+- CA-only TLS (`SSL_CA_FILE` set, no key or cert) is valid and logs nothing.
+- If exactly one of `SSL_KEY_FILE` or `SSL_CERT_FILE` is set, or both are set without
+  `SSL_CA_FILE`, Falcon logs one warning that the setup is incomplete and is not mutual TLS.
+- The review ledger logs one warning per process when the approval history is unreadable,
+  not a regular file (symlink or special file), or partly malformed. A missing file on
+  first use is quiet. Reads treat these cases as unavailable, not as empty.
+- Limits: the ledger cannot detect deleted rows or files. The rate limit is best effort.
+
+### CI evidence artifacts (card B3)
+
+Each artifact is built by `scripts/ci/stage-evidence.js`. Only the files on its allowlist
+are copied, as regular files, into a fresh directory before upload. Symlinks and
+non-allowlisted files are never staged. The script logs counts only, never file paths or content.
+Access follows the repository. The repository is public, so any signed-in GitHub user can
+download these artifacts. Deletion is done in the GitHub Actions UI by anyone with write access.
+The retention owner is DevOps.
+
+| Artifact | Workflow | Staged from and allowlist (summary) | Excluded | Retention |
+|---|---|---|---|---|
+| `regression-reports` | `ci.yml` | `reports/`: `playwright-results.json`, `test-report.json`, `history/*` | everything else | 14 days |
+| `falcon-reports` | `ci.yml` | repo root: test reports, `reports/diffs` and `reports/screenshots` PNGs, Allure results and report | `allure-report/data/attachments/**` | 14 days |
+| `run-history` | `ci.yml` (main only) | `data/`: `run_history.json`, required | everything else | 90 days |
+| `falcon-shard-N-of-3-<attempt>` | `ci.yml` | `reports/shards/<run>`: shard manifest, analysis, timings, fragments, journals; manifest required | everything else | 7 days |
+| `falcon-merged-report-<run>-<attempt>` | `ci.yml` | `reports/`: `test-report.json`, `healing_logs.json`, exploratory results, merge receipts, `merge-output.txt` | everything else | 14 days |
+| `website-test-results` | `site.yml` (on failure only) | `test-results/`: `error-context.md` and PNG screenshots | traces, videos, other files | 7 days |
+
+- Screenshots, `error-context.md`, healing logs, run history and Allure result files can
+  contain page text, selectors, URLs and test names, which may include personal data.
+  `falcon-reports` also holds `healing_benchmark.json`, `visual-regression.json`,
+  `run_history.json`/`.csv` and `allure-results/*-result.json`.
+- The run history ledger is checked before upload. A missing or unreadable ledger is not uploaded, and the job does not fail for it.
+- Caches are not changed by this work. `live-providers.yml` was not changed.
+
 ## Planned / not yet implemented
 
 - Automated scheduling of `apply` runs (e.g. a cron/CI job that prunes on a

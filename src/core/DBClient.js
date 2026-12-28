@@ -2,6 +2,7 @@ const { optionalRequire } = require("./util/optionalRequire");
 require("dotenv").config({ quiet: true });
 const Logger = require("../../utils/Logger");
 const fs = require("fs");
+const { categorizeDbError } = require("./dbErrors");
 
 /**
  * DBClient — PostgreSQL connection pool wrapper.
@@ -41,7 +42,7 @@ class DBClient {
         });
 
         this.pool.on("error", (err) => {
-            Logger.error(`❌ Unexpected database pool error: ${err.message}`);
+            Logger.error(`❌ Unexpected database pool error: ${categorizeDbError(err)}`);
         });
     }
 
@@ -74,16 +75,28 @@ class DBClient {
                     cert: fs.readFileSync(certFile).toString(),
                 };
             } catch (err) {
-                Logger.error(`❌ Failed to load SSL certificate files: ${err.message}`);
+                // Safe category only — fs error messages embed the filesystem
+                // path, which must never reach Falcon logs. The original err
+                // (path and all) is still thrown, so callers keep today's
+                // exception contract.
+                Logger.error(`❌ Failed to load SSL certificate files: ${categorizeDbError(err)}`);
                 throw err;
             }
         }
 
-        // Partial / no certs: TLS without client certificates
-        Logger.warning(
-            "⚠️  SSL cert env vars not fully configured — using TLS without client certificates. " +
-            "Set SSL_CA_FILE, SSL_KEY_FILE, and SSL_CERT_FILE for mTLS."
-        );
+        // Not full mTLS. A CA-only setup (no key, no cert at all) is a
+        // deliberate, valid configuration — plain TLS trusting a specific CA
+        // — and needs no warning. Anything with exactly one of key/cert, or
+        // both but no CA, is a half-configured mTLS attempt: a client
+        // certificate was intended but will NOT be presented, so warn once,
+        // without ever implying a client cert is in play.
+        if (keyFile || certFile) {
+            Logger.warning(
+                "⚠️  Incomplete client certificate configuration (SSL_CA_FILE/SSL_KEY_FILE/SSL_CERT_FILE) — " +
+                "connecting without a client certificate; this is NOT mutual TLS. " +
+                "Set all three env vars together to enable mTLS."
+            );
+        }
 
         const partialConfig = {
             rejectUnauthorized: process.env.SSL_REJECT_UNAUTHORIZED !== "false",
@@ -96,7 +109,7 @@ class DBClient {
             try {
                 partialConfig.ca = fs.readFileSync(caFile).toString();
             } catch (err) {
-                Logger.error(`❌ Failed to load SSL CA file (${caFile}): ${err.message}`);
+                Logger.error(`❌ Failed to load SSL CA file: ${categorizeDbError(err)}`);
                 throw err;
             }
         }
@@ -107,12 +120,12 @@ class DBClient {
     async query(sql, params = []) {
         let client;
         try {
-            Logger.info(`🔹 Running DB Query: ${sql}`);
+            Logger.info("🔹 Running DB query");
             client = await this.pool.connect();
             const res = await client.query(sql, params);
             return res.rows;
         } catch (error) {
-            Logger.error(`❌ Database Query Failed: ${error.message}`);
+            Logger.error(`❌ Database Query Failed: ${categorizeDbError(error)}`);
             throw error;
         } finally {
             if (client) client.release();

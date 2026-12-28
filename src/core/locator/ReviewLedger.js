@@ -68,6 +68,30 @@ function ledgerPath(storeDir) {
 // other rotation/eviction warning in this codebase (never a warning per call).
 let _retentionWarningLogged = false;
 
+// readRows() must never let an unreadable approval history look identical to
+// a clean, never-used one: only a genuinely absent file (ENOENT) is quiet.
+// Every other failure class warns exactly once per process (same posture as
+// every other warning here) with a fixed, redacted message — never a path,
+// actor name or raw error string, which could leak into logs.
+const WARN_UNREADABLE = "ReviewLedger: approval history could not be read; treating it as unavailable, not empty.";
+const WARN_NON_REGULAR = "ReviewLedger: approval history path is not a regular file (symlink or special file); treating it as unavailable, not empty.";
+const WARN_MALFORMED = "ReviewLedger: approval history is present but unreadable (malformed content); treating it as unavailable, not empty.";
+let _unreadableWarned = false;
+let _nonRegularWarned = false;
+let _malformedWarned = false;
+
+// Test-only: each of these warnings is logged once per process by design
+// (same posture as every other warning here), so a single test process that
+// exercises more than one malformed-ledger case needs a way to clear the
+// latch between cases. Guarded by the same test seam as the path override
+// above — never callable outside NODE_ENV=test / FALCON_TEST_MODE=1.
+function __resetWarnOnceForTests() {
+    if (!testSeamsEnabled()) return;
+    _unreadableWarned = false;
+    _nonRegularWarned = false;
+    _malformedWarned = false;
+}
+
 function retentionDays() {
     const raw = process.env.FALCON_REVIEW_LEDGER_RETENTION_DAYS;
     // Genuinely blank (unset, or whitespace-only) is "use the default",
@@ -151,7 +175,7 @@ function append(row, storeDir) {
         } catch { /* best-effort compaction trigger only */ }
         return true;
     } catch (error) {
-        Logger.warning(`ReviewLedger: failed to append a decision row — ${error.message}`);
+        Logger.warning(`ReviewLedger: failed to append a decision row — ${error.code || "invalid row"}`);
         return false;
     }
 }
@@ -187,47 +211,88 @@ function _parse(filePath, maxBytes) {
     const lines = text.split("\n");
     // A byte-capped read can end mid-line; never trust a line that wasn't
     // terminated by the newline we expect to follow every written row.
+    // Its own corruption (it was never a whole row) must never count as a
+    // malformed row — it's an artifact of the cap, not of the file's content.
     if (clippedHead) lines.shift(); // the first line of a tail read is cut mid-row
     const valid = [];
+    let malformedSkipped = false;
     for (const line of lines) {
         if (!line.trim()) continue;
         try {
             const parsed = JSON.parse(line);
-            if (_validRow(parsed)) valid.push(parsed);
-        } catch { /* malformed line — skipped */ }
+            if (_validRow(parsed)) {
+                valid.push(parsed);
+            } else {
+                malformedSkipped = true;
+            }
+        } catch {
+            malformedSkipped = true; // malformed line — skipped
+        }
     }
-    return { valid, clippedHead };
+    return { valid, clippedHead, malformedSkipped };
 }
 
 /**
- * Read the ledger. Never throws: a missing, unreadable or symlinked file
- * reads as empty. Rows older than the retention window are excluded from
+ * Read the ledger. Never throws: a missing, unreadable, symlinked or corrupt
+ * file reads as empty rows (never a synthetic row). Only a genuinely absent
+ * file (first use) is quiet; every other case — unreadable, non-regular, or
+ * present-but-malformed — logs one fixed, redacted warning per failure class
+ * (no path, actor or raw error text) so it is never mistaken for a clean,
+ * never-used ledger. Rows older than the retention window are excluded from
  * `rows` (the file itself is only rewritten by `applyRetention`).
  *
  * @returns {{rows: object[], firstAt: string|null, droppedByRetention: boolean}}
  */
 function readRows(filePath = ledgerPath()) {
     const empty = { rows: [], firstAt: null, droppedByRetention: false };
+    let st;
     try {
-        let st;
-        try {
-            st = fs.lstatSync(filePath);
-        } catch {
-            return empty;
+        st = fs.lstatSync(filePath);
+    } catch (error) {
+        // A first-ever use (no file yet) is quiet; anything else (permission
+        // denied, an unreadable parent directory, ...) is not "empty", it is
+        // unreadable, and must not look the same as a clean ledger.
+        if (error.code !== "ENOENT" && !_unreadableWarned) {
+            _unreadableWarned = true;
+            Logger.warning(WARN_UNREADABLE);
         }
-        if (st.isSymbolicLink() || !st.isFile()) return empty;
-        const parsed = _parse(filePath, MAX_READ_BYTES);
-        const all = parsed.valid;
-        const cutoffMs = Date.now() - retentionDays() * 86400000;
-        const kept = all.filter((row) => Date.parse(row.at) >= cutoffMs);
-        return {
-            rows: kept,
-            firstAt: kept.length ? kept[0].at : null,
-            droppedByRetention: kept.length < all.length || parsed.clippedHead,
-        };
-    } catch {
         return empty;
     }
+    if (st.isSymbolicLink() || !st.isFile()) {
+        if (!_nonRegularWarned) {
+            _nonRegularWarned = true;
+            Logger.warning(WARN_NON_REGULAR);
+        }
+        return empty;
+    }
+    let parsed;
+    try {
+        parsed = _parse(filePath, MAX_READ_BYTES);
+    } catch {
+        if (!_unreadableWarned) {
+            _unreadableWarned = true;
+            Logger.warning(WARN_UNREADABLE);
+        }
+        return empty;
+    }
+    const all = parsed.valid;
+    // Any non-blank line in the read window that was rejected (malformed JSON,
+    // or valid JSON that failed the row schema) is corrupt content, not
+    // "empty" or "clean" — whether or not other rows on the same read are
+    // valid. A clipped head line from the byte cap is excluded already (it
+    // never reaches this parser), so a legitimately oversized file never
+    // triggers this warning on its first partial line alone.
+    if (parsed.malformedSkipped && !_malformedWarned) {
+        _malformedWarned = true;
+        Logger.warning(WARN_MALFORMED);
+    }
+    const cutoffMs = Date.now() - retentionDays() * 86400000;
+    const kept = all.filter((row) => Date.parse(row.at) >= cutoffMs);
+    return {
+        rows: kept,
+        firstAt: kept.length ? kept[0].at : null,
+        droppedByRetention: kept.length < all.length || parsed.clippedHead,
+    };
 }
 
 /**
@@ -263,7 +328,7 @@ function applyRetention(filePath = ledgerPath(), { force = false } = {}) {
         fs.renameSync(tmp, filePath);
         return true;
     } catch (error) {
-        Logger.warning(`ReviewLedger: retention compaction failed — ${error.message}`);
+        Logger.warning(`ReviewLedger: retention compaction failed — ${error.code || "unexpected error"}`);
         return false;
     }
 }
@@ -439,4 +504,4 @@ function countActor(name, storeDir) {
     return count;
 }
 
-module.exports = { ledgerPath, append, readRows, applyRetention, bulkLimitExceeded, eraseActor, countActor, cleanReason, recordOpen, dwellFor, ERASED_ACTOR_TOKEN };
+module.exports = { ledgerPath, append, readRows, applyRetention, bulkLimitExceeded, eraseActor, countActor, cleanReason, recordOpen, dwellFor, ERASED_ACTOR_TOKEN, __resetWarnOnceForTests };

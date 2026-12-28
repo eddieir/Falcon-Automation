@@ -2,6 +2,7 @@ const BaseTest    = require("../../src/core/BaseTest");
 const Logger      = require("../../utils/Logger");
 const Middleware  = require("../../src/core/Middleware");
 const ErrorHandler = require("../../src/core/ErrorHandler");
+const { safeDbError } = require("../../src/core/dbErrors");
 
 /**
  * UserDBTest — verifies that the `users` table is reachable and contains data.
@@ -89,7 +90,8 @@ class UserDBTest extends BaseTest {
             } else {
                 throw new Error("❌ User 'test_user' not found in the users table.");
             }
-        } catch (error) {
+        } catch (caught) {
+            const error = safeDbError(caught);
             this._results.push({ name: "DB User", status: "failed", error: error.message });
             await ErrorHandler.handleError(this.testName, error);
         } finally {

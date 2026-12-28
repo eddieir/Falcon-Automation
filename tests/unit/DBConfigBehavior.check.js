@@ -173,6 +173,16 @@ for (const [name, scriptPath] of [
         null,
         "Skipping"
     );
+
+    // The driver message carries host and port; neither logs nor reports may.
+    check(
+        `${name}: unreachable host → no raw driver error in the output`,
+        scriptPath,
+        UNREACHABLE_HOST,
+        1,
+        "connection refused",
+        "ECONNREFUSED"
+    );
 }
 
 // --- DBClient._buildSSLConfig() — CA-only TLS regression (issue #114) -----
@@ -219,10 +229,17 @@ function buildSSLConfig(envOverrides) {
         .split("\n")
         .find((l) => l.startsWith("RESULT_JSON:"));
 
+    // Falcon log output only — excludes the RESULT_JSON line itself, which is
+    // this test harness's own echo of the raw outcome (including the real
+    // exception message/path), not anything DBClient logged via Logger.
+    const captured = `${res.stdout || ""}${res.stderr || ""}`
+        .split("\n")
+        .filter((l) => !l.startsWith("RESULT_JSON:"))
+        .join("\n");
     if (!line) {
-        return { ok: false, message: `no RESULT_JSON line in output: ${res.stdout}${res.stderr}` };
+        return { ok: false, message: `no RESULT_JSON line in output: ${captured}`, captured };
     }
-    return JSON.parse(line.slice("RESULT_JSON:".length));
+    return { ...JSON.parse(line.slice("RESULT_JSON:".length)), captured };
 }
 
 function checkSSLCase(label, envOverrides, assertFn) {
@@ -282,6 +299,142 @@ checkSSLCase(
         }
     }
 );
+
+// --- B1: safe diagnostics — no path/username leakage, CA-only vs partial ---
+//
+// CA-only (no key, no cert) is a deliberate, valid config and must not warn
+// as if a client cert were half-set-up.
+checkSSLCase(
+    "_buildSSLConfig: CA-only logs no partial/incomplete-cert warning",
+    { SSL_CA_FILE: caFile, SSL_KEY_FILE: "", SSL_CERT_FILE: "" },
+    (outcome) => {
+        if (!outcome.ok) throw new Error(`expected success, got error: ${outcome.message}`);
+        if (/incomplete|partial/i.test(outcome.captured)) {
+            throw new Error(`expected no partial/incomplete warning for CA-only, got: ${outcome.captured}`);
+        }
+    }
+);
+
+// Half-configured mTLS (key without cert) must warn, bounded, and never
+// claim a client certificate is presented.
+checkSSLCase(
+    "_buildSSLConfig: key-without-cert warns once and never claims a client cert",
+    { SSL_CA_FILE: caFile, SSL_KEY_FILE: keyFile, SSL_CERT_FILE: "" },
+    (outcome) => {
+        if (!outcome.ok) throw new Error(`expected success, got error: ${outcome.message}`);
+        if (!/NOT mutual TLS|incomplete/i.test(outcome.captured)) {
+            throw new Error(`expected an incomplete-config warning, got: ${outcome.captured}`);
+        }
+        if (/presented a client cert|client certificate is (set|configured|active)/i.test(outcome.captured)) {
+            throw new Error(`warning must never claim a client cert, got: ${outcome.captured}`);
+        }
+    }
+);
+
+// A read failure (missing CA file) must still throw with the path in the
+// exception seen by callers, but the captured Falcon log output must never
+// contain that filesystem path.
+checkSSLCase(
+    "_buildSSLConfig: missing CA file — exception names the file, but captured logs do not",
+    { SSL_CA_FILE: path.join(tmpDir, "does-not-exist.pem"), SSL_KEY_FILE: "", SSL_CERT_FILE: "" },
+    (outcome) => {
+        if (outcome.ok) throw new Error(`expected failure, got success: ${JSON.stringify(outcome.result)}`);
+        if (!outcome.message.includes("does-not-exist.pem")) {
+            throw new Error(`expected exception to name the missing file, got: ${outcome.message}`);
+        }
+        if (outcome.captured.includes("does-not-exist.pem") || outcome.captured.includes(tmpDir)) {
+            throw new Error(`expected captured Falcon logs to contain no filesystem path, got: ${outcome.captured}`);
+        }
+    }
+);
+
+// Same path-leak check for a full-mTLS read failure (missing key file).
+checkSSLCase(
+    "_buildSSLConfig: missing key file in full mTLS — exception names the file, captured logs do not",
+    { SSL_CA_FILE: caFile, SSL_KEY_FILE: path.join(tmpDir, "no-such-key.pem"), SSL_CERT_FILE: certFile },
+    (outcome) => {
+        if (outcome.ok) throw new Error(`expected failure, got success: ${JSON.stringify(outcome.result)}`);
+        if (!outcome.message.includes("no-such-key.pem")) {
+            throw new Error(`expected exception to name the missing file, got: ${outcome.message}`);
+        }
+        if (outcome.captured.includes("no-such-key.pem") || outcome.captured.includes(tmpDir)) {
+            throw new Error(`expected captured Falcon logs to contain no filesystem path, got: ${outcome.captured}`);
+        }
+    }
+);
+
+// --- ServiceContainer: DBClient registration failure must not leak paths ---
+//
+// A missing SSL_CA_FILE surfaces as a registration-time throw from the
+// DBClient constructor. ServiceContainer logs that failure directly
+// (src/core/ServiceContainer.js); it must reuse DBClient's categorizer
+// instead of logging error.message, which embeds the configured file path.
+(() => {
+    const missingCa = path.join(tmpDir, "SENTINEL-does-not-exist.pem");
+    const env = {
+        ...process.env,
+        DB_HOST: "localhost",
+        DB_USER: "falcon",
+        DB_PASS: "irrelevant",
+        DB_SSL: "true",
+        SSL_CA_FILE: missingCa,
+        SSL_KEY_FILE: "",
+        SSL_CERT_FILE: "",
+    };
+    const res = spawnSync("node", ["-e", "try { require('./src/core/ServiceContainer'); } catch (e) { /* rethrown after logging; the throw itself may legitimately carry the path to callers */ }"], {
+        cwd: REPO_ROOT,
+        env,
+        encoding: "utf8",
+        timeout: 10000,
+    });
+    const out = `${res.stdout || ""}${res.stderr || ""}`;
+    if (out.includes(missingCa) || out.includes("SENTINEL")) {
+        failures++;
+        console.error(`❌ ServiceContainer: DBClient registration failure leaked the SSL cert path, got: ${out}`);
+    } else if (!/file not found/.test(out)) {
+        failures++;
+        console.error(`❌ ServiceContainer: expected a safe "file not found" category in the log, got: ${out}`);
+    } else {
+        console.log("✅ ServiceContainer: DBClient registration failure logs a safe category, no path leak");
+    }
+})();
+
+// --- Query text never reaches the logs --------------------------------------
+(() => {
+    const script = `const DBClient = require(${JSON.stringify(DB_CLIENT_PATH)});
+        const db = new DBClient();
+        db.query("SELECT 'SENTINEL_SQL'").catch(() => {}).finally(() => db.close());`;
+    const r = spawnSync(process.execPath, ["-e", script], {
+        cwd: REPO_ROOT,
+        env: { ...process.env, ...UNREACHABLE_HOST },
+        encoding: "utf8",
+        timeout: 20000,
+    });
+    const output = `${r.stdout}${r.stderr}`;
+    if (!output.includes("Running DB query") || output.includes("SENTINEL_SQL")) {
+        failures++;
+        console.error("❌ DBClient.query: query text reached the logs");
+    } else {
+        console.log("✅ DBClient.query: query text stays out of the logs");
+    }
+})();
+
+// --- An error nobody catches must not print the path either -----------------
+for (const script of ["require('./src/core/ServiceContainer')", "require('./tests/db/TestDBConnection')"]) {
+    const r = spawnSync(process.execPath, ["-e", script], {
+        cwd: REPO_ROOT,
+        env: { ...process.env, ...UNREACHABLE_HOST, DB_SSL: "true", SSL_REJECT_UNAUTHORIZED: "true",
+            SSL_CA_FILE: path.join(tmpDir, "SENTINEL-missing.pem"), SSL_KEY_FILE: "", SSL_CERT_FILE: "" },
+        encoding: "utf8",
+        timeout: 20000,
+    });
+    if (r.status === 0 || `${r.stdout}${r.stderr}`.includes("SENTINEL")) {
+        failures++;
+        console.error(`❌ ${script}: expected a failure that does not print the certificate path`);
+    } else {
+        console.log(`✅ ${script}: fails without printing the certificate path`);
+    }
+}
 
 fs.rmSync(tmpDir, { recursive: true, force: true });
 

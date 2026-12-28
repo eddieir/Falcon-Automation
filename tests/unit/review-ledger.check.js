@@ -16,6 +16,7 @@ function withLedger(fn) {
   const file = path.join(dir, "ledger.jsonl");
   const old = process.env.FALCON_TEST_REVIEW_LEDGER_PATH;
   process.env.FALCON_TEST_REVIEW_LEDGER_PATH = file;
+  ReviewLedger.__resetWarnOnceForTests();
   try {
     fn(file, dir);
   } finally {
@@ -101,6 +102,134 @@ test("60 decisions on one locator survive the old 50-row history bound as 60 led
     }
     const { rows } = ReviewLedger.readRows(file);
     assert.strictEqual(rows.length, 60);
+  });
+});
+
+function captureWarnings(fn) {
+  const original = console.warn;
+  const warnings = [];
+  console.warn = (msg) => warnings.push(msg);
+  try {
+    fn();
+  } finally {
+    console.warn = original;
+  }
+  return warnings;
+}
+
+test("a first-ever-use (absent) ledger reads empty quietly — no warning", () => {
+  withLedger((file) => {
+    const warnings = captureWarnings(() => {
+      const { rows } = ReviewLedger.readRows(file);
+      assert.deepStrictEqual(rows, []);
+    });
+    assert.deepStrictEqual(warnings, [], "absent file must stay quiet, never warn");
+  });
+});
+
+test("an unreadable ledger path (ENOTDIR) warns and reads empty, not as a clean ledger", () => {
+  withLedger((file, dir) => {
+    // Make a path component a regular file instead of a directory, so lstat fails ENOTDIR (not ENOENT).
+    const blocker = path.join(dir, "blocker");
+    fs.writeFileSync(blocker, "x");
+    const unreadable = path.join(blocker, "ledger.jsonl");
+    const warnings = captureWarnings(() => {
+      const { rows } = ReviewLedger.readRows(unreadable);
+      assert.deepStrictEqual(rows, []);
+    });
+    assert.ok(warnings.some((w) => /unavailable, not empty/.test(w)), "must warn once, redacted");
+    assert.ok(!warnings.some((w) => w.includes(unreadable)), "warning must not name the path");
+  });
+});
+
+test("a symlinked ledger path warns and reads empty without following the link target", () => {
+  withLedger((file, dir) => {
+    const real = path.join(dir, "real.jsonl");
+    const secretRow = JSON.stringify({ v: 1, src: "t2", kind: "approve", actor: "secret-actor", at: new Date().toISOString(), proposedAt: null, proposalId: null });
+    fs.writeFileSync(real, secretRow + "\n");
+    fs.symlinkSync(real, file);
+    const warnings = captureWarnings(() => {
+      const { rows } = ReviewLedger.readRows(file);
+      assert.deepStrictEqual(rows, [], "the symlink target's rows must never be read");
+    });
+    assert.ok(warnings.some((w) => /not a regular file/.test(w)), "must warn once, redacted");
+    assert.ok(!warnings.some((w) => w.includes("secret-actor")), "warning must not leak target content");
+  });
+});
+
+test("a present-but-malformed ledger file warns and reads empty, never a synthetic row", () => {
+  withLedger((file) => {
+    fs.writeFileSync(file, "this is not jsonl at all\nneither is this\n");
+    const warnings = captureWarnings(() => {
+      const { rows, firstAt, droppedByRetention } = ReviewLedger.readRows(file);
+      assert.deepStrictEqual(rows, []);
+      assert.strictEqual(firstAt, null);
+      assert.strictEqual(droppedByRetention, false);
+    });
+    assert.ok(warnings.some((w) => /malformed content/.test(w)), "must warn once, redacted");
+  });
+});
+
+test("valid rows plus one garbled line still warn, even though some rows are valid", () => {
+  withLedger((file) => {
+    ReviewLedger.__resetWarnOnceForTests();
+    const good = { v: 1, src: "t2", kind: "approve", actor: "a", at: new Date().toISOString(), proposedAt: null, proposalId: null };
+    fs.writeFileSync(file, `${JSON.stringify(good)}\nnot json at all {{{\n`);
+    const warnings = captureWarnings(() => {
+      const { rows } = ReviewLedger.readRows(file);
+      assert.strictEqual(rows.length, 1, "the valid row is still returned");
+    });
+    assert.ok(warnings.some((w) => /malformed content/.test(w)), "must warn once for the rejected line, even with a valid row present");
+  });
+});
+
+test("valid rows plus a truncated (schema-invalid) line still warn", () => {
+  withLedger((file) => {
+    ReviewLedger.__resetWarnOnceForTests();
+    const good = { v: 1, src: "t2", kind: "approve", actor: "a", at: new Date().toISOString(), proposedAt: null, proposalId: null };
+    // Valid JSON, but missing required fields — fails _validRow, not JSON.parse.
+    fs.writeFileSync(file, `${JSON.stringify(good)}\n{"v":1,"src":"t2"}\n`);
+    const warnings = captureWarnings(() => {
+      const { rows } = ReviewLedger.readRows(file);
+      assert.strictEqual(rows.length, 1);
+    });
+    assert.ok(warnings.some((w) => /malformed content/.test(w)), "a schema-invalid row must warn too");
+  });
+});
+
+test("a clipped first line from the oversize read window never warns on its own", () => {
+  withLedger((file) => {
+    ReviewLedger.__resetWarnOnceForTests();
+    // Build a file bigger than MAX_READ_BYTES (16 MiB) so the read window
+    // clips the first (partial) line; every other row is valid.
+    const row = (i) => JSON.stringify({ v: 1, src: "t2", kind: "approve", actor: "a", at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), proposedAt: null, proposalId: null });
+    const pad = "x".repeat(1024 * 1024);
+    const rows = Array.from({ length: 17 }, (_, i) => JSON.stringify({ ...JSON.parse(row(i)), pad }));
+    // Prepend a partial, truncated-looking line that only exists to be clipped.
+    fs.writeFileSync(file, `partial-head-garbage\n${rows.join("\n")}\n`);
+    const warnings = captureWarnings(() => {
+      const { rows: kept } = ReviewLedger.readRows(file);
+      assert.ok(kept.length > 0, "valid rows past the clipped head are still returned");
+    });
+    assert.deepStrictEqual(warnings, [], "a clipped head line alone must never trigger the malformed warning");
+  });
+});
+
+test("an unreadable ledger still fails the rate limit open (documented best-effort behavior)", () => {
+  withLedger((file, dir) => {
+    const blocker = path.join(dir, "blocker2");
+    fs.writeFileSync(blocker, "x");
+    const unreadable = path.join(blocker, "ledger.jsonl");
+    captureWarnings(() => {
+      const old = process.env.FALCON_TEST_REVIEW_LEDGER_PATH;
+      process.env.FALCON_TEST_REVIEW_LEDGER_PATH = unreadable;
+      try {
+        assert.strictEqual(ReviewLedger.bulkLimitExceeded("anyone"), false, "cannot read history -> fails open, same as before");
+      } finally {
+        if (old === undefined) delete process.env.FALCON_TEST_REVIEW_LEDGER_PATH;
+        else process.env.FALCON_TEST_REVIEW_LEDGER_PATH = old;
+      }
+    });
   });
 });
 

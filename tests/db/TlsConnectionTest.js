@@ -119,7 +119,7 @@ async function expectConnects(label, overrides, assertRow) {
         Logger.info(`✅ ${label}`);
         return true;
     } catch (err) {
-        Logger.error(`❌ ${label}: expected a successful TLS connection but got: ${err.message}`);
+        Logger.error(`❌ ${label}: expected a successful TLS connection but got: ${err.code || "no error code"}`);
         return false;
     } finally {
         if (client) await client.close().catch(() => {});
@@ -139,11 +139,11 @@ async function expectRejects(label, overrides, errorPattern) {
         if (!errorPattern.test(err.message)) {
             Logger.error(
                 `❌ ${label}: connection failed as expected, but the error did not match ` +
-                `${errorPattern} (not a generic failure, must be a cert/handshake rejection): ${err.message}`
+                `${errorPattern} (not a generic failure, must be a cert/handshake rejection): ${err.code || "no error code"}`
             );
             return false;
         }
-        Logger.info(`✅ ${label} (rejected with: ${err.message})`);
+        Logger.info(`✅ ${label} (rejected with: ${err.code || "certificate error"})`);
         return true;
     } finally {
         if (client) await client.close().catch(() => {});
@@ -159,10 +159,10 @@ async function expectConstructorThrows(label, overrides, messagePattern) {
         return false;
     } catch (err) {
         if (!messagePattern.test(err.message)) {
-            Logger.error(`❌ ${label}: error did not match ${messagePattern}: ${err.message}`);
+            Logger.error(`❌ ${label}: error did not match ${messagePattern}: ${err.code || "no error code"}`);
             return false;
         }
-        Logger.info(`✅ ${label} (threw: ${err.message})`);
+        Logger.info(`✅ ${label} (threw: ${err.code || "expected error"})`);
         return true;
     }
 }

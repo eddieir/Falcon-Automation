@@ -46,11 +46,25 @@ jobs:
       - run: node scripts/playwright/verify-pin.js
       - run: npm run test:coverage
       - run: npm run test:browser
+      # Stages a known, minimal allowlist of reports/ before upload (card
+      # B3): canary state, raw traces, request bodies and secret-named files
+      # are never staged or logged, and the test step's own exit code above
+      # is untouched by this.
+      - name: Stage regression evidence
+        if: always()
+        run: |
+          node scripts/ci/stage-evidence.js \
+            --out="$RUNNER_TEMP/stage-regression" \
+            --src=reports \
+            --allow="playwright-results.json" \
+            --allow="test-report.json" \
+            --allow="history/*"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: regression-reports
-          path: reports/
+          path: ${{ runner.temp }}/stage-regression
+          if-no-files-found: ignore
           retention-days: 14
 
   test:
@@ -345,27 +359,62 @@ jobs:
           npx allure awesome allure-results -o allure-report || true
 
       # ── Upload all artefacts ────────────────────────────────────────────────
-      - name: Upload test reports
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # Card B3: stage a known, minimal allowlist from reports/, allure-report/
+      # and allure-results/ before upload, so canary state, raw traces,
+      # request bodies and secret-named files are never staged or logged.
+      - name: Stage Falcon report evidence
+        if: always()
+        run: |
+          node scripts/ci/stage-evidence.js \
+            --out="$RUNNER_TEMP/stage-falcon-reports" \
+            --src=. \
+            --allow="reports/test-report.json" \
+            --allow="reports/exploratory_test_results.json" \
+            --allow="reports/healing_logs.json" \
+            --allow="reports/healing_benchmark.json" \
+            --allow="reports/visual-regression.json" \
+            --allow="reports/playwright-results.json" \
+            --allow="reports/history/run_history.json" \
+            --allow="reports/history/run_history.csv" \
+            --allow="reports/diffs/*.png" \
+            --allow="reports/screenshots/*.png" \
+            --allow="reports/merge/receipts/*.json" \
+            --allow="allure-results/*-result.json" \
+            --allow="allure-results/*-container.json" \
+            --allow="allure-results/environment.properties" \
+            --allow="allure-results/categories.json" \
+            --allow="allure-results/executor.json" \
+            --allow="allure-report/**" \
+            --allow="!allure-report/data/attachments/**"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: falcon-reports
-          path: |
-            reports/
-            allure-report/
-            allure-results/
+          path: ${{ runner.temp }}/stage-falcon-reports
           if-no-files-found: ignore
           retention-days: 14
 
       # Recovery copy of the ledger, main only: caches are evicted after 7 idle
       # days, so this 90-day artifact is how a lost ledger on main is restored.
-      # PR and feature-branch runs do not publish one.
+      # PR and feature-branch runs do not publish one. The check step refuses a
+      # missing, unreadable, symlinked or unparseable ledger, and the upload is
+      # skipped when it does. It never changes the test steps' own results.
+      - name: Check run history ledger
+        id: history_ledger
+        if: github.ref == 'refs/heads/main' && always()
+        continue-on-error: true
+        run: |
+          node scripts/ci/stage-evidence.js \
+            --out="$RUNNER_TEMP/stage-run-history" \
+            --src=data \
+            --allow="run_history.json" \
+            --require="run_history.json"
       - name: Upload run history ledger
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && github.ref == 'refs/heads/main'
+        if: always() && github.ref == 'refs/heads/main' && steps.history_ledger.outcome == 'success'
         with:
           name: run-history
-          path: data/run_history.json
+          path: ${{ runner.temp }}/stage-run-history/run_history.json
           if-no-files-found: ignore
           retention-days: 90
 
@@ -466,11 +515,27 @@ jobs:
         run: node falcon.js --no-dashboard --url="http://127.0.0.1:$FIXTURE_PORT" --shard="$SHARD_INDEX/3" --run-id="$RUN_ID"
       - name: Stage shard bundle
         if: always()
+        # Card B3: replaces `cp -a` with an allowlisted, symlink-refusing
+        # copy (regular files only). manifest.json is required: an
+        # unreadable/unparseable manifest blocks this shard's export instead
+        # of silently uploading a bundle the merge job cannot trust, while
+        # the preceding "Run shard" step's own exit code is untouched. The
+        # stage-evidence manifest is named per shard so merge-multiple's
+        # flattened download never collides two shards' manifests.
         run: |
-          mkdir -p "$RUNNER_TEMP/stage"
           if [ -d "reports/shards/$RUN_ID/shard-$SHARD_INDEX-of-3" ]; then
-            cp -a "reports/shards/$RUN_ID/shard-$SHARD_INDEX-of-3" "$RUNNER_TEMP/stage/"
+            node scripts/ci/stage-evidence.js \
+              --out="$RUNNER_TEMP/stage" \
+              --src="reports/shards/$RUN_ID" \
+              --allow="shard-$SHARD_INDEX-of-3/manifest.json" \
+              --allow="shard-$SHARD_INDEX-of-3/analysis.json" \
+              --allow="shard-$SHARD_INDEX-of-3/timings.json" \
+              --allow="shard-$SHARD_INDEX-of-3/fragments/page-*.json" \
+              --allow="shard-$SHARD_INDEX-of-3/journals/page-*.json" \
+              --require="shard-$SHARD_INDEX-of-3/manifest.json" \
+              --manifest="stage-manifest-shard-$SHARD_INDEX.json"
           else
+            mkdir -p "$RUNNER_TEMP/stage"
             echo "::warning::no bundle produced for shard $SHARD_INDEX"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -556,13 +621,22 @@ jobs:
             data/healing_pending.json
             data/healing_decisions.json
           key: falcon-state-agg-${{ github.ref_name }}-${{ github.run_id }}
+      - name: Stage merged report evidence
+        if: always()
+        run: |
+          node scripts/ci/stage-evidence.js \
+            --out="$RUNNER_TEMP/stage-merged" \
+            --src=reports \
+            --allow="test-report.json" \
+            --allow="healing_logs.json" \
+            --allow="exploratory_test_results.json" \
+            --allow="merge/receipts/*.json" \
+            --allow="merge-output.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: falcon-merged-report-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            reports/
-            !reports/shards/
+          path: ${{ runner.temp }}/stage-merged
           if-no-files-found: warn
           retention-days: 14
 
