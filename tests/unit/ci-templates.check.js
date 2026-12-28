@@ -198,7 +198,7 @@ test("Both templates: shards write evidence under gate/<project>/<run>/<commit>/
     assert.ok(/path:\s*gate\//.test(ghText) && /merge-multiple:\s*true/.test(ghText));
     assert.ok(/--dir=artifacts\//.test(ghText));
     assert.ok(/paths:\s*\n\s*-\s*gate\//.test(glText) && /--dir=gate\//.test(glText));
-    assert.ok(/gate\/\$\{FALCON_PROJECT_ID\}\/\$\{\{ github\.run_id \}\}\/\$\{\{ github\.sha \}\}\/shard-\$\{\{ matrix\.shard \}\}/.test(ghText));
+    assert.ok(/gate\/\$\{FALCON_PROJECT_ID\}\/\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}\/\$\{\{ github\.sha \}\}\/shard-\$\{\{ matrix\.shard \}\}/.test(ghText));
     assert.ok(/gate\/\$\{FALCON_PROJECT_ID\}\/\$\{CI_PIPELINE_ID\}\/\$\{CI_COMMIT_SHA\}\/shard-\$\{SHARD_INDEX\}/.test(glText));
 });
 
@@ -231,6 +231,28 @@ test("GL: only one `image:` is declared (the pinned `default:` image); no job ov
     const text = readReal(GL_PATH);
     const allImages = text.match(/^\s*image:\s*/gm) || [];
     assert.strictEqual(allImages.length, 1, "a second image: line would be a job-level override bypassing the pinned default");
+});
+
+test("ci.yml: ci-gate needs every other job, and no path filter can strand it", () => {
+    const text = readReal(path.join(__dirname, "..", "..", ".github", "workflows", "ci.yml"));
+    const jobs = [...text.slice(text.indexOf("\njobs:")).matchAll(/^  ([\w-]+):\s*$/gm)].map((m) => m[1]);
+    const gate = text.slice(text.indexOf("\n  ci-gate:"));
+    const needs = [...gate.slice(0, gate.indexOf("if: always()")).matchAll(/^      - ([\w-]+)$/gm)].map((m) => m[1]);
+    assert.deepStrictEqual(needs.sort(), jobs.filter((j) => j !== "ci-gate").sort());
+    assert.ok(!/^\s*paths(-ignore)?:/m.test(text.slice(text.indexOf("\non:"), text.indexOf("\njobs:"))));
+});
+
+test("ci.yml: the ci-gate script fails on a skipped, failed or cancelled job and allows only shard-negative to skip", () => {
+    const text = readReal(path.join(__dirname, "..", "..", ".github", "workflows", "ci.yml"));
+    const script = text.slice(text.indexOf("\n  ci-gate:")).match(/node -e '\n([\s\S]*?)\n {10}'/)[1];
+    const exit = (results) => require("node:child_process").spawnSync(process.execPath, ["-e", script], {
+        env: { RESULTS: JSON.stringify(results) },
+    }).status;
+    const ok = { result: "success" };
+    assert.strictEqual(exit({ test: ok, "shard-negative": { result: "skipped" } }), 0);
+    for (const result of ["skipped", "failure", "cancelled"]) {
+        assert.strictEqual(exit({ test: ok, aggregate: { result } }), 1, result);
+    }
 });
 
 process.stdout.write(`\n${passed} passing\n`);

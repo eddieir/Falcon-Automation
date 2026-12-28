@@ -53,6 +53,40 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 | Independent review | `docs/security/independent-review-brief.md` | NOT PERFORMED |
 | Open P0/P1 defects | Issue tracker at release time | PENDING |
 | Changelog entry | `CHANGELOG.md` | PENDING for the release version |
+| npm publish boundary (card R1) | Dry run (`workflow_dispatch`) on the candidate commit; `sha512` and `sbom.cdx.json` from the pack job; merged PR adding the matching entry to `release/approved-candidates.json` | PENDING, dry run not performed |
+| Consumer smoke (card B4) | `node scripts/release/consumer-smoke.js --playwright=1.65`, `--playwright=1.66`, `--rollback` on hosted CI | PENDING on the 1.3.0 candidate; the `playwright-peer` and `consumer-rollback` CI jobs rehearse it. PENDING cells fail when `CI` is set |
+| Project and workflow isolation (card B5) | `tests/unit/ci-templates.check.js`, `tests/unit/ci-aggregate-gate.check.js`, `ci-gate` on the SHA | PENDING on the 1.3.0 candidate. GitLab hosted sample not run, so CAP-39 stays unverified |
+
+### npm publish order (card R1)
+
+`.github/workflows/npm-publish.yml` runs pack, then test and smoke, then publish.
+Only the publish job has `id-token: write`. Publish fails unless the tarball
+`sha512` equals both the pack output and the `sha512` of the entry for that
+version in `release/approved-candidates.json`. There is no fallback.
+
+1. Run the workflow manually (dry run) on the candidate commit and copy the digest.
+2. Merge a reviewed PR that adds the entry. Entry fields are `name`, `version`,
+   `sha512`, `tag`, `repo`. The pack job prints the entry ready to paste.
+   It carries no commit hash, because the commit that adds it cannot name itself.
+3. Tag that merge commit `v<version>` and publish the release.
+
+If it fails:
+
+- Pack, test or smoke failed for a transient reason: re-run all jobs.
+- `DIGEST` mismatch: the package contents changed. Repeat the dry run, merge a new
+  entry, and move the release to that commit. Never edit the hash to match an
+  unreviewed build.
+- npm accepted the version but something is wrong with it: a published version
+  cannot be reused. Deprecate it and release the next patch version.
+
+The repository owner must configure these settings. This change does not set
+them, and none of them has been verified:
+
+- Environment `npm`: required reviewers, prevent self-review, deployment limited to `v*` tags.
+- Tag ruleset for `v*`.
+- Protected `main`: required review, and CODEOWNERS for `release/approved-candidates.json` and `.github/workflows/`.
+- npm trusted publisher bound to this repository, the workflow file and environment `npm`.
+- npm token publishing turned off.
 
 ## Approval
 

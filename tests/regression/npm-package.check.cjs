@@ -62,3 +62,69 @@ test("the folder that gets published carries the short npm README and the same f
     .map((e) => path.relative(out, path.join(e.parentPath, e.name)).split(path.sep).join("/"));
   assert.deepEqual(staged.sort(), [...packed].sort());
 });
+
+// Card B4 — offline-runnable unit tests of the consumer-smoke.js harness logic
+// itself (no network, no install, no browser).
+const smoke = require("../../scripts/release/consumer-smoke");
+
+test("cell() rejects an unknown status", () => {
+  assert.throws(() => smoke.cell("x", "MAYBE"));
+  assert.deepEqual(smoke.cell("x", "PASS"), { name: "x", status: "PASS", detail: "" });
+});
+
+test("summarize() fails the run on FAIL regardless of CI", () => {
+  assert.equal(smoke.summarize([smoke.cell("a", "FAIL")], {}), 1);
+  assert.equal(smoke.summarize([smoke.cell("a", "PASS")], {}), 0);
+});
+
+test("summarize() never lets a PENDING cell stay green when CI is set", () => {
+  assert.equal(smoke.summarize([smoke.cell("a", "PENDING")], { CI: "true" }), 1);
+  assert.equal(smoke.summarize([smoke.cell("a", "PENDING")], {}), 0, "PENDING is fine outside CI");
+});
+
+test("B4.3: the rollback leg passes on every step against the real RunLedger", async () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const { rollbackLeg } = require("../../scripts/release/consumer-smoke");
+  const root = path.resolve(__dirname, "../..");
+  // Stand-in for `npm install`: every "version" is this checkout's source.
+  const cells = await rollbackLeg("candidate.tgz", (dir) => {
+    for (const d of ["src", "utils"]) {
+      fs.cpSync(path.join(root, d), path.join(dir, "node_modules", "falcon-automation", d), { recursive: true });
+    }
+  });
+  assert.deepEqual(cells.map((c) => c.status), ["PASS", "PASS", "PASS", "PASS"], JSON.stringify(cells));
+});
+
+test("B4.2: publish-contents rejects a different tarball and a published private folder", (t) => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { checkPublishContents } = require("../../scripts/release/consumer-smoke");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-contents-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const pkg = path.join(dir, "node_modules", "falcon-automation");
+  fs.mkdirSync(pkg, { recursive: true });
+  fs.copyFileSync(path.resolve(__dirname, "../../docs/npm/README.md"), path.join(pkg, "README.md"));
+  for (const f of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]) fs.writeFileSync(path.join(pkg, f), "x");
+  const hex = "ab".repeat(64);
+  const integrity = `sha512-${Buffer.from(hex, "hex").toString("base64")}`;
+  fs.writeFileSync(path.join(dir, "package-lock.json"), JSON.stringify({ packages: { "node_modules/falcon-automation": { integrity } } }));
+
+  assert.doesNotThrow(() => checkPublishContents(dir, hex));
+  assert.throws(() => checkPublishContents(dir, "cd".repeat(64)), /integrity/);
+  fs.mkdirSync(path.join(pkg, "site"));
+  fs.writeFileSync(path.join(pkg, "site", "index.html"), "x");
+  assert.throws(() => checkPublishContents(dir, hex), /forbidden/);
+});
+
+test("optional-feature check names typescript when the consumer has none", (t) => {
+  const { checkOptionalFeatureNaming } = require("../../scripts/release/consumer-smoke.js");
+  const dir = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "falcon-optional-"));
+  t.after(() => require("node:fs").rmSync(dir, { recursive: true, force: true }));
+  for (const sub of ["src", "utils"]) {
+    require("node:fs").cpSync(require("node:path").join(__dirname, "..", "..", sub),
+      require("node:path").join(dir, "node_modules", "falcon-automation", sub), { recursive: true });
+  }
+  assert.match(checkOptionalFeatureNaming(dir), /needs the optional package "typescript"/);
+});
