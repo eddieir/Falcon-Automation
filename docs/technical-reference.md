@@ -331,7 +331,7 @@ reach N approvals in the last MINUTES. Blank means `20/60`; `0` turns it off.
 - It applies to approvals only. Rejects and rollbacks are never limited.
 - It counts per actor. Rows dated more than 5 minutes in the future are ignored.
 - A refused dashboard approval returns HTTP `429`. A refused CLI approval prints an error and exits `1`.
-- It fails open. If the ledger is missing, unreadable, a symlink or deleted, approvals are not limited.
+- It fails open. If the ledger is missing, unreadable, a symlink or deleted, approvals are not limited. An unreadable, non-regular or partly malformed ledger logs one warning per process. Deleted rows or files cannot be detected, and the rate limit is best effort.
   Treat it as a speed bump, not a security control.
 - An invalid value logs a warning and uses `20/60`.
 
@@ -880,6 +880,8 @@ DB_SSL=false                # set to true only if your Postgres requires TLS
 # SSL_CERT_FILE=./certs/client.crt
 # SSL_REJECT_UNAUTHORIZED=true
 ```
+
+DB and TLS errors log a safe category only (no paths or raw driver text). CA-only TLS is silent. Setting only one of `SSL_KEY_FILE`/`SSL_CERT_FILE`, or either without `SSL_CA_FILE`, logs a warning that the connection is not mutual TLS. Details: [retention and audit export](security/retention-and-audit-export.md).
 
 ---
 

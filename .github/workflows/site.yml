@@ -33,9 +33,21 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm test
+      # Card B3: stage only error-context.md and screenshots (never webm or
+      # zip traces/request bodies) before upload. Staging runs only on
+      # failure, same as the previous upload condition, and never touches
+      # the `npm test` step's own exit code.
+      - name: Stage website test evidence
+        if: failure()
+        run: |
+          node ../scripts/ci/stage-evidence.js \
+            --out="$RUNNER_TEMP/stage-website" \
+            --src=test-results \
+            --allow="**/error-context.md" \
+            --allow="**/*.png"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: website-test-results
-          path: site/test-results
+          path: ${{ runner.temp }}/stage-website
           retention-days: 7

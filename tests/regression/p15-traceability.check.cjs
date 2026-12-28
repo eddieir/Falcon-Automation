@@ -271,7 +271,12 @@ function checkMainOnlyUpload(text) {
   const cond = stepField(up, "if") || "";
   if (!/github\.ref\s*==\s*'refs\/heads\/main'/.test(cond)) problems.push(`upload condition is not main-only: ${cond}`);
   if (stepField(up, "retention-days") !== "90") problems.push(`retention-days is ${stepField(up, "retention-days")}, not 90`);
-  if (stepPath(up) !== "data/run_history.json") problems.push(`upload path is ${stepPath(up)}`);
+  // Upload the copy that passed the check, never data/ again.
+  if (stepPath(up) !== "${{ runner.temp }}/stage-run-history/run_history.json") problems.push(`upload path is ${stepPath(up)}`);
+  const staged = ciSteps(text).find((s) => /^Check run history ledger/.test(s.name));
+  if (!staged || !/--allow="run_history\.json"/.test(staged.body) || !/--require="run_history\.json"/.test(staged.body)) {
+    problems.push("the ledger is not checked before upload");
+  }
   return problems;
 }
 
