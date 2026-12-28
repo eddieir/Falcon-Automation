@@ -44,6 +44,32 @@ GitHub checks, adapted to GitLab's keys, and (b) running
 artifact directory layout. **E10 is BLOCKED** pending an actual hosted
 GitLab run; do not report it as met without that evidence.
 
+## Aggregate gate and `ci-gate` (1.3.0 wave, card B5)
+
+Status: these changes are verified by local unit tests only. They have **not
+run on a hosted GitHub runner yet**; the first hosted run is the evidence.
+
+- `scripts/ci/ci-aggregate-gate.js` requires `test-report.json` in each expected
+  shard folder. An empty or report-less shard folder fails the gate (exit 2).
+- The run identity includes `github.run_attempt`. After a failure, use
+  **Re-run all jobs**. Re-running only the failed jobs leaves shards from the
+  new attempt missing, so the gate fails.
+- The `ci-gate` job in `.github/workflows/ci.yml` passes only when every job it
+  `needs` reports `success`. `shard-negative` may report `skipped` when the
+  shards did not succeed.
+- `consumer-rollback` and `playwright-peer` install from the npm registry and
+  download browsers. An outage there fails `ci-gate` until you re-run. If it
+  lasts and a merge cannot wait, only the owner can override, by removing the
+  required check in branch protection and restoring it afterwards.
+
+### Owner checklist (required status check)
+
+This repository does not change branch protection. The repository owner must
+make the change:
+
+- [ ] Keep the existing required checks until a hosted `ci-gate` run is green.
+- [ ] Then make `ci-gate` the single required status check on `main`.
+
 ## Known limitation
 
 The action SHAs in the template are copied from this repository's `ci.yml`; they were not re-resolved against upstream during this change.

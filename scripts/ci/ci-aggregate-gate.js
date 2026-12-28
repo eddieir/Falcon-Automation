@@ -18,8 +18,18 @@
  */
 
 const fs = require("fs");
+const path = require("path");
 const { resolveArtifactPath, ArtifactIdentityError } = require("./artifact-identity");
 const { SafeFsError } = require("../../src/core/parallel/SafeFs");
+
+// Every real shard produced by the templates copies `reports/.` into its
+// identity-keyed directory, and every real falcon.js run writes this file
+// (ReportManager). An empty (or otherwise evidence-less) directory is not a
+// present shard -- it is indistinguishable from an upload step that ran but
+// found nothing to stage, so treating the bare directory as "present" would
+// let that case pass as an all-clear. Requiring this specific file closes
+// that gap.
+const EVIDENCE_FILE = "test-report.json";
 
 function parseArgs(argv) {
     const out = {};
@@ -37,8 +47,9 @@ function checkShards({ artifactsRoot, project, run, commit, expectedShards, exis
         const shard = `shard-${i}`;
         try {
             const p = resolveArtifactPath(artifactsRoot, { project, run, commit, shard });
-            const present = exists(p);
-            results.push({ shard, path: p, ok: present, reason: present ? "OK" : "MISSING" });
+            const evidencePath = path.join(p, EVIDENCE_FILE);
+            const present = exists(evidencePath);
+            results.push({ shard, path: evidencePath, ok: present, reason: present ? "OK" : "MISSING" });
         } catch (err) {
             if (err instanceof ArtifactIdentityError || err instanceof SafeFsError) {
                 results.push({ shard, ok: false, reason: `IDENTITY_INVALID:${err.code}` });
@@ -70,7 +81,7 @@ function main() {
         expectedShards,
         exists: (p) => {
             try {
-                return fs.statSync(p).isDirectory() || fs.statSync(p).isFile();
+                return fs.statSync(p).isFile();
             } catch {
                 return false;
             }

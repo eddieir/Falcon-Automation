@@ -48,7 +48,8 @@ stages:
     - mkdir -p "$d"
     - if [ -d reports ]; then cp -R reports/. "$d"/; fi
   artifacts:
-    # Explicit identity in the artifact name: project/run/commit/shard.
+    # Explicit identity in the artifact name: project/run/commit/shard. A retried
+    # job reuses CI_PIPELINE_ID; `needs:` hands the aggregate job its latest run.
     name: "falcon-${FALCON_PROJECT_ID}-${CI_PIPELINE_ID}-${CI_COMMIT_SHA}-shard-${SHARD_INDEX}"
     paths:
       - gate/

@@ -161,6 +161,11 @@ jobs:
       # every fresh runner, so LoginTest/CheckoutTest always take the
       # "capture baseline" branch and compare() (the code that actually
       # detects a regression) never executes in CI.
+      # Card B5: keyed by repository as well as ref. github.ref_name alone is
+      # not globally unique (e.g. two forks, or this workflow adapted into
+      # another repo, can both have a branch named "main"); without the
+      # repository segment a differently-owned project's same-named branch
+      # could restore (never write) this project's cached baselines.
       - name: Restore visual regression baselines
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -749,10 +754,12 @@ jobs:
       - run: npm run test:engines
 
   playwright-peer:
-    # playwright is a peer dependency: install the packed tarball into a project
-    # that already has its own @playwright/test, on both supported minors.
+    # playwright is a peer dependency: install a disposable rehearsal tarball
+    # (card B4, scripts/release/consumer-smoke.js) into a project that already
+    # has its own @playwright/test, on both supported minors, with matching
+    # browsers, and run a real local-fixture interaction through it.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
@@ -766,22 +773,28 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - name: One Playwright copy, default and lean installs
-        env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
-          PW: ${{ matrix.playwright }}
-        run: |
-          tarball="$PWD/$(npm pack --silent | tail -1)"
-          mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
-          npm init -y > /dev/null
-          npm install -D "@playwright/test@$PW"
-          npm install "$tarball"
-          npx --no-install falcon --help
-          copies=$(npm ls playwright --parseable --all | grep -c '/node_modules/playwright$')
-          [ "$copies" = "1" ] || { npm ls playwright; echo "expected one Playwright copy, found $copies"; exit 1; }
-          rm -rf node_modules package-lock.json
-          npm install --omit=optional
-          npx --no-install falcon --help
+      - run: npm ci
+      - name: Consumer install, matching browser and local-fixture sample run
+        run: node scripts/release/consumer-smoke.js --playwright="${{ matrix.playwright }}"
+
+  consumer-rollback:
+    # Card B4: 1.2.1 -> 1.2.2 -> the staged candidate -> back to 1.2.2, each
+    # leg reading/appending the same copied run-history state fixture. The
+    # old versions come from the real registry, so this only runs here, not
+    # in a local/offline rehearsal.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: node scripts/release/consumer-smoke.js --rollback
 
   # Full (all deps) and runtime (--omit=dev) advisory audits for every
   # directory that carries its own package-lock.json. Never runs `npm ci`
@@ -814,4 +827,56 @@ jobs:
         run: npm audit --audit-level=high --prefix "${{ matrix.dir }}"
       - name: Runtime audit (production dependencies only)
         run: npm audit --omit=dev --audit-level=high --prefix "${{ matrix.dir }}"
+
+  # Card B5: a single named required status check for branch protection, so
+  # a newly added job is never silently left out of "what must pass" (the
+  # `needs:` list below is the inventory of every job in this file). Runs
+  # with if: always() so it executes even when an earlier job failed or was
+  # cancelled, and fails unless every needed job's result is exactly
+  # "success" -- a missing shard, a stale/cancelled job, or any other
+  # non-success result never yields an all-clear here. The sole deliberate
+  # exception is shard-negative, which is itself conditioned on
+  # `needs.shards.result == 'success'` (see that job) and is therefore
+  # expected to report "skipped" whenever shards did not succeed; every
+  # other job must report "success" or this job fails.
+  ci-gate:
+    needs:
+      - regression
+      - test
+      - db-tls
+      - shards
+      - aggregate
+      - shard-negative
+      - agent-telemetry
+      - onboarding-demo
+      - browser-engines
+      - playwright-peer
+      - consumer-rollback
+      - npm-audit
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node -e '
+            const needs = JSON.parse(process.env.RESULTS);
+            const allowedSkip = new Set(["shard-negative"]);
+            let fail = false;
+            for (const [job, info] of Object.entries(needs)) {
+              const result = info.result;
+              if (result === "success") continue;
+              if (allowedSkip.has(job) && result === "skipped") {
+                console.log(`::notice::${job} skipped (deliberately conditional) -- allowed`);
+                continue;
+              }
+              console.log(`::error::${job} result was "${result}", required "success"`);
+              fail = true;
+            }
+            process.exit(fail ? 1 : 0);
+          '
 
