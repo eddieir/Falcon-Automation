@@ -2,6 +2,7 @@ const BaseTest     = require("../../src/core/BaseTest");
 const Logger       = require("../../utils/Logger");
 const Middleware   = require("../../src/core/Middleware");
 const ErrorHandler = require("../../src/core/ErrorHandler");
+const { safeDbError } = require("../../src/core/dbErrors");
 
 /**
  * OrderDBTest — verifies the orders table is reachable and contains expected
@@ -100,7 +101,8 @@ class OrderDBTest extends BaseTest {
 
             Logger.info("✅ Order DB Test Passed");
             this._results.push({ name: "Order DB", status: "passed" });
-        } catch (error) {
+        } catch (caught) {
+            const error = safeDbError(caught);
             this._results.push({ name: "Order DB", status: "failed", error: error.message });
             await ErrorHandler.handleError(this.testName, error);
         } finally {

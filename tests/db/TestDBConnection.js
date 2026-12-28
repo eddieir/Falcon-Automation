@@ -1,5 +1,6 @@
 const DBClient = require("../../src/core/DBClient");
 const Logger   = require("../../utils/Logger");
+const { categorizeDbError } = require("../../src/core/dbErrors");
 
 /**
  * TestDBConnection — smoke test that verifies the database pool can connect
@@ -15,16 +16,17 @@ const Logger   = require("../../utils/Logger");
  */
 class TestDBConnection {
     async runTest() {
-        const db = new DBClient();
+        let db;
         try {
+            db = new DBClient();
             Logger.info("🔹 Testing database connectivity...");
             const rows = await db.query("SELECT 1 AS ok");
             Logger.info(`✅ Database connection successful. Response: ${JSON.stringify(rows[0])}`);
         } catch (error) {
-            Logger.error(`❌ Database connection failed: ${error.message}`);
+            Logger.error(`❌ Database connection failed: ${categorizeDbError(error)}`);
             process.exitCode = 1;
         } finally {
-            await db.close();
+            if (db) await db.close();
             await Logger.flush();
         }
     }
