@@ -70,6 +70,7 @@ const InvocationContext = require("./src/core/llm/InvocationContext");
 const { isKeyShapedValue } = require("./src/core/llm/transport/guardedFetch");
 const ContractCli      = require("./src/core/outcome/ContractCli");
 const ExecutionBinding = require("./src/core/outcome/ExecutionBinding");
+const StrictCli = require("./src/core/outcome/StrictCli");
 const JourneyCoordinator = require("./src/core/outcome/JourneyCoordinator");
 const PROJECT_ROOT       = require("./src/core/util/projectRoot").projectRoot();
 
@@ -628,14 +629,14 @@ const collectPlanValues = (args) => {
  * --plan=<file>: replay a saved plan through the same TestRunner → AIHealer
  * path every other mode uses. No discovery, no crawl: the plan is the test.
  */
-const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContext = null, contractBinding = null, identities = {}) => {
+const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContext = null, contractBinding = null, identities = {}, runnerOptions = {}) => {
     const startedAt = Date.now();
     const page = await context.newPage();
     await page.goto(plan.url, { waitUntil: "load" });
     Logger.info(`✅ Loaded: ${plan.url}`);
     emit("explorerPage", { url: plan.url });
     Logger.info(`▶  Running saved plan: ${plan.test_scenarios.length} step(s), repeat=${repeatCount}…`);
-    const results = await TestRunner.runRepeatedTestPlan(page, plan, repeatCount, { providerContext, contractBinding, baseDir: PROJECT_ROOT, identities });
+    const results = await TestRunner.runRepeatedTestPlan(page, plan, repeatCount, { providerContext, contractBinding, baseDir: PROJECT_ROOT, identities, ...runnerOptions });
     const only = {
         url: plan.url,
         status: "tested",
@@ -650,6 +651,19 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
 
 (async () => {
     const args        = process.argv.slice(2);
+
+    if (StrictCli.wantsStrict(args) && !StrictCli.discardPreviousReport()) {
+        Logger.error("❌ Strict run refused: the previous report could not be removed.");
+        await Logger.flush();
+        process.exit(1);
+    }
+
+    // These commands exit before a decision exists; with strict flags an exit 0 would read as ALLOW.
+    if (StrictCli.wantsStrict(args) && args.some((a) => /^(--contract-|--help$|-h$)/.test(a))) {
+        Logger.error("❌ --require-verified cannot be combined with contract commands or --help.");
+        await Logger.flush();
+        process.exit(2);
+    }
 
     // A key must never come from argv (AC: key-carrier flags). Checked first,
     // before any other parsing or logging touches these args.
@@ -732,6 +746,16 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         process.exit(contractCli.code);
     }
 
+    let strictStart = null;
+    if (StrictCli.wantsStrict(args)) {
+        strictStart = StrictCli.begin(args);
+        if (!strictStart.ok) {
+            Logger.error(`❌ ${strictStart.message}`);
+            await Logger.flush();
+            process.exit(strictStart.exitCode);
+        }
+    }
+
     // Saved plans: a rejected plan is input the user must fix (exit 2), checked
     // before the dashboard or the browser exist.
     // WP-77I-S2: approved-contract multi-journey mode = more than one --plan,
@@ -794,6 +818,16 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
             });
             if (contractBinding.ok) Logger.info(`🔐 Contract bound: journey ${contractBinding.journeyId}, ${contractBinding.digest}`);
             else Logger.warning(`⚠️ Contract not bound (${contractBinding.code}); business assertions will be reported unavailable.`);
+        }
+    }
+
+    let strict = null;
+    if (strictStart) {
+        strict = StrictCli.bind(strictStart, contractBinding);
+        if (!strict.ok) {
+            Logger.error(`❌ ${strict.message}`);
+            await Logger.flush();
+            process.exit(strict.exitCode);
         }
     }
 
@@ -1122,7 +1156,8 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         }
 
         const sweep = savedPlan
-            ? await runSavedPlan(context, savedPlan, emit, repeatCount, providerContext, contractBinding, identities)
+            ? await runSavedPlan(context, savedPlan, emit, repeatCount, providerContext, contractBinding, identities,
+                strict ? { strict: true, onObserved: strict.onObserved, healerOptions: StrictCli.healerOptions() } : {})
             : singlePage
             ? await runEntryPageOnly(context, url, emit, repeatCount, providerContext, savePlanPath)
             : await runWholeApp(context, url, emit, {
@@ -1184,18 +1219,25 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
             healingEvents: HealingReport._instance.logs,
             coverage: sweep.coverage,
             pages: sweep.pages.map(pageBreakdown),
+            ...(strict ? { strict: { runId: strict.runId, decide: (r) => strict.decide({ rows: results, report: r }) } } : {}),
         });
+        if (strict) emit("releaseDecision", report.strictDecision);
         await recordRun({
             incomplete: false, report, coverage: sweep.coverage, repeat: repeatCount, startedAt: runStartedAt,
         });
     } catch (error) {
-        const crashReport = reportManager.generateReport({ tests: [{ name: "falcon.js", status: "failed", error: error.message }] });
+        const crashReport = reportManager.generateReport({
+            tests: [{ name: "falcon.js", status: "failed", error: strict ? "the run did not finish" : error.message }],
+            ...(strict ? { strict: { runId: strict.runId, decide: (r) => strict.decide({ rows: [], report: r }) } } : {}),
+        });
+        if (strict) emit("releaseDecision", crashReport.strictDecision);
         await recordRun({
             incomplete: true, report: crashReport, coverage: null, repeat: repeatCount, startedAt: runStartedAt,
         });
-        Logger.error(`❌ Fatal error: ${error.message}`);
-        console.error(error);
-        emit("testFail", { name: "falcon.js", error: error.message });
+        const fatal = strict ? "the run did not finish" : error.message;
+        Logger.error(`❌ Fatal error: ${fatal}`);
+        if (!strict) console.error(error);
+        emit("testFail", { name: "falcon.js", error: fatal });
     } finally {
         await Logger.flush();
         if (browser) await browser.close();

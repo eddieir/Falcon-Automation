@@ -4,13 +4,78 @@ Strict verification is a planned, opt-in way to decide whether a release is
 supported by complete test evidence. It produces one of three verdicts:
 BLOCK, HOLD, or ALLOW.
 
-Status: this is an in-progress feature. Nothing calls it yet. The command-line
-flag that turns it on is planned for a later change. Until then, default
-behaviour is unchanged, and the existing technical result is still the only
-output.
+It is off unless you ask for it with `--require-verified`. Without the flag,
+output, report and exit codes are unchanged.
 
-Code: `src/core/outcome/ReleaseManifest.js` (expectation and records) and
-`src/core/outcome/ReleaseDecision.js` (`evaluate`, which returns the verdict).
+```bash
+falcon --plan=checkout.plan.json --require-verified --expectation=expect.json
+```
+
+Code: `src/core/outcome/ReleaseManifest.js` (expectation and records),
+`ReleaseDecision.js` (`evaluate`, which returns the verdict), `StrictRun.js`
+and `StrictCli.js` (what the command line adds around them).
+
+## Running it
+
+You need three things:
+
+1. A saved plan bound to a contract that has been proposed and approved.
+2. An expectation file that **you** write. Falcon never generates it: a list it
+   produced itself could not catch a requirement that went missing.
+3. A git checkout. The expectation names the commit, and it must be `HEAD`.
+
+```json
+{
+  "project": "shop",
+  "environment": "staging",
+  "commit": "<git rev-parse HEAD>",
+  "journeys": [{
+    "journeyId": "checkout",
+    "role": "buyer",
+    "contract": "sha256:<digest of the approved contract>",
+    "proposalRevision": 1,
+    "assertions": [
+      { "id": "stored-cents", "mandatory": true, "expected": 4200 },
+      { "id": "no-payment", "mandatory": true, "expected": 0 }
+    ]
+  }],
+  "forbiddenEffects": [{ "id": "no-payment" }]
+}
+```
+
+The assertions must be exactly those of the approved contract. A forbidden
+effect names one of its `countEquals` or `backendCountEquals` assertions.
+
+| Exit | Meaning |
+|---|---|
+| 0 | ALLOW |
+| 1 | The run itself failed. The decision is still printed; it never turns this green. |
+| 2 | Refused before the run: bad or missing input, wrong commit, unsupported mode. |
+| 3 | HOLD |
+| 4 | BLOCK |
+
+A refused input, a crash or a killed process leaves no
+`reports/test-report.json`: the previous one is removed at the start of every
+strict run, and the new one is written whole. Copy a report you want to keep.
+
+The same decision block (decision, reason codes, verification level and
+assertion counts, no values) appears in the terminal, in `strictDecision` in the
+report, on the dashboard and, when `GITHUB_STEP_SUMMARY` is set, in the CI job
+summary. A Playwright test can attach it with
+`AllureDecision.attach(testInfo, report)`.
+
+## Limits of a strict run
+
+- One saved plan, one journey, once. `--workers`, `--shard`, `--repeat`,
+  `--single-page`, `merge` and several `--plan` flags are refused.
+- A quarantined or skipped step anywhere in the plan ends in HOLD at best.
+- An optional assertion that fails does not block; only mandatory ones do.
+- Healing is off. A selector that no longer matches fails the step, and nothing
+  is added to locator memory.
+- ALLOW needs an observed value for every mandatory assertion. Form values,
+  counts and `backend:state` checks report one. Other checks, such as
+  `moneyEquals`, `textEquals` or `pathEquals`, do not yet, so a contract that
+  requires one ends in HOLD. So does a value that changes while it is read.
 
 ## Concepts
 

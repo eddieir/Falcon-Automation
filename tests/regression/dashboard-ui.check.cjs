@@ -176,6 +176,16 @@ test("dashboard renders pass/fail/skip/healing counters and lifecycle rows", () 
   handlers.connect_error(Error("Unauthorized"));
   assert.match(nodes.get("status-label").textContent, /Unauthorized/);
 });
+test("dashboard shows the release decision as sent, and unavailable otherwise", () => {
+  const { handlers, nodes } = dashboardUI();
+  const counts = { required: 1, pass: 0, fail: 1, inconclusive: 0, refused: 0, notTested: 0 };
+  handlers.event({ name: "releaseDecision", payload: { decision: "BLOCK", level: "FAILED", reasons: ["ASSERTION_FAILED"], counts }, timestamp: Date.now() });
+  assert.match(nodes.get("release-decision").textContent, /^Release decision: BLOCK \(ASSERTION_FAILED\)/);
+  handlers.event({ name: "releaseDecision", payload: { decision: "ALLOW" }, timestamp: Date.now() });
+  assert.equal(nodes.get("release-decision").textContent, "Release decision: unavailable");
+  handlers.replay([]);
+  assert.equal(nodes.get("release-decision").textContent, "");
+});
 test("dashboard treats event names and error details as text", () => {
   const { handlers, rows } = dashboardUI();
   handlers.event({

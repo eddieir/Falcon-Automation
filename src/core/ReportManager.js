@@ -102,6 +102,9 @@ const Logger = require("../../utils/Logger");
  * second-guesses them: the run's tally comes from `tests`, and a report that
  * recomputed coverage from a different source could disagree with itself.
  */
+const StrictCli = require("./outcome/StrictCli");
+const DecisionRender = require("./outcome/AllureDecision");
+
 class ReportManager {
     constructor() {
         this._startTime = null;
@@ -399,7 +402,7 @@ class ReportManager {
         };
     }
 
-    generateReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], journeyEntries, requireRevalidation, runSummary = null } = {}) {
+    generateReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], journeyEntries, requireRevalidation, runSummary = null, strict = null } = {}) {
         const endTime = Date.now();
         const durationSeconds = this._startTime
             ? ((endTime - this._startTime) / 1000).toFixed(2)
@@ -408,7 +411,7 @@ class ReportManager {
             tests, uiIssues, healingEvents, coverage, pages, journeyEntries, requireRevalidation, runSummary,
             requireApprovedHeals: process.env.FALCON_REQUIRE_APPROVED_HEALS !== "0",
             healingLookup: ReportManager.reviewLookup(),
-            runId: new Date().toISOString(),
+            runId: strict ? strict.runId : new Date().toISOString(),
             duration: `${durationSeconds}s`,
         });
         const { summary, result: overallResult } = report;
@@ -421,7 +424,14 @@ class ReportManager {
         }
 
         const reportPath = path.join(reportsDir, "test-report.json");
-        fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+        if (strict) {
+            report.strictDecision = DecisionRender.renderBlock(report.verification, strict.decide(report));
+            // Whole or absent: a killed run must not leave half a report behind.
+            fs.writeFileSync(`${reportPath}.tmp`, JSON.stringify(report, null, 2));
+            fs.renameSync(`${reportPath}.tmp`, reportPath);
+        } else {
+            fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+        }
 
         // Human-readable summary to stdout — this is the CLI's output
         // contract (the operator-facing run summary), not debug logging, so
@@ -498,6 +508,22 @@ class ReportManager {
         // what actually lets CI gate merges on real test outcomes rather
         // than on "did the script crash."
         process.exitCode = overallResult === "PASSED" ? 0 : 1;
+        if (strict) {
+            const { decision } = report.strictDecision;
+            const rendered = DecisionRender.lines(report.strictDecision);
+            // eslint-disable-next-line no-console
+            console.log(rendered.join("\n"));
+            const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+            if (summaryFile) {
+                try {
+                    fs.appendFileSync(summaryFile, `## Falcon release decision\n\n${rendered.map((l) => `- ${l}`).join("\n")}\n`);
+                } catch {
+                    Logger.warning("⚠️ The CI job summary could not be written.");
+                }
+            }
+            // A native failure keeps exit 1; the decision can only make a passing run fail.
+            if (overallResult === "PASSED") process.exitCode = StrictCli.EXIT[decision] ?? StrictCli.EXIT.BLOCK;
+        }
 
         return report;
     }

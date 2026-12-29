@@ -65,6 +65,10 @@ test("Allure results record passed, failed and skipped tests with the fields rev
   assert.ok(passed.historyId, why("passing test has no historyId"));
   assert.ok(Number.isFinite(passed.start) && Number.isFinite(passed.stop) && passed.stop >= passed.start, why("passing test timestamps"));
 
+  const decision = allAttachments(passed).find((x) => x.name === "release-decision");
+  assert.ok(decision, why("release decision attachment missing"));
+  assert.match(fs.readFileSync(path.join(run.resultsDir, decision.source), "utf8"), /^Release decision: BLOCK \(ASSERTION_FAILED\)\nVerification level: FAILED\n/);
+
   const failed = byName(results, "allure fixture fails on purpose");
   assert.equal(failed.status, "failed", why("failing test status"));
   assert.match(failed.statusDetails?.message ?? "", /Expected title|toHaveText/, why("failure message missing"));

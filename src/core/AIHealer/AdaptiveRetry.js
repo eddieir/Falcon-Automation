@@ -24,7 +24,8 @@ class AdaptiveRetry {
      * @param {number} [opts.baseDelayMs=500] - Delay after first failure (ms)
      * @param {number} [opts.maxDelayMs=8000] - Cap on any single delay (ms)
      */
-    constructor({ maxAttempts = 3, baseDelayMs = 500, maxDelayMs = 8000 } = {}) {
+    constructor({ maxAttempts = 3, baseDelayMs = 500, maxDelayMs = 8000, quiet = false } = {}) {
+        this.quiet = quiet; // strict runs log the error type only, never the message
         if (!Number.isInteger(maxAttempts) || maxAttempts < 1) throw new TypeError("maxAttempts must be a positive integer");
         for (const delay of [baseDelayMs, maxDelayMs]) {
             if (!Number.isFinite(delay) || delay < 0) throw new TypeError("Retry delay must be finite and non-negative");
@@ -55,7 +56,7 @@ class AdaptiveRetry {
 
                 Logger.warning(
                     `⚠️ [AdaptiveRetry] Attempt ${attempt} failed for "${label}" ` +
-                    `[${errorType}]: ${error?.message ?? String(error)}`
+                    `[${errorType}]${this.quiet ? "" : `: ${error?.message ?? String(error)}`}`
                 );
 
                 if (errorType === "HARD") {

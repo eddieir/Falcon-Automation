@@ -69,6 +69,8 @@ After a run, the CLI prints a `Business verification — <level> · N required a
 
 `PASSED` alone does not mean a business outcome was checked. Check the verification level and the required assertion count.
 
+To gate a release, add `--require-verified --expectation=<file>` to a saved-plan run. It ends in `ALLOW` (exit 0), `HOLD` (3) or `BLOCK` (4), using an expectation file you write. See [strict verification](https://github.com/eddieir/Falcon-Automation/blob/main/docs/release/strict-verification.md) for the file format and its limits, including which check types cannot yet reach `ALLOW`.
+
 ## Common options
 
 ```bash

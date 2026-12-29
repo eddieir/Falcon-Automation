@@ -18,6 +18,15 @@ const POSTS = [
     { id: 3, title: "Third post", body: "Fixture post body three" },
 ];
 
+/** What the store persisted for the strict-checkout proof, per injected fault. */
+function storedCheckout(fault) {
+    const order = { buyer: "buyer-A", amountCents: 4200, items: ["sku-1"] };
+    if (fault === "wrong-amount") order.amountCents = 4100;
+    if (fault === "wrong-buyer") order.buyer = "buyer-B";
+    if (fault === "two-items") order.items = ["sku-1", "sku-2"];
+    return { order: fault === "absent-order" ? null : order, payments: fault === "payment-marker" ? ["charge-1"] : [] };
+}
+
 function defaultState() {
     return {
         cartCount: 0,
@@ -118,6 +127,12 @@ function createServer(options = {}) {
         } catch {
             return send(res, 400, "text/plain; charset=utf-8", "Bad Request");
         }
+
+        // Strict-checkout proof: the page always shows 4200; only storage is faulted.
+        if (pathname === "/checkout-proof.html") {
+            return sendHtml(res, 200, '<!doctype html><title>checkout</title><input id="total" aria-label="Total in cents" value="4200" readonly><button id="ping" type="button">Ping</button>');
+        }
+        if (pathname === "/api/order") return sendJson(res, 200, storedCheckout(state.fault));
 
         if (pathname === "/__reset" && req.method === "POST") {
             Object.assign(state, defaultState());

@@ -223,8 +223,9 @@ function _stageReasons(contributions) {
 }
 
 class AIHealer {
-    constructor(page, { locatorMemory, elementFactsCollector, providerContext, tier1, pacing } = {}) {
+    constructor(page, { locatorMemory, elementFactsCollector, providerContext, tier1, pacing, noHealing } = {}) {
         this.page = page;
+        this._noHealing = noHealing === true;
         // ADR-0019: an explicitly injected, invocation-scoped ProviderContext
         // (see src/core/llm/ProviderContext.js) takes priority over the
         // Phase 17 process-level default in _resolveProvider() below. Two
@@ -246,7 +247,7 @@ class AIHealer {
         this._openai = null; // lazy-init to avoid import cost when not needed
         this._tier1 = _resolveTier1(tier1);
         this._pacing = _resolvePacing(pacing);
-        this._retry  = new AdaptiveRetry({ maxAttempts: this._tier1.maxAttempts, baseDelayMs: this._tier1.baseDelayMs });
+        this._retry  = new AdaptiveRetry({ maxAttempts: this._tier1.maxAttempts, baseDelayMs: this._tier1.baseDelayMs, ...(this._noHealing ? { quiet: true } : {}) });
         // Phase 14: injectable so tests never touch real data/locator_memory.json.
         // Every existing caller still constructs `new AIHealer(page)` with one
         // argument — the options object defaults to `{}` so that keeps working
@@ -327,6 +328,12 @@ class AIHealer {
      */
     async _healAndPerform(action, selector, description, value) {
         let attemptsMade = 0;
+        // Opt-in observed side channel (StrictRun/W5a): a per-call flag the
+        // caller (TestRunner) may read right after this resolves, to mark a
+        // step as healed (Tier 2.5/LocatorMemory or Tier 3/LLM) rather than
+        // having resolved on the original Tier 1 selector. Never put into a
+        // row unless the caller explicitly opts in.
+        this._lastHealed = false;
         try {
             let captured = null;
             await this._retry.execute(async () => {
@@ -384,6 +391,7 @@ class AIHealer {
             void this._persistCapturedEvidence(captured);
             return; // Tier 1 succeeded
         } catch (error) {
+            if (this._noHealing) throw new Error(`Selector failed and healing is off: ${description}`);
             Logger.error(`❌ Tier 1 exhausted for ${description}. Engaging Tier 2/3 healing.`);
             await this._emitStage({
                 stage: "original_failed", original: selector, tier: "Tier1", action, description,
@@ -392,6 +400,7 @@ class AIHealer {
                 attempts: attemptsMade || this._tier1.maxAttempts, timeoutMs: this._tier1.selectorTimeoutMs,
             });
             await this.healSelector(selector, description, action, value);
+            this._lastHealed = true;
         }
     }
 

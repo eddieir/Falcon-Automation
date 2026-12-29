@@ -78,6 +78,18 @@ class TestRunner {
         // assertions. Supplied by the caller only; never logged, never echoed
         // into a result row.
         this.identities = options.identities && typeof options.identities === "object" ? options.identities : {};
+        // Opt-in, in-memory-only side channel (StrictRun/W5a): when set, the
+        // observed value of each evaluated contract assertion is handed to
+        // this callback as onObserved(assertionId, value) and NEVER placed in
+        // a result row, log, report, or healing data. Off by default: the
+        // row shape, logs, and reports are byte-identical whether or not a
+        // caller is listening.
+        this.onObserved = typeof options.onObserved === "function" ? options.onObserved : null;
+        // StrictRun/W5a: the `healed` row marker (below) is gated on this
+        // flag so an ordinary (non-strict) run's rows stay byte-identical to
+        // today's — `healed` must never appear unless the caller opted into
+        // strict mode.
+        this.strict = options.strict === true;
     }
 
     /**
@@ -303,16 +315,26 @@ class TestRunner {
             const isBackend = BackendEvaluator.SUPPORTED.includes(a.check);
             const isAccess = AccessEvaluator.SUPPORTED.includes(a.check);
             const isPermission = PermissionEvaluator.SUPPORTED.includes(a.check);
+            // Opt-in observed side channel (StrictRun/W5a): only threaded into the
+            // checks where a safe-integer or token-shaped value is actually
+            // observable (data page checks, backend http-json checks). Never
+            // added to `options` otherwise, so default evaluation is unaffected.
+            const onObserved = this.onObserved
+                ? (value) => { try { this.onObserved(a.id, value); } catch { /* never let a listener break the run */ } }
+                : null;
+            const observeOptions = onObserved ? { ...options, onObserved } : options;
             let r;
             try {
                 if (isBackend) {
-                    r = await BackendEvaluator.evaluate(a, { ...options, baseDir: this.baseDir });
+                    r = await BackendEvaluator.evaluate(a, { ...observeOptions, baseDir: this.baseDir });
                 } else if (isAccess) {
                     r = await AccessEvaluator.evaluate(a, { ...options, identities: this.identities });
                 } else if (isPermission) {
                     r = await PermissionEvaluator.evaluate(this.page, a, options);
+                } else if (isData) {
+                    r = await DataEvaluator.evaluate(this.page, a, observeOptions);
                 } else {
-                    r = await (isData ? DataEvaluator : NavigationEvaluator).evaluate(this.page, a, options);
+                    r = await NavigationEvaluator.evaluate(this.page, a, options);
                 }
             } catch (error) {
                 // A backend or access check never surfaces `error.message`: it can
@@ -322,7 +344,7 @@ class TestRunner {
                     status: "unavailable",
                     outcome: "internal_error",
                     matches: 0,
-                    reason: isBackend || isAccess ? "unexpected error during evaluation" : error.message,
+                    reason: isBackend || isAccess || this.strict ? "unexpected error during evaluation" : error.message,
                 };
             }
             const duration = Date.now() - assertionStart;
@@ -457,7 +479,18 @@ class TestRunner {
 
                 const duration = Date.now() - startTime;
                 Logger.info(`✅ Passed: ${scenario.description} (${duration}ms)`);
-                this.results.push({ name: scenario.description, status: "passed", duration });
+                // StrictRun/W5a: a step that only succeeded via Tier 2.5
+                // (LocatorMemory) or Tier 3 (LLM) healing is marked `healed`
+                // on the row so a strict decision can HOLD on it. This never
+                // changes a passed/failed verdict; `healed` is absent (not
+                // `false`) on an ordinary Tier 1 pass, so existing row-shape
+                // assumptions elsewhere are unaffected.
+                this.results.push({
+                    name: scenario.description,
+                    status: "passed",
+                    duration,
+                    ...(this.strict && this.healer._lastHealed ? { healed: true } : {}),
+                });
                 FlakinessTracker.record({
                     url: this.testPlan.url,
                     action: scenario.action,
@@ -468,7 +501,9 @@ class TestRunner {
                 });
                 return;
             } catch (error) {
-                Logger.warning(`⚠️ Attempt ${attempt} failed for ${scenario.description}: ${error.message}`);
+                // A strict run's report and logs never carry raw error text: it can quote page content.
+                const message = this.strict ? "the step failed" : error.message;
+                Logger.warning(`⚠️ Attempt ${attempt} failed for ${scenario.description}: ${message}`);
 
                 if (attempt === maxAttempts) {
                     Logger.error(`❌ Test Failed: ${scenario.description}`);
@@ -477,7 +512,7 @@ class TestRunner {
                         resolved: null,
                         tier: "exhausted",
                         description: scenario.description,
-                        error: error.message,
+                        error: message,
                         action: scenario.action,
                     });
                     const duration = Date.now() - startTime;
@@ -513,7 +548,7 @@ class TestRunner {
                             name: scenario.description,
                             status: "quarantined",
                             duration,
-                            error: error.message,
+                            error: message,
                             errorType,
                             ...(outcome ? { outcome } : {}),
                         });
@@ -522,8 +557,8 @@ class TestRunner {
                             name: scenario.description,
                             status: "unavailable",
                             duration,
-                            reason: error.message,
-                            error: error.message,
+                            reason: message,
+                            error: message,
                             errorType,
                         });
                     } else {
@@ -531,7 +566,7 @@ class TestRunner {
                             name: scenario.description,
                             status: "failed",
                             duration,
-                            error: error.message,
+                            error: message,
                             errorType,
                         });
                     }

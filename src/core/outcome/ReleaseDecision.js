@@ -41,6 +41,9 @@ const REASONS = Object.freeze({
     HOLD: Object.freeze([
         "INCOMPLETE_EVIDENCE", "NO_REQUIRED_ASSERTIONS", "QUARANTINED_REQUIRED", "MISSING_SHARD",
         "STALE_APPROVAL", "APPROVAL_UNPROVEN", "INCONCLUSIVE", "UNSUPPORTED_VERSION",
+        // StrictRun (W5a/C3): a run that healed any step (locator-memory or an
+        // AI tier) is never trusted for a strict decision — see StrictRun.js.
+        "HEALED_STEP",
     ]),
 });
 

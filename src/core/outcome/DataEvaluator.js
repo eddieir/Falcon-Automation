@@ -38,6 +38,26 @@ const DEFAULT_TIMEOUT_MS = 5000;
 const POLL_INTERVAL_MS = 100;
 const MAX_COUNT = require("./Contract").ALLOWED.MAX_COUNT;
 const MAX_MONEY_TEXT = 64;
+const { toObservedValue } = require("./ObservedToken");
+
+/**
+ * Opt-in observed side channel (StrictRun/W5a). `options.onObserved`, when a
+ * function, is called with the representable form of the just-read value
+ * (never put into the row this evaluator returns). Off by default, and
+ * silently skipped when the value is not representable (not a safe integer
+ * or token/hashable text) — the caller is expected to HOLD on a missing
+ * observation rather than treat it as the expected value.
+ */
+function reportObserved(options, rawValue) {
+    if (!options || typeof options.onObserved !== "function") return;
+    const value = toObservedValue(rawValue);
+    if (value === undefined) return;
+    try {
+        options.onObserved(value);
+    } catch {
+        /* never let a listener break evaluation */
+    }
+}
 
 const SUPPORTED = Object.freeze(["valueEquals", "countEquals", "moneyEquals"]);
 
@@ -172,7 +192,7 @@ async function readSingle(page, locatorText) {
 const VALUE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 const NON_TEXT_INPUT_TYPES = new Set(["checkbox", "radio", "file", "button", "submit", "reset", "image", "hidden"]);
 
-async function readValueOnce(page, a) {
+async function readValueOnce(page, a, options) {
     const t = await readSingle(page, a.locator);
     if (t.fail) return t.fail;
     let info;
@@ -189,18 +209,20 @@ async function readValueOnce(page, a) {
         return result("unavailable", OUTCOME.UNSUPPORTED_ELEMENT, 1);
     }
     if (info.value === null) return result("unavailable", OUTCOME.READ_FAILED, 1);
+    reportObserved(options, info.value);
     return info.value === a.expected
         ? result("passed", OUTCOME.VALUE_MATCH, 1)
         : result("failed", OUTCOME.VALUE_MISMATCH, 1);
 }
 
-async function readCountOnce(page, a) {
+async function readCountOnce(page, a, options) {
     let count;
     try {
         count = await page.locator(a.locator).count();
     } catch {
         return result("unavailable", OUTCOME.READ_FAILED, 0);
     }
+    reportObserved(options, count);
     return count === a.expected
         ? result("passed", OUTCOME.COUNT_MATCH, count)
         : result("failed", OUTCOME.COUNT_MISMATCH, count);
@@ -267,8 +289,8 @@ async function evaluate(page, assertion, options = {}) {
         if (!expectedUsable(assertion)) return result("unavailable", OUTCOME.INVALID_EXPECTED, 0);
         const deadline = Date.now() + clampTimeout(options && options.timeoutMs);
         const read =
-            assertion.check === "valueEquals" ? () => readValueOnce(page, assertion)
-            : assertion.check === "countEquals" ? () => readCountOnce(page, assertion)
+            assertion.check === "valueEquals" ? () => readValueOnce(page, assertion, options)
+            : assertion.check === "countEquals" ? () => readCountOnce(page, assertion, options)
             : () => readMoneyOnce(page, assertion);
         return await settle(read, deadline);
     } catch {
