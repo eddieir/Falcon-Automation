@@ -109,6 +109,35 @@ check(
     1
 );
 
+// --require-verified: the decision can only turn a passing run red, never a failing one green.
+for (const [label, tests, decision, expected] of [
+    ["strict ALLOW on a passing run → 0", [{ name: "a", status: "passed" }], "ALLOW", 0],
+    ["strict HOLD on a passing run → 3", [{ name: "a", status: "passed" }], "HOLD", 3],
+    ["strict BLOCK on a passing run → 4", [{ name: "a", status: "passed" }], "BLOCK", 4],
+    ["strict unknown decision → 4", [{ name: "a", status: "passed" }], "MAYBE", 4],
+    ["strict ALLOW never hides a native failure → 1", [{ name: "a", status: "failed", error: "x" }], "ALLOW", 1],
+]) {
+    reportManager.startRun();
+    const report = reportManager.generateReport({
+        tests,
+        strict: { runId: "run-1", decide: () => ({ decision, reasons: [], expectationDigest: null, runId: "run-1" }) },
+    });
+    const actual = process.exitCode;
+    process.exitCode = 0;
+    if (actual === expected && report.runId === "run-1") console.log(`✅ ${label}`);
+    else { failures++; console.error(`❌ ${label}: got exit ${actual}`); }
+}
+
+// A strict report keeps no expected or observed values from check steps.
+reportManager.startRun();
+const valueFree = reportManager.generateReport({
+    tests: [{ name: "a", status: "passed", assertion: { check: "containsText", expected: "secret-e", actual: "secret-a" } }],
+    strict: { runId: "run-1", decide: () => ({ decision: "ALLOW", reasons: [], expectationDigest: null, runId: "run-1" }) },
+});
+process.exitCode = 0;
+if (!JSON.stringify(valueFree).includes("secret-") && valueFree.tests[0].assertion.check === "containsText") console.log("✅ strict report drops check-step values");
+else { failures++; console.error("❌ strict report kept check-step values"); }
+
 if (failures > 0) {
     console.error(`\n❌ ReportManagerExitCode: ${failures} case(s) failed`);
     process.exitCode = 1;

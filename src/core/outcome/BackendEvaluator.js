@@ -44,6 +44,21 @@
 
 const LocalSource = require("./LocalSource");
 const { settle } = require("./DataEvaluator");
+const { toObservedValue } = require("./ObservedToken");
+
+// Opt-in observed side channel (StrictRun/W5a). See DataEvaluator.js's
+// reportObserved for the full contract: off by default, never put into the
+// row this evaluator returns, silently skipped when not representable.
+function reportObserved(options, rawValue) {
+    if (!options || typeof options.onObserved !== "function") return;
+    const value = toObservedValue(rawValue);
+    if (value === undefined) return;
+    try {
+        options.onObserved(value);
+    } catch {
+        /* never let a listener break evaluation */
+    }
+}
 
 const CLAMP_MIN_MS = 100;
 const CLAMP_MAX_MS = 30000;
@@ -174,10 +189,11 @@ function walkPointer(doc, pointer) {
     return { found: true, value: current };
 }
 
-function compare(assertion, body) {
+function compare(assertion, body, options) {
     const pointerRes = walkPointer(body, assertion.source.pointer);
 
     if (assertion.check === "backendExists") {
+        reportObserved(options, pointerRes.found);
         if (pointerRes.found === assertion.expected) return result("passed", OUTCOME.BACKEND_MATCH, 1);
         return result("failed", pointerRes.found ? OUTCOME.BACKEND_MISMATCH : OUTCOME.POINTER_MISSING, 1);
     }
@@ -187,6 +203,7 @@ function compare(assertion, body) {
 
     if (assertion.check === "backendCountEquals") {
         if (!Array.isArray(value)) return result("failed", OUTCOME.TYPE_MISMATCH, 1);
+        reportObserved(options, value.length);
         return value.length === assertion.expected
             ? result("passed", OUTCOME.BACKEND_MATCH, 1)
             : result("failed", OUTCOME.BACKEND_MISMATCH, 1);
@@ -195,6 +212,7 @@ function compare(assertion, body) {
     // backendEquals: `typeof null === "object"`, so null needs its own type guard.
     if (assertion.expected === null && value !== null) return result("failed", OUTCOME.TYPE_MISMATCH, 1);
     if (typeof value !== typeof assertion.expected) return result("failed", OUTCOME.TYPE_MISMATCH, 1);
+    reportObserved(options, value);
     return value === assertion.expected
         ? result("passed", OUTCOME.BACKEND_MATCH, 1)
         : result("failed", OUTCOME.BACKEND_MISMATCH, 1);
@@ -219,7 +237,7 @@ async function readOnce(assertion, options, deadline) {
         const outcome = sourceRes && SOURCE_OUTCOMES.has(sourceRes.outcome) ? sourceRes.outcome : OUTCOME.INTERNAL_ERROR;
         return result("unavailable", outcome, 0);
     }
-    return compare(assertion, sourceRes.body);
+    return compare(assertion, sourceRes.body, options);
 }
 
 /**

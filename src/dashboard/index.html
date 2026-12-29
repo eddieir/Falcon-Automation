@@ -800,6 +800,7 @@
   </div>
   <div class="widget">
     <h2>Run</h2>
+<div id="release-decision" tabindex="0" role="status" aria-live="polite" aria-label="Release decision" style="white-space: pre-line"></div>
 <div id="run-panel" role="status" aria-live="polite" aria-label="Run execution status">
   <span id="run-mode">Mode: sequential</span>
   <span id="run-workers">Workers: –</span>
@@ -1193,6 +1194,9 @@
         renderFlaky();
         addRow("pass", "✅", `Unquarantined: ${payload.description || payload.locator}`, null, timestamp);
         break;
+      case "releaseDecision":
+        $("release-decision").textContent = decisionLines(payload).join("\n");
+        break;
       case "runPlan":
         state.run = payload;
         renderRunPanel();
@@ -1221,6 +1225,25 @@
       default:
         addRow("info", "ℹ️", name, JSON.stringify(payload), timestamp);
     }
+  }
+
+  // Shows the evaluator's block as sent (see core/outcome/AllureDecision.js);
+  // anything incomplete or unknown is "unavailable", never ALLOW.
+  function decisionLines(block) {
+    const names = ["required", "pass", "fail", "inconclusive", "refused", "notTested"];
+    const c = block && block.counts;
+    const ok = c && ["ALLOW", "HOLD", "BLOCK"].includes(block.decision)
+      && ["BUSINESS_VERIFIED", "INTERACTION_ONLY", "UNVERIFIED", "FAILED"].includes(block.level)
+      && Array.isArray(block.reasons) && block.reasons.every((r) => /^[A-Z_]{1,64}$/.test(r))
+      && names.every((k) => Number.isSafeInteger(c[k]) && c[k] >= 0);
+    if (!ok) return ["Release decision: unavailable (treat as not allowed and run the check again)"];
+    return [
+      `Release decision: ${block.decision}${block.reasons.length ? ` (${block.reasons.join(", ")})` : ""}`,
+      `Verification level: ${block.level}`,
+      `Required assertions: ${c.required} (passed ${c.pass}, failed ${c.fail}, could not be checked ${c.inconclusive}, refused ${c.refused}, not tested ${c.notTested})`,
+      ...(block.decision === "HOLD" ? ['Next: do not release yet. There is not enough proof; look up the codes under "What to do" in the strict verification guide, fix and run again.'] : []),
+      ...(block.decision === "BLOCK" ? ['Next: do not release. Something was wrong or forbidden; look up the codes under "What to do" in the strict verification guide.'] : []),
+    ];
   }
 
   // ── Run panel (Phase 16) ── text only, via textContent
@@ -2204,6 +2227,7 @@
   socket.on("replay", (events) => {
     Object.assign(state, { pass: 0, fail: 0, skip: 0, heal: 0, healUnreviewed: 0, declined: 0, quarantine: 0, startTs: null, pending: new Map(), flaky: new Map(), pages: new Map(), sweep: emptySweep(), locatorEntries: new Map(), locatorLegacy: new Map(), run: null, workers: null });
     $("feed").replaceChildren();
+    $("release-decision").textContent = "";
     for (const id of ["bar-pass", "bar-fail", "bar-skip", "bar-quarantine"]) $(id).style.width = "0%";
     $("run-time").textContent = "–";
     updateTiles();
