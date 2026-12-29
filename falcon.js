@@ -1157,7 +1157,7 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
 
         const sweep = savedPlan
             ? await runSavedPlan(context, savedPlan, emit, repeatCount, providerContext, contractBinding, identities,
-                strict ? { strict: true, onObserved: strict.onObserved, healerOptions: StrictCli.healerOptions() } : {})
+                strict ? { strict: true, settleMs: strict.settleMs, onObserved: strict.onObserved, healerOptions: StrictCli.healerOptions() } : {})
             : singlePage
             ? await runEntryPageOnly(context, url, emit, repeatCount, providerContext, savePlanPath)
             : await runWholeApp(context, url, emit, {

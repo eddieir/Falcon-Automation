@@ -249,7 +249,7 @@ function holdInconclusive() {
  * @param {string} [args.fileTextAfter] - the expectation file's text, re-read at decide time.
  * @returns {{decision:"BLOCK"|"HOLD"|"ALLOW", reasons:string[], expectationDigest:string|null, runId:string|null}}
  */
-function decide({ prepared, observations, rows, verification, result: nativeResult, fileTextAfter } = {}) {
+function decide({ prepared, observations, rows, verification, result: nativeResult, treeChanged, fileTextAfter } = {}) {
     try {
         if (!isPlainObject(prepared) || !isPlainObject(prepared.expectationInput)) return holdInconclusive();
         const journey = prepared.expectationInput.journeys[0];
@@ -331,6 +331,8 @@ function decide({ prepared, observations, rows, verification, result: nativeResu
             approvals: [prepared.approval],
             now: Date.now(),
         });
+
+        if (treeChanged) downgrades.push("CHANGED_WORKING_TREE");
 
         if (downgrades.length === 0) return result;
         const reasons = new Set([...result.reasons, ...downgrades]);

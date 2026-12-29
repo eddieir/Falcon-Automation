@@ -30,6 +30,8 @@ You need three things:
 {
   "project": "shop",
   "environment": "staging",
+  "expiresAt": "2030-01-31T12:00:00Z",
+  "settleMs": 1500,
   "commit": "<git rev-parse HEAD>",
   "journeys": [{
     "journeyId": "checkout",
@@ -44,6 +46,14 @@ You need three things:
   "forbiddenEffects": [{ "id": "no-payment" }]
 }
 ```
+
+`expiresAt` is required and at most 7 days ahead, so an old signature stops
+working by itself. Until then it can be used again on the same commit: every
+use still has to pass every check against the running application.
+
+`settleMs` (1500 to 60000, default 1500) is how long the page must have been
+quiet before it is read. Set it longer than the slowest thing your application
+does after loading. No setting can cover a change that happens after the read.
 
 The assertions must be exactly those of the approved contract. A forbidden
 effect names one of its `countEquals` or `backendCountEquals` assertions.
@@ -65,21 +75,29 @@ node -e 'const c=require("crypto"),fs=require("fs");const [f,key]=process.argv.s
 
 Set `FALCON_APPROVAL_PUBLIC_KEY` to the path of the public key. It must be
 outside the repository being judged. To rotate or revoke a key, replace the
-public key: an expectation signed with the old one is then refused. An old
-signature stays valid for its own commit while the same public key is in use.
+public key: an expectation signed with the old one is then refused.
 
 ### The working tree
 
-Tracked changes and unknown files refuse the run, ignored ones such as `.env`
-included, and so do files marked assume-unchanged or skip-worktree. Excepted:
+The folder must hold exactly the files of the expected commit. Each file is
+read and compared with the hashes traced from that commit, so git's index,
+ignore rules, filters and replace refs cannot hide a change. Any other file
+refuses the run, ignored ones such as `.env` included. Excepted:
 
 - the expectation and its `.sig`, and `reports/`;
 - the contract store's own `<journey>/events.jsonl` files (`--store-root`, or
   the default store);
-- ignored output folders (`reports`, `data`, `allure-results`, `allure-report`,
+- output folders (`reports`, `data`, `allure-results`, `allure-report`,
   `test-results`, `playwright-report`) at the repository root or the folder you
-  run from;
-- ignored `node_modules` at the root or next to a committed `package.json`.
+  run from, when nothing committed lives in them;
+- `node_modules` at the root or next to a committed `package.json`.
+
+Falcon itself must be installed outside that repository (`npx`, or a global
+install): packages under `node_modules` are not compared, so a copy of Falcon
+there could not be trusted. The folder is checked again after the run.
+
+Files are compared byte for byte, so a checkout that rewrites line endings is
+refused, and so is a repository with submodules.
 
 The plan must be a committed file.
 
@@ -118,11 +136,15 @@ summary. A Playwright test can attach it with
 | `HEALED_STEP` | A selector needed healing. | Update the selector, commit, sign again. |
 | `QUARANTINED_REQUIRED` | A step is quarantined. | Fix the flaky step and lift the quarantine. |
 | `INCONCLUSIVE` | A step was skipped or a check could not run. | Read the skipped or unavailable row. |
+| `CHANGED_WORKING_TREE` | Files changed while the run was going. | Run again on an untouched checkout. |
 | `CHANGED_EXPECTATION` | The expectation changed during the run. | Restore it, sign, run again. |
 | `STALE_APPROVAL`, `APPROVAL_UNPROVEN` | The contract approval does not cover this run. | Approve the contract again. |
 | `CONFLICTING_EVENT`, `UNKNOWN_EVIDENCE`, `BAD_REPORT_IDENTITY`, `UNSUPPORTED_VERSION`, `NO_CURRENT_REPORT`, `NO_REQUIRED_ASSERTIONS`, `NO_TESTS_RUN`, `MISSING_SHARD` | The evidence does not fit this run. | Run again from a clean checkout; check the expectation. |
 
 ## Limits of a strict run
+
+- Only what is in the folder and the commit is checked. Code loaded from
+  elsewhere on the machine, and the machine's clock, are trusted.
 
 - One saved plan, one journey, once. `--workers`, `--shard`, `--repeat`,
   `--single-page`, `merge` and several `--plan` flags are refused.
@@ -131,8 +153,7 @@ summary. A Playwright test can attach it with
 - The report leaves out the expected and actual values of check steps.
 - A strict run saves no flakiness state and no run history.
 - Before reading the page, a strict run waits for the network to go quiet and
-  then 1.5 seconds. A check is still a reading at one moment: a change that
-  happens later is not seen.
+  then for `settleMs`.
 - Healing is off. A selector that no longer matches fails the step, and nothing
   is added to locator memory.
 - ALLOW needs an observed value for every mandatory assertion. A check that

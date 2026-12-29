@@ -16,6 +16,23 @@ const StrictTrust = require("./StrictTrust");
 const { defaultStoreRoot } = require("./ContractStore");
 const StrictRun = require("./StrictRun");
 
+const MAX_VALID_DAYS = 7;
+const DEFAULT_SETTLE_MS = 1500;
+const MAX_SETTLE_MS = 60000;
+
+/** The signed limits on an expectation: how long it lasts and how long a page must be quiet. */
+function signedLimits(text, now = Date.now()) {
+    const { expiresAt, settleMs = DEFAULT_SETTLE_MS } = JSON.parse(text);
+    const expires = typeof expiresAt === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z$/.test(expiresAt) ? Date.parse(expiresAt) : NaN;
+    if (Number.isNaN(expires)) return { error: 'The expectation needs "expiresAt" as a UTC time, for example 2030-01-31T12:00:00Z.' };
+    if (expires <= now) return { error: "The expectation has expired. Set a new expiresAt and sign it again." };
+    if (expires - now > MAX_VALID_DAYS * 86400000) return { error: `The expectation may be valid for at most ${MAX_VALID_DAYS} days. Shorten expiresAt and sign it again.` };
+    if (!Number.isInteger(settleMs) || settleMs < DEFAULT_SETTLE_MS || settleMs > MAX_SETTLE_MS) {
+        return { error: `"settleMs" must be a whole number from ${DEFAULT_SETTLE_MS} to ${MAX_SETTLE_MS}.` };
+    }
+    return { settleMs };
+}
+
 const EXIT = Object.freeze({ ALLOW: 0, HOLD: 3, BLOCK: 4 });
 
 // An allow-list, so a mode added later is refused until someone decides it is safe.
@@ -71,6 +88,9 @@ function begin(args, { cwd = process.cwd() } = {}) {
     const parsed = StrictRun.parseExpectationFile(text);
     if (!parsed.ok) return refuse(`The expectation file is not valid (${parsed.code}). Compare it with the example in the strict verification guide.`);
 
+    const limits = signedLimits(text);
+    if (limits.error) return refuse(limits.error);
+
     let commit;
     try {
         commit = StrictTrust.git(cwd, ["rev-parse", "HEAD"]).trim();
@@ -79,12 +99,11 @@ function begin(args, { cwd = process.cwd() } = {}) {
     }
     if (parsed.input.commit !== commit) return refuse("The expectation names a different commit than the one checked out.");
 
-    const dirty = StrictTrust.checkCleanTree({
-        cwd, expectation: file, plan: values(args, "plan")[0], storeRoot: values(args, "store-root")[0] || defaultStoreRoot(),
-    });
+    const tree = { cwd, commit, expectation: file, plan: values(args, "plan")[0], storeRoot: values(args, "store-root")[0] || defaultStoreRoot() };
+    const dirty = StrictTrust.checkCleanTree(tree);
     if (dirty) return refuse(dirty);
 
-    return { ok: true, file, text, input: parsed.input, commit, runId: new Date().toISOString() };
+    return { ok: true, tree, settleMs: limits.settleMs, file, text, input: parsed.input, commit, runId: new Date().toISOString() };
 }
 
 /** Binds the parsed expectation to the approved contract this run will use. */
@@ -115,10 +134,12 @@ function bind(started, binding) {
             verification: report.verification,
             result: report.result,
             fileTextAfter,
+            // Checked again after the run: files must not have moved underneath it.
+            treeChanged: StrictTrust.checkCleanTree(started.tree) !== null,
         });
     };
 
-    return { ok: true, runId: started.runId, onObserved, decide };
+    return { ok: true, runId: started.runId, settleMs: started.settleMs, onObserved, decide };
 }
 
 /** No healing and no locator memory in a strict run: a healed step can act on a different element. */

@@ -88,7 +88,7 @@ async function project(cleanup, { assertions = DEFAULT_ASSERTIONS(), approve = t
         contract: "contract.json", journeyId: "checkout",
     }));
     const expectation = {
-        project: "shop", environment: "local", commit: git("rev-parse", "HEAD"),
+        project: "shop", environment: "local", expiresAt: new Date(Date.now() + 3600000).toISOString(), commit: git("rev-parse", "HEAD"),
         journeys: [{
             journeyId: "checkout", role: "buyer-A", contract: digest, proposalRevision: 1,
             assertions: assertions.map((a) => ({ id: a.id, mandatory: a.required, expected: a.expected })),

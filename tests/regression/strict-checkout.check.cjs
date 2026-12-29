@@ -6,6 +6,7 @@ const test = require("node:test");
 const crypto = require("node:crypto");
 const assert = require("node:assert");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 const Render = require("../../src/core/outcome/AllureDecision");
@@ -96,6 +97,26 @@ test("something that appears after load is not missed", async (t) => {
     assert.strictEqual(p.report().strictDecision.decision, "BLOCK");
 });
 
+test("an expectation must expire soon, and can ask for a longer quiet page", async (t) => {
+    const p = await project(t);
+    const soon = (ms) => new Date(Date.now() + ms).toISOString();
+    for (const patch of [{ expiresAt: undefined }, { expiresAt: soon(-1000) }, { expiresAt: soon(8 * 86400000) }, { expiresAt: "tomorrow" }, { settleMs: 0 }, { settleMs: 600000 }, { settleMs: "2000" }]) {
+        p.write(patch);
+        const r = await p.strict();
+        assert.strictEqual(r.code, 2, `${JSON.stringify(patch)}: ${r.out}`);
+        assert.ok(!fs.existsSync(p.reportFile));
+    }
+});
+
+test("an error that appears late is caught when the signed window covers it", async (t) => {
+    const p = await project(t, { assertions: [{ id: "no-error", required: true, check: "absent", locator: "#error", provenance: prov }] });
+    p.commitPlan({ url: `${p.base}/checkout-proof.html?late=4000` });
+    p.write({ settleMs: 6000 });
+    const r = await p.strict();
+    assert.strictEqual(r.code, 1, r.out);
+    assert.strictEqual(p.report().strictDecision.decision, "BLOCK");
+});
+
 test("an unsigned, altered or wrongly keyed expectation is refused", async (t) => {
     const p = await project(t);
     const expectFile = path.join(p.dir, "expect.json");
@@ -156,6 +177,15 @@ test("uncommitted or unexpected files are refused", async (t) => {
             p.git("update-index", flag.replace("--", "--no-"), "plan.json");
         });
     }
+    // A replace ref makes git report the altered file as the committed one.
+    const committed = p.git("rev-parse", "HEAD:plan.json");
+    fs.appendFileSync(at("plan.json"), " ");
+    const altered = p.git("hash-object", "-w", "plan.json");
+    p.git("replace", committed, altered);
+    await refused("replaced object", () => {
+        p.git("replace", "-d", committed);
+        fs.writeFileSync(at("plan.json"), planText);
+    });
     // Naming a folder as the store exempts only the store's own files in it.
     fs.mkdirSync(at("src"), { recursive: true });
     fs.writeFileSync(at("src/planted"), "");
@@ -177,6 +207,32 @@ test("uncommitted or unexpected files are refused", async (t) => {
     const r = await p.strict();
     assert.strictEqual(r.code, 0, `ignored dependencies are fine: ${r.out}`);
     assert.ok(!fs.existsSync(marker));
+});
+
+test("Falcon installed inside the repository, a case-renamed folder and a stray link are refused", async (t) => {
+    const p = await project(t);
+    const at = (name) => path.join(p.dir, name);
+    const check = (extra) => StrictTrust.checkCleanTree({
+        cwd: p.dir, commit: p.git("rev-parse", "HEAD"), expectation: at("expect.json"), plan: "plan.json", storeRoot: at("store"), ...extra,
+    });
+    assert.strictEqual(check(), null);
+    assert.match(check({ falconRoot: p.dir }), /outside the repository/);
+
+    fs.mkdirSync(at("Data"));
+    fs.writeFileSync(at("Data/ok.js"), "");
+    fs.symlinkSync(os.tmpdir(), at("elsewhere"));
+    p.git("add", "Data", "elsewhere");
+    p.git("commit", "-q", "-m", "data and link");
+    assert.match(check(), /elsewhere is not as committed/);
+    p.git("rm", "-q", "elsewhere");
+    p.git("commit", "-q", "-m", "drop link");
+    assert.strictEqual(check(), null);
+    // Only meaningful where the filesystem ignores case.
+    if (fs.existsSync(at("data"))) {
+        fs.renameSync(at("Data"), at("data"));
+        fs.writeFileSync(at("data/extra.js"), "");
+        assert.notStrictEqual(check(), null);
+    }
 });
 
 test("a strict run leaves no history behind", async (t) => {

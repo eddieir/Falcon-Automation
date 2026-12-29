@@ -91,6 +91,7 @@ class TestRunner {
         // today's — `healed` must never appear unless the caller opted into
         // strict mode.
         this.strict = options.strict === true;
+        this.settleMs = Number.isInteger(options.settleMs) ? options.settleMs : STRICT_QUIET_MS;
     }
 
     /**
@@ -319,7 +320,7 @@ class TestRunner {
         const readsPage = binding.contract.assertions.some((a) => !BackendEvaluator.SUPPORTED.includes(a.check) && !AccessEvaluator.SUPPORTED.includes(a.check));
         if (this.strict && this.page && readsPage) {
             await this.page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
-            await this.page.waitForTimeout(STRICT_QUIET_MS).catch(() => {});
+            await this.page.waitForTimeout(this.settleMs).catch(() => {});
         }
         for (const a of binding.contract.assertions) {
             const assertionStart = Date.now();
