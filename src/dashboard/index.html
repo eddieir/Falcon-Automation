@@ -1234,6 +1234,7 @@
     const c = block && block.counts;
     const ok = c && ["ALLOW", "HOLD", "BLOCK"].includes(block.decision)
       && ["BUSINESS_VERIFIED", "INTERACTION_ONLY", "UNVERIFIED", "FAILED"].includes(block.level)
+      && !(block.decision === "ALLOW" && block.level === "FAILED")
       && Array.isArray(block.reasons) && block.reasons.every((r) => /^[A-Z_]{1,64}$/.test(r))
       && names.every((k) => Number.isSafeInteger(c[k]) && c[k] >= 0);
     if (!ok) return ["Release decision: unavailable (treat as not allowed and run the check again)"];

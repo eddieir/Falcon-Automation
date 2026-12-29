@@ -34,6 +34,7 @@ function isBlock(b) {
     return Boolean(b) && typeof b === "object"
         && DECISIONS.includes(b.decision)
         && LEVELS.includes(b.level)
+        && !(b.decision === "ALLOW" && b.level === "FAILED") // contradictory: never shown as ALLOW
         && Array.isArray(b.reasons) && b.reasons.every((r) => /^[A-Z_]{1,64}$/.test(r))
         && Boolean(b.counts) && COUNTS.every((k) => Number.isSafeInteger(b.counts[k]) && b.counts[k] >= 0);
 }

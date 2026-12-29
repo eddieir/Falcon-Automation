@@ -160,9 +160,15 @@ function append(row, storeDir) {
         const filePath = ledgerPath(storeDir);
         fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
         // O_NOFOLLOW closes the check-then-open race: a symlink swapped in refuses with ELOOP.
-        const fd = fs.openSync(filePath, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
+        const fd = fs.openSync(filePath, fs.constants.O_RDWR | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
         try {
-            fs.writeSync(fd, `${JSON.stringify(sanitized)}\n`);
+            // A torn last line (crash mid-write) must not swallow this row.
+            const stat = fs.fstatSync(fd);
+            if (!stat.isFile()) throw Object.assign(new Error("ledger is not a regular file"), { code: "NOT_REGULAR_FILE" });
+            const { size } = stat;
+            const last = Buffer.alloc(1);
+            const torn = size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10;
+            fs.writeSync(fd, `${torn ? "\n" : ""}${JSON.stringify(sanitized)}\n`);
         } finally {
             fs.closeSync(fd);
         }
@@ -195,10 +201,13 @@ function _validRow(parsed) {
 /** Parse a ledger file (bytes capped) into `{valid, malformedSkipped}` rows, in file order. */
 function _parse(filePath, maxBytes) {
     let clippedHead = false;
-    const fd = fs.openSync(filePath, "r");
+    // O_NOFOLLOW/O_NONBLOCK: a symlink or pipe swapped in after the caller's lstat must not be read or block.
+    const fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
     let text;
     try {
-        const size = fs.fstatSync(fd).size;
+        const stat = fs.fstatSync(fd);
+        if (!stat.isFile()) throw Object.assign(new Error("ledger is not a regular file"), { code: "EINVAL" });
+        const size = stat.size;
         const toRead = Math.min(size, maxBytes);
         const buf = Buffer.alloc(toRead);
         // Past the cap keep the NEWEST rows: they decide the rate limit and the period end.
@@ -417,7 +426,7 @@ function _openAndReadAllLines(filePath) {
         err.code = "ELOOP";
         throw err;
     }
-    const fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    const fd = fs.openSync(filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
     try {
         const st = fs.fstatSync(fd);
         if (!st.isFile()) return { st, lines: [] };

@@ -163,11 +163,8 @@ jobs:
       # every fresh runner, so LoginTest/CheckoutTest always take the
       # "capture baseline" branch and compare() (the code that actually
       # detects a regression) never executes in CI.
-      # Card B5: keyed by repository as well as ref. github.ref_name alone is
-      # not globally unique (e.g. two forks, or this workflow adapted into
-      # another repo, can both have a branch named "main"); without the
-      # repository segment a differently-owned project's same-named branch
-      # could restore (never write) this project's cached baselines.
+      # GitHub scopes caches to the repository, so the ref name is enough here;
+      # a fork or a copy of this workflow cannot restore this project's baselines.
       - name: Restore visual regression baselines
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

@@ -22,6 +22,8 @@ const path = require("path");
 const Logger = require("../../utils/Logger");
 const { start: startFixture } = require("../../tests/fixtures/ci-store/server");
 
+const waitForChild = require("./wait-for-child");
+
 const READY_DEADLINE_MS = 10000;
 
 const STEPS = [
@@ -90,11 +92,7 @@ async function run({ start = startFixture, spawnFn = spawn, steps = STEPS, ready
             await resetState(url);
             Logger.info(`▶ ${step.label}`);
             const [cmd, ...args] = step.command;
-            const exit = await new Promise((resolve, reject) => {
-                const child = spawnFn(cmd, args, { stdio: "inherit", env });
-                child.once("error", reject);
-                child.once("exit", (code, signal) => resolve({ code, signal }));
-            });
+            const exit = await waitForChild(spawnFn(cmd, args, { stdio: "inherit", env }));
             if (exit.signal) {
                 Logger.error(`❌ ${step.label} terminated by signal ${exit.signal}`);
                 return 1;

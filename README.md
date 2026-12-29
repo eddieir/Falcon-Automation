@@ -24,7 +24,7 @@ Falcon brings discovery, execution, recovery, and review into one workflow:
 | --- | --- |
 | Spend less time repairing selectors | Retries, approved replacements, local evidence matching, and optional AI-assisted recovery for clicks, text entry, and dropdown selection. |
 | Explore an unfamiliar application | A bounded crawl that discovers pages and generates interaction scenarios from their DOM. |
-| Understand what a run actually covered | Page-level coverage, explicit reasons for untested pages, and pass/fail/skip results. Without an approved business contract, a pass means the interaction succeeded. Approved contracts add verified-outcome reporting; a strict `--require-verified` mode is not in the code yet (see [M1](#roadmap)). |
+| Understand what a run actually covered | Page-level coverage, explicit reasons for untested pages, and pass/fail/skip results. Without an approved business contract, a pass means the interaction succeeded. Approved contracts add verified-outcome reporting; a strict `--require-verified` mode is merged to `main` (PR #202) but is not in any published release yet (see [M1](#roadmap)). |
 | Review recovery decisions | Scoped locator proposals, approve/reject controls, rollback, and persisted decision history. |
 | Investigate unstable tests | Repeated execution, flaky-scenario tracking, quarantine review, and run-history trends. |
 | Fit into an existing delivery workflow | CLI execution, GitHub Actions, reports, page-level parallelism, and deterministic sharding. |
@@ -396,9 +396,9 @@ gantt
 | [M0 — Competitive evidence baseline](https://github.com/eddieir/Falcon-Automation/milestone/1) | 13 Nov 2026 | ✅ Done | A public record of what works today, with evidence behind every claim |
 | [M1 — Trustworthy Alpha](https://github.com/eddieir/Falcon-Automation/milestone/2) | 8 Jan 2027 | 🟢 Issues closed 10 Nov 2026; known exclusions below | Results that show green only when your business checks pass, not just when clicks succeed |
 | [M2 — Secure Technical Preview](https://github.com/eddieir/Falcon-Automation/milestone/3) | 19 Feb 2027 | 🟡 In progress: safe interaction default and single-account login shipped; per-role logins (#82) and the #81 refusal-evidence follow-up are open; no independent human security review has been recorded | Safe exploration by default, and isolated test logins for each user role |
-| [M3 — Verified Self-Healing](https://github.com/eddieir/Falcon-Automation/milestone/4) | 26 Mar 2027 | 🟡 Partly delivered: corpus, matching and undo issues (#83 to #85) closed 9 Dec 2026; no results on applications the team did not write yet | Measured, explainable healing that you can review and undo |
+| [M3 — Verified Self-Healing](https://github.com/eddieir/Falcon-Automation/milestone/4) | 26 Mar 2027 | 🟡 Partly delivered: corpus, matching and undo issues (#83 to #85) closed 9 Dec 2026; one external run on three applications the team did not write recovered 0 of 30 moved cases (see [Measured so far](#measured-so-far)) | Measured, explainable healing that you can review and undo |
 | [M4 — Developer Beta](https://github.com/eddieir/Falcon-Automation/milestone/5) | 7 May 2027 | 🟡 Partly delivered: import, export and the local demo (#86 to #88) closed 9 Dec 2026; supported subset only, no hosted or customer evidence | Bring your Playwright tests in, take clean Playwright tests out, and get started in five minutes |
-| [M5 — Efficient CI](https://github.com/eddieir/Falcon-Automation/milestone/6) | 18 Jun 2027 | 🟡 Partly delivered: opt-in impact selection, budgets and failure clusters are in main; #89 to #91 are still open | Faster, cheaper CI that runs only the affected tests, within time and AI-cost limits |
+| [M5 — Efficient CI](https://github.com/eddieir/Falcon-Automation/milestone/6) | 18 Jun 2027 | 🟡 Partly delivered: opt-in impact selection, budgets and failure clusters are in main; #89 to #91 closed 18 Dec 2026 | Faster, cheaper CI that runs only the affected tests, within time and AI-cost limits |
 | [M6 — Enterprise Operations](https://github.com/eddieir/Falcon-Automation/milestone/7) | 13 Aug 2027 | ⚪ Planned | Team roles, audit trails, and retention controls for larger organizations |
 | [M7 — Customer Pilot](https://github.com/eddieir/Falcon-Automation/milestone/8) | 24 Sep 2027 | ⚪ Planned | Results from real design-partner pilots, plus a cost and ROI model |
 | [M8 — Advanced QA](https://github.com/eddieir/Falcon-Automation/milestone/9) | 3 Dec 2027 | ⚪ Planned | Accessibility, visual, and API checks inside the same customer journeys |
@@ -439,7 +439,7 @@ All four M1 issues (#79, #125, #77, #78) are closed on GitHub. Closure is not fu
 
 - A CLI discovery flag, and `JourneyExplorer` use inside site sweeps. #78 delivered a library module only (PR #142), proven on local fixtures. See [journey discovery](docs/journey-discovery.md).
 - Real-site validation, form entry during discovery, and multi-tab exploration. Discovery follows clicks only. Signing in before a run arrived later (see [Authenticated applications](#authenticated-applications)).
-- Strict `--require-verified` CLI mode, dashboard and Allure agreement (#79 follow-up). It is not in the code today.
+- Strict `--require-verified` CLI mode, dashboard and Allure agreement (#79 follow-up). Merged to `main` in PR #202; not in any published release. Guide: [docs/release/strict-verification.md](docs/release/strict-verification.md).
 
 These stay planned future work without a committed date.
 
@@ -485,7 +485,7 @@ gantt
 
 #### M3 — Verified Self-Healing · target 26 Mar 2027 · 🟡 Partly delivered
 
-**Delivered so far:** the 29-case healing corpus and metrics (#83), stricter matching and replay (#84), and explain/approve/rollback review (#85), all closed on 9 Dec 2026 (see [Measured so far](#measured-so-far)). **Not met:** accuracy on applications the Falcon team did not write; the corpus is Falcon-authored ([G-05](docs/CAPABILITY-TRUTH-TABLE.md)).
+**Delivered so far:** the 29-case healing corpus and metrics (#83), stricter matching and replay (#84), and explain/approve/rollback review (#85), all closed on 9 Dec 2026 (see [Measured so far](#measured-so-far)). **Not met:** accuracy on applications the Falcon team did not write beyond one run on three applications (0 of 30 moved cases recovered; #117 open); the corpus is Falcon-authored ([G-05](docs/CAPABILITY-TRUTH-TABLE.md)).
 
 **Done when:** Healing accuracy, wrong-action and refusal rates are published reproducibly, including on applications the Falcon team did not write. Ambiguous matches are refused, and every repair can be traced and undone.
 
@@ -507,7 +507,7 @@ gantt
 
 #### M4 — Developer Beta · target 7 May 2027 · 🟡 Partly delivered
 
-**Delivered so far:** static import of a supported Playwright TypeScript subset, export, and `npm run demo` (#86 to #88, closed 9 Dec 2026). **Not met:** Falcon is not installable as an npm package, and the demo and import evidence is limited to local fixtures (CAP-31, CAP-32 are PARTIAL).
+**Delivered so far:** static import of a supported Playwright TypeScript subset, export, and `npm run demo` (#86 to #88, closed 9 Dec 2026). Falcon is installable from npm: 1.2.2 is the latest published version (22 Dec 2026). **Not met:** hosted or customer evidence; the demo and import evidence is limited to local fixtures (CAP-31, CAP-32 are PARTIAL).
 
 **Done when:** Playwright suites import without running their code, and anything unsupported is listed rather than skipped. Exported tests compile and pass. A first run works on Node.js 22 and 24 without an API key.
 
@@ -529,7 +529,7 @@ gantt
 
 #### M5 — Efficient CI · target 18 Jun 2027 · 🟡 Partly delivered
 
-**Delivered so far:** opt-in impact selection, run budgets, failure clusters, retention and signed audit export, all off by default (CAP-33 to CAP-38, [guide](docs/m5-m6-guide.md)). **Not met:** #89 to #91 are open; impact selection and budgets have unit-level evidence only, and cluster quality is measured on a synthetic fixture.
+**Delivered so far:** opt-in impact selection, run budgets, failure clusters, retention and signed audit export, all off by default (CAP-33 to CAP-38, [guide](docs/m5-m6-guide.md)). **Not met:** impact selection and budgets have unit-level evidence only, and cluster quality is measured on a synthetic fixture. #89 to #91 closed 18 Dec 2026.
 
 **Done when:** If the impact of a change is unknown, the full relevant test set runs. A run that hits its budget reports PARTIAL or UNKNOWN, never PASSED. Related failures are grouped without hiding different root causes.
 

@@ -33,7 +33,7 @@ test("ALLOW, HOLD and BLOCK read the same in the terminal and on the dashboard",
 
 test("an absent or malformed block is unavailable everywhere, never ALLOW", () => {
     const bad = [undefined, null, {}, "ALLOW", { ...GOLDEN.ALLOW, decision: "PASS" }, { ...GOLDEN.ALLOW, level: "" },
-        { ...GOLDEN.ALLOW, reasons: ["<b>x</b>"] }, { ...GOLDEN.ALLOW, counts: undefined }, { ...GOLDEN.ALLOW, counts: { required: -1 } }];
+        { ...GOLDEN.ALLOW, level: "FAILED" }, { ...GOLDEN.ALLOW, reasons: ["<b>x</b>"] }, { ...GOLDEN.ALLOW, counts: undefined }, { ...GOLDEN.ALLOW, counts: { required: -1 } }];
     for (const block of bad) {
         assert.deepStrictEqual(Render.lines(block), [Render.UNAVAILABLE]);
         assert.deepStrictEqual(Array.from(dashboardLines(block)), [Render.UNAVAILABLE]);

@@ -118,6 +118,43 @@ test("B4.2: publish-contents rejects a different tarball and a published private
   assert.throws(() => checkPublishContents(dir, hex), /forbidden/);
 });
 
+// D4: a clean packed install runs `proposals list` and `preflight` from an
+// empty directory, under every bin alias this package publishes.
+//
+// Only the packed FILES are copied (no `npm install`, no network): the
+// install directory is placed as a subdirectory of this repo's own real
+// `node_modules`, so Node's normal module resolution walk-up finds the
+// already-installed `dotenv`/`playwright` there — exactly as it would for a
+// real "falcon-automation" package sitting beside its peer deps, without
+// re-fetching anything this test suite already depends on.
+test("D4: proposals list and preflight run from an empty directory, under every published bin alias", (t) => {
+  const installDir = fs.mkdtempSync(path.join(root, "node_modules", ".falcon-d4-test-"));
+  const emptyDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "falcon-empty-"));
+  t.after(() => {
+    fs.rmSync(installDir, { recursive: true, force: true });
+    fs.rmSync(emptyDir, { recursive: true, force: true });
+  });
+  for (const f of packed) {
+    const from = path.join(root, f);
+    if (fs.statSync(from).isDirectory()) continue;
+    const to = path.join(installDir, f);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+  }
+  for (const bin of Object.values(pkg.bin)) {
+    const entry = path.join(installDir, bin);
+    const list = execFileSync(process.execPath, [entry, "proposals", "list"], {
+      cwd: emptyDir, encoding: "utf8", env: { ...process.env, NODE_ENV: "test" },
+    });
+    assert.match(list, /No scoped locator candidates awaiting review\./);
+    const pre = execFileSync(process.execPath, [entry, "preflight"], {
+      cwd: emptyDir, encoding: "utf8", env: { ...process.env, NODE_ENV: "test" },
+    });
+    assert.match(pre, /node:/);
+  }
+  assert.deepEqual(fs.readdirSync(emptyDir), []);
+});
+
 test("optional-feature check names typescript when the consumer has none", (t) => {
   const { checkOptionalFeatureNaming } = require("../../scripts/release/consumer-smoke.js");
   const dir = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "falcon-optional-"));

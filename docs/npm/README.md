@@ -6,35 +6,27 @@ Falcon explores a web app, generates interaction scenarios from the live page an
 
 Technical preview · Node.js 22+ · Apache 2.0
 
-## What's new in 1.2.2
+## What's new in 1.3.0
 
-Changes since 1.2.1. **Some defaults changed**, although this is a patch version.
+Changes since 1.2.2.
 
 **Behaviour changes**
 
-- **Unapproved repairs now hold the run.** A pass that rests on a repair nobody approved is PARTIAL and exits 1. `FALCON_REQUIRE_APPROVED_HEALS=0` keeps the old behaviour.
-- **An approval counts only when it names a person.** With `DASHBOARD_RBAC_MODE=off`, dashboard approvals do not clear the run.
-- **Approving an AI-inferred fix needs a reason**, on the command line and in the dashboard. Locator approvals take an optional note.
-- **Command-line decisions are recorded as `FALCON_ACTOR`** or `cli:<os user>`, so the bulk-approval limit applies per person.
-- **`playwright` is a peer dependency** (1.65 or 1.66), so your own `@playwright/test` is not duplicated.
-- **Optional packages** for the dashboard, database, AI, import and Allure features are left out by `--omit=optional`, and each feature names what it needs.
+- **A business verification line** is printed under `Test Run Complete`. The result line, JSON report and exit codes are unchanged.
+- **Database errors in logs** show a short category instead of the raw message, so paths, hosts and SQL are not printed.
+- **CI artifacts** contain only the files each workflow lists.
 
 **Added**
 
-- **`/#token=` dashboard sign-in**, which keeps the token out of request URLs and says so when sign-in fails.
-- **A two-number healing benchmark**: recovery when a control moved, and false passes when it is gone and a look-alike remains. On three apps Falcon's team did not write, 0 of 30 moved controls were healed and 0 of 30 look-alikes accepted.
+- **Opt-in strict verification.** `--require-verified --expectation=<file>` on a saved-plan run ends in ALLOW (0), HOLD (3) or BLOCK (4). Off by default. It needs Falcon installed outside the repository and a signed expectation.
+- **Observe an existing Playwright suite** with the `falcon-automation/reporter` reporter, with optional element evidence. Your results and exit code stay as they were.
+- **`falcon preflight`** and **`falcon proposals list|show`** work from the installed package.
 
 **Fixed**
 
-- A same-label look-alike is no longer clicked on the first try when stored evidence contradicts it, and the run summary counts these. An identical look-alike is still clicked.
-- The optional note on a dashboard locator approval is no longer dropped.
+- An unreadable or damaged approval history prints a warning instead of looking empty.
 
-**Project**
-
-- Playwright 1.66.1 and openai 7.79.0.
-- The dashboard server code is split into smaller modules with no behaviour change, lint runs in CI, one runner reports every unit check, and the scheduled live-provider check shows as skipped when no keys are set.
-
-Upgrading: read [the 1.2.2 changelog](https://github.com/eddieir/Falcon-Automation/blob/main/CHANGELOG.md#122-safer-defaults-lighter-install) first.
+Upgrading: read [the 1.3.0 changelog](https://github.com/eddieir/Falcon-Automation/blob/main/CHANGELOG.md#130-verified-releases-and-tighter-publishing) first.
 
 ## Quick start
 
@@ -70,6 +62,60 @@ After a run, the CLI prints a `Business verification — <level> · N required a
 `PASSED` alone does not mean a business outcome was checked. Check the verification level and the required assertion count.
 
 To gate a release, add `--require-verified --expectation=<file>` to a saved-plan run. It ends in `ALLOW` (exit 0), `HOLD` (3) or `BLOCK` (4), using an expectation file you write and sign. It needs Falcon installed outside the repository (not the `--save-dev` install above), an approved contract, a checkout matching the commit with no `.env` file, an expiry in the file and `FALCON_APPROVAL_PUBLIC_KEY`. See [strict verification](https://github.com/eddieir/Falcon-Automation/blob/main/docs/release/strict-verification.md) for the file format, signing and limits.
+
+## Observe an existing Playwright suite
+
+You can try Falcon on a Playwright suite you already have, without changing how it runs. Add the reporter to your config:
+
+```js
+// playwright.config.js
+module.exports = {
+  reporter: [["list"], ["falcon-automation/reporter"]],
+};
+```
+
+Your tests run as before, with the same results and exit code. After the run, `.falcon/observer/run-<id>.json` lists each failed attempt with its error text (common secrets redacted), the locator that failed and the names and sizes of its attachments, with a hash for the small ones. The reporter never opens a page, repeats an action or calls a model. If it cannot write the file it logs a warning and your run result stays as it was. To remove it, delete the reporter line; to remove its data, delete `.falcon/observer/`. Add `.falcon/` to your `.gitignore`.
+
+### Optional element evidence
+
+The reporter cannot see the page. If you want it to record what the target element was, and to show a repair Falcon has already recorded for it, opt in inside your own test:
+
+```js
+const { test: base } = require("@playwright/test");
+const { extend } = require("falcon-automation/fixture");
+
+const test = extend(base);
+test.use({ falconTargetEvidence: true, falconAllowedOrigins: ["https://staging.example.com"] });
+
+test("save", async ({ page, targetEvidence }) => {
+  try {
+    await page.locator("#save").click({ timeout: 5000 });
+  } catch (error) {
+    await targetEvidence(page.locator("#save"), { action: "click", selector: "#save" });
+    throw error;
+  }
+});
+```
+
+Give the click an explicit timeout — Playwright's default `actionTimeout` is 0 (no timeout), so without one the `catch` never runs. Evidence is only recorded when the locator resolves to exactly one element; a selector matching zero or several is skipped, not guessed.
+
+In an ES module project, import it as `falcon-automation/fixture.js`.
+
+Give the reporter the same origins: `["falcon-automation/reporter", { allowedOrigins: ["https://staging.example.com"] }]`. It keeps the tag, role, a hash of the accessible name, the names of a few attributes and the origin. It never keeps values, page markup, headers, storage or screenshots, and it skips frames from other origins.
+
+Each failure also carries a `proposal` with one of `approved`, `pending`, `stale` (the pending repair has expired), `refused` (rolled back), `none` or `unavailable` (the locator memory store couldn't be read — a symlink, an oversized or malformed file, or an unsupported schema version). It comes only from repairs already in your project's `data/locator_memory.json` (or the reporter's `memoryPath` option), read at most once per run. Nothing is applied, and observing does not create new repair proposals.
+
+Redaction is pattern-based and best effort, not a guarantee: error text can still contain page data the patterns don't catch. A proposal's key is derived from the page's path and your own selector, and `falcon proposals show` prints the stored page text for that identity — review it before sharing. The evidence fixture also attaches that key to the test result, unredacted, so it appears in Playwright's own HTML report and traces. At most 500 failure entries are kept per run; when that cap is hit the envelope's `truncated` field is set to `true`. Files under `.falcon/observer/` are never deleted automatically. Output is written under the folder Playwright is run from. `falcon preflight` may create and remove a probe directory under `data/` to check that it's writable.
+
+### Check your setup and read proposals
+
+```bash
+npx falcon preflight
+npx falcon proposals list
+npx falcon proposals show '<key>'
+```
+
+`preflight` checks Node, the Playwright version, whether a browser is installed and whether the project data folder can be written. It makes no network calls and prints no configuration values. `proposals` is read-only; approving or rejecting a repair still needs a source checkout.
 
 ## Common options
 

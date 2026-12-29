@@ -73,6 +73,14 @@ function withTarballSnapshot(tgzPath, fn) {
   }
 }
 
+function readRecord(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")) || {};
+  } catch {
+    return fail("MALFORMED", `${path.basename(file)} is not readable JSON`);
+  }
+}
+
 function record(args) {
   const { tgz, tag, repo, sha, out } = args;
   if (!tgz || !tag || !repo || !sha || !out) usage("record needs --tgz --tag --repo --sha --out");
@@ -107,8 +115,8 @@ function check(args) {
   if (!fs.existsSync(candidatePath)) fail("MISSING_FILE", candidatePath);
   if (!fs.existsSync(approvedPath)) fail("MISSING_FILE", approvedPath);
 
-  const candidate = JSON.parse(fs.readFileSync(candidatePath, "utf8"));
-  const approvedData = JSON.parse(fs.readFileSync(approvedPath, "utf8"));
+  const candidate = readRecord(candidatePath);
+  const approvedData = readRecord(approvedPath);
   const approvedList = Array.isArray(approvedData.candidates) ? approvedData.candidates : [];
   if (approvedList.length === 0) fail("APPROVAL", "approved-candidates.json has no approved candidates");
 
@@ -133,6 +141,9 @@ function check(args) {
     const files = inventory(snapshot);
     if (files.some((f) => f === "package/release/approved-candidates.json")) {
       fail("INVENTORY", "approved-candidates.json must not be packaged");
+    }
+    if (JSON.stringify(files) !== JSON.stringify(candidate.inventory)) {
+      fail("INVENTORY", "tarball contents do not match the candidate record");
     }
   });
 

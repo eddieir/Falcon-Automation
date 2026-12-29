@@ -97,9 +97,18 @@ function compileAllowList(patterns) {
     return { include, exclude };
 }
 
+/** Never staged, whatever the globs say: hidden files, keys and browser state. */
+function isSecretName(relPath) {
+    return relPath.toLowerCase().split("/").some((seg) =>
+        seg.startsWith(".") || /^(id_(rsa|ed25519|ecdsa|dsa)|storagestate|credentials\.json)/.test(seg)
+        || /\.(pem|key|p12|pfx)$/.test(seg));
+}
+
 function isAllowed(relPath, allowList) {
+    if (isSecretName(relPath)) return false;
     if (!allowList.include.some((glob) => globMatch(glob, relPath))) return false;
-    return !allowList.exclude.some((glob) => globMatch(glob, relPath));
+    // Exclusions ignore case, so "Attachments/" cannot slip past "attachments/".
+    return !allowList.exclude.some((glob) => globMatch(glob.toLowerCase(), relPath.toLowerCase()));
 }
 
 /** Recursively lists regular files under root, never following symlinked directories. */
@@ -240,6 +249,22 @@ async function main() {
         }
         staged++;
         files.push(relPath);
+    }
+
+    // A required file that did not reach --out (not on the allowlist, or it failed to copy) blocks the export.
+    if (args.require.some((rel) => !files.includes(rel))) {
+        await fs.promises.rm(outReal, { recursive: true, force: true });
+        process.stderr.write("stage-evidence: required artifact not staged\n");
+        process.exit(2);
+        return;
+    }
+
+    // The manifest must never replace a staged evidence file.
+    if (files.includes(manifestName)) {
+        await fs.promises.rm(outReal, { recursive: true, force: true });
+        process.stderr.write("stage-evidence: manifest name collides with a staged file\n");
+        process.exit(2);
+        return;
     }
 
     const manifestObj = {

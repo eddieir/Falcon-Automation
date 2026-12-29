@@ -43,6 +43,8 @@ HEADLESS=true node falcon.js --no-dashboard
 
 CI runs the UI and API scenario programs and the native Playwright suite against a local store fixture through `node scripts/ci/run-local-scenarios.js`. Locally, `npm run test:e2e` and those programs require loopback `BASE_URL`, `STORE_URL`, and `API_BASE_URL` (`127.0.0.1`, `localhost`, or `::1`) and fail on any other host. The CI pipeline step runs `node scripts/ci/run-local-pipeline.js -- node falcon.js --no-dashboard --repeat=3` against the same fixture. Database tests need a disposable PostgreSQL database; `scripts/db/ci-seed.sql` supplies the CI fixture. Apply it only to a dedicated test database. Without database configuration, database scenarios skip; a skip does not validate database changes. The CI workflow documents the full environment and test sequence.
 
+CI also audits the dependencies of the root, `benchmarks/competitive` and `site` on every pull request and weekly, and fails on a high or critical advisory. After changing a dependency, run `npm audit --audit-level=high` in the directory you changed.
+
 All applicable tests must pass in headless mode before opening a PR. Record the commands and results, including skipped checks and unavailable dependencies. Add regression coverage for changed behavior where appropriate.
 
 ## Website

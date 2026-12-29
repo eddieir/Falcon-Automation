@@ -1,8 +1,21 @@
 # Release readiness dossier (#104)
 
-Baseline: **v1.1.2** (`package.json` version `1.1.2`; `CHANGELOG.md` and tag `v1.1.2` exist). Drafted 2026-12-15 on branch `feat/close-open-issues-m6-m9`, base `9afa3ad`.
+First drafted against v1.1.2. Drafted 2026-12-15 on branch `feat/close-open-issues-m6-m9`, base `9afa3ad`. Update 2026-12-29: npm latest is **1.2.2** (published 2026-12-22). 1.3.0 work is in `main` (`24f8d58`) and is **not published or released**.
 
 This dossier is a claim-to-evidence map. Every claim carries a status. A claim marked anything other than `EVIDENCED` must not be stated as fact in public material. It does **not** approve a release.
+
+## 1.3.0 candidate
+
+- Version set: `package.json` and `package-lock.json` read 1.3.0 in the working tree, uncommitted. The candidate is based on `24f8d58`.
+- Nothing published: npm latest is still 1.2.2. No tag and no publish dry run exist.
+- Scope: 1.3.0 also carries the observation work first planned for 1.4.0 (passive reporter, opt-in target evidence, `preflight`, read-only `proposals`).
+- Scope decision: the owner chose to release 1.3.0 directly and, on 2026-12-29, asked for all of the 1.4.0 work to ship inside it.
+- Run locally on 2026-12-29 (macOS, Node 24, installed Chrome), on the final working tree: unit 64/64, browser 107/107, lint, strict checkout proof, local scenarios (database smoke skipped), audits of all three package trees, package build (140 files), consumer install with Playwright 1.65 and 1.66, and the upgrade and rollback rehearsal against 1.2.2. The regression suite fails in three files on this machine only, because the pinned Chromium is not installed: `accountability-report-cli.check.cjs` (AC-8), `p19-onboarding.check.cjs` and `playwright-pin.check.cjs`.
+- Security, code and QA review were done on the working tree and their findings fixed. Some later fixes were made after the reviewer's pass.
+- Not done: the five-developer install-to-first-inspection study. No results are claimed.
+- An external benchmark re-run on 2026-12-29 matched the 2026-12-21 counts, but its output is not committed, so it is not evidence for this release. #117 stays open.
+- Not yet run for this candidate: CI on the candidate SHA and the publish workflow dry run with its digest.
+- Release Manager, 2026-12-30: **NO-GO** to merge, tag or publish until the missing evidence exists: hosted CI on the final commit (including PostgreSQL TLS and the three browser-pinned regression files), the publish dry run, an independent human review and the owner's repository and npm settings. The missing study needs the owner's written acceptance. Opening a draft PR is acceptable. This was judged from the reported results, not by re-running them.
 
 ## Status vocabulary
 
@@ -18,7 +31,7 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 | Area | Claim | Evidence | Status |
 |---|---|---|---|
 | Benchmark | Falcon heals broken locators in a measured way | `docs/research/competitive-benchmark-runs/d11c9e2-results.md` (historical, 3 distinct cases, pooled) | PARTIAL |
-| Benchmark | Healing accuracy on applications Falcon's authors did not write | None (CAP-24, #117) | UNPROVEN |
+| Benchmark | Healing accuracy on applications Falcon's authors did not write | `docs/benchmarks/external-2026-12-21.md`: 3 applications, 0 of 30 moved cases recovered (95% CI 0-11.4%), 0 of 30 look-alikes accepted (95% CI 0-11.4%); team-authored mutations, Tier 2.5 only, one Chromium build, Falcon 1.2.1, no model-run accuracy. Zero observed is not zero risk. #117 open (CAP-24) | PARTIAL |
 | Benchmark | Falcon beats Playwright, Selenium, Cypress, or any SaaS tool | Not supported: the historical run shows equal false-green counts for Falcon and Playwright/Cypress | UNPROVEN |
 | Benchmark | Katalon, Testim, mabl, Healenium compared | None (NOT TESTED in `cross-product-benchmark-status.md`) | UNPROVEN |
 | ROI | Falcon reduces cost or time | `tools/roi-calculator.js` and `tests/unit/RoiCalculator.check.js` exist; inputs and assumptions are not validated against customer data | PARTIAL |
@@ -31,7 +44,7 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 | Interoperability | Works with Node 22 and CI on Node 24 | `package.json` engines and `.github/workflows/ci.yml`; runs not recorded here | PARTIAL |
 | Interoperability | Playwright version compatibility | `docs/benchmarks/playwright-compat-results.json` (not re-run here) | PARTIAL |
 | Adoption | Users or pilots exist | No external issues, pilots or usage data in the repository (#154 F-09) | UNPROVEN |
-| Adoption | npm package installs | `bin` and `files` are in `package.json`; registry install not verified here | UNPROVEN |
+| Adoption | npm package installs | npm registry latest is 1.2.2 (published 2026-12-22); 1.3.0 is not published. A fresh install was not re-run in this pass | PARTIAL |
 | Limits | Autonomous exploration is safe on production | Not supported: README warns against production use; no destructive-action deny-list is documented | UNPROVEN |
 | Limits | Login-protected applications are tested | `src/core/Authenticator.js` supports a saved storageState; test coverage and docs status not verified here | PARTIAL |
 
@@ -39,7 +52,7 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 
 - Self-healing is refusal-first. Refusal is not a repair, and healing does not prove business correctness. Keep outcome assertions.
 - Falcon's healing corpus was written by its maintainers.
-- No external or customer evidence exists in the repository.
+- External evidence is one run on three applications the team did not write (0 of 30 moved cases recovered). No customer evidence exists in the repository.
 - Autonomous exploration can click destructive controls.
 - Items listed as UNPROVEN above must not be presented as features or results.
 
@@ -52,7 +65,7 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 | Browser suite | `npm run test:browser` on the SHA | PENDING |
 | Independent review | `docs/security/independent-review-brief.md` | NOT PERFORMED |
 | Open P0/P1 defects | Issue tracker at release time | PENDING |
-| Changelog entry | `CHANGELOG.md` | PENDING for the release version |
+| Changelog entry | `CHANGELOG.md` | 1.3.0 entry written, not yet published |
 | npm publish boundary (card R1) | Dry run (`workflow_dispatch`) on the candidate commit; `sha512` and `sbom.cdx.json` from the pack job; merged PR adding the matching entry to `release/approved-candidates.json` | PENDING, dry run not performed |
 | Consumer smoke (card B4) | `node scripts/release/consumer-smoke.js --playwright=1.65`, `--playwright=1.66`, `--rollback` on hosted CI | PENDING on the 1.3.0 candidate; the `playwright-peer` and `consumer-rollback` CI jobs rehearse it. PENDING cells fail when `CI` is set |
 | Project and workflow isolation (card B5) | `tests/unit/ci-templates.check.js`, `tests/unit/ci-aggregate-gate.check.js`, `ci-gate` on the SHA | PENDING on the 1.3.0 candidate. GitLab hosted sample not run, so CAP-39 stays unverified |

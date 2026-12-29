@@ -683,6 +683,54 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         process.exit(2);
     }
 
+    // D4: npm-only preflight and read-only proposal inspection. Both run
+    // before any other argument is parsed, make no network call, and never
+    // touch the dashboard/browser/provider paths below. Printed via
+    // console.log/console.error directly (not Logger), the same way --help
+    // above is — Logger lazily creates reports/execution.log in the project
+    // directory on first write, a side effect these two bounded, read-mostly
+    // commands must not have.
+    if (args[0] === "preflight") {
+        const Preflight = require("./src/core/integration/Preflight");
+        const result = await Preflight.run(args.slice(1), process.env);
+        for (const line of result.lines) console.log(line);
+        process.exit(result.exitCode);
+    }
+    if (args[0] === "proposals") {
+        const ReviewCli = require("./src/core/integration/ReviewCli");
+        const { sanitizeField } = require("./src/core/util/OutputSafe");
+        const sub = args[1];
+        const fail = (message, code) => {
+            console.error(`❌ ${message}`);
+            process.exit(code);
+        };
+        if (sub !== "list" && sub !== "show") {
+            fail("Unknown proposals command. Use: proposals list | proposals show <key>", 2);
+        }
+        if (sub === "show" && !args[2]) {
+            fail("Usage: falcon proposals show <key>", 2);
+        }
+        if (sub === "list" && args.length > 2) {
+            fail("Usage: falcon proposals list", 2);
+        }
+        if (sub === "show" && args.length > 3) {
+            fail("Usage: falcon proposals show <key>", 2);
+        }
+        const read = ReviewCli.loadProposalsReadOnly(ReviewCli.locatorMemoryPath(process.env));
+        if (!read.ok) fail(sanitizeField(read.error), 2);
+        const ttlDays = ReviewCli.ttlDaysFromEnv(process.env);
+        const deps = { ttlDays, isExpired: (seenAt) => ReviewCli.isProposalExpired(seenAt, ttlDays) };
+        if (sub === "list") {
+            console.log(ReviewCli.printLocatorList(Array.from(read.entries.values()), deps));
+        } else {
+            const key = args[2];
+            const entry = read.entries.get(key);
+            if (!entry) fail(`No tracked identity for key "${sanitizeField(key)}".`, 1);
+            console.log(ReviewCli.printLocatorEntry(entry, deps));
+        }
+        process.exit(0);
+    }
+
     // #89/#91 (opt-in, Phase 17): --select-impacted/--base/--full-run and the
     // --max-*/--budget-global-cap flags are strict and validated before any
     // other work. Unset (the default) leaves every existing exit code and

@@ -44,8 +44,12 @@ function canonicalJson(v) {
 const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const byteLen = (v) => Buffer.byteLength(JSON.stringify(v), "utf8");
 
+// Login details written into a URL (user:password@host). Stops at the first "/", so it stays linear.
+const URL_USERINFO = /(https?:\/\/)[^\s\/?#"'<>]*@/gi;
+
 const SECRET_PATTERNS = [
-    [/(https?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/gi, "$1"],
+    // The query part is optional so a match consumes the whole URL run: requiring it rescans from every "http://" (quadratic).
+    [/(https?:\/\/[^\s?#"'<>]+)(?:[?#][^\s"'<>]*)?/gi, "$1"],
     [/\bBearer\s+[A-Za-z0-9._~+\/=-]+/gi, "Bearer [redacted]"],
     [/\bAuthorization\s*[:=]\s*\S+(?:\s+\S+)?/gi, "Authorization: [redacted]"],
     [/\b((?:access_|refresh_|id_|api_?)?token|password|passwd|secret|api[_-]?key)\s*[=:]\s*[^\s&;,"']+/gi, "$1=[redacted]"],
@@ -54,14 +58,14 @@ const SECRET_PATTERNS = [
 
 /** Redact token-like substrings from text that is about to be persisted. */
 function redactText(text) {
-    let s = String(text === undefined || text === null ? "" : text);
+    let s = String(text === undefined || text === null ? "" : text).replace(URL_USERINFO, "$1");
     for (const [re, to] of SECRET_PATTERNS) s = s.replace(re, to);
     return s;
 }
 
 /** Remove query strings and fragments from any http(s) URL inside free text. */
 function stripUrlQueries(text) {
-    return String(text === undefined || text === null ? "" : text).replace(SECRET_PATTERNS[0][0], SECRET_PATTERNS[0][1]);
+    return String(text === undefined || text === null ? "" : text).replace(URL_USERINFO, "$1").replace(SECRET_PATTERNS[0][0], SECRET_PATTERNS[0][1]);
 }
 
 /** Stored form of a page URL: origin + path only (no query, fragment or userinfo). */

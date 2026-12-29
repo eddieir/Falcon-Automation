@@ -248,3 +248,23 @@ async function run_shardBundleTest() {
     await testAsync("a staged falcon shard bundle is still readable by ShardBundle.read", run_shardBundleTest);
     process.stdout.write(`\n${passed} passing\n`);
 })();
+
+// Secret names, case-variant exclusions and required files that never reach --out.
+{
+    const fs = require("fs"), os = require("os"), path = require("path"), assert = require("assert");
+    const { spawnSync } = require("child_process");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stage-secret-"));
+    const src = path.join(dir, "src");
+    for (const rel of ["h/.env", "h/id_rsa", "h/storageState.json", "h/x.pem", "h/ok.json", "h/Attachments/trace.zip", "other.json"]) {
+        fs.mkdirSync(path.dirname(path.join(src, rel)), { recursive: true });
+        fs.writeFileSync(path.join(src, rel), "{}");
+    }
+    const script = path.join(__dirname, "../../scripts/ci/stage-evidence.js");
+    const run = (out, ...args) => spawnSync(process.execPath, [script, `--src=${src}`, `--out=${path.join(dir, out)}`, ...args]).status;
+    assert.strictEqual(run("a", "--allow=h/**", "--allow=!h/attachments/**"), 0);
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, "a", "h")), ["ok.json"]);
+    assert.strictEqual(run("b", "--allow=h/ok.json", "--require=other.json"), 2);
+    assert.ok(!fs.existsSync(path.join(dir, "b")));
+    fs.rmSync(dir, { recursive: true, force: true });
+    console.log("PASS secret names, exclusion case and unstaged required file");
+}
