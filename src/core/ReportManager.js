@@ -402,13 +402,21 @@ class ReportManager {
         };
     }
 
+    static withoutValues(row) {
+        if (!row || !row.assertion) return row;
+        const { expected, actual, ...assertion } = row.assertion;
+        return { ...row, assertion };
+    }
+
     generateReport({ tests = [], uiIssues = [], healingEvents = [], coverage = null, pages = [], journeyEntries, requireRevalidation, runSummary = null, strict = null } = {}) {
         const endTime = Date.now();
         const durationSeconds = this._startTime
             ? ((endTime - this._startTime) / 1000).toFixed(2)
             : "unknown";
         const report = ReportManager.buildReport({
-            tests, uiIssues, healingEvents, coverage, pages, journeyEntries, requireRevalidation, runSummary,
+            // Strict reports are value-free: check steps otherwise keep page text here.
+            tests: strict ? tests.map(ReportManager.withoutValues) : tests,
+            uiIssues, healingEvents, coverage, pages, journeyEntries, requireRevalidation, runSummary,
             requireApprovedHeals: process.env.FALCON_REQUIRE_APPROVED_HEALS !== "0",
             healingLookup: ReportManager.reviewLookup(),
             runId: strict ? strict.runId : new Date().toISOString(),

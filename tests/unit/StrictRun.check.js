@@ -213,6 +213,14 @@ async function main() {
         assert.strictEqual(r.decision, "HOLD", JSON.stringify(r));
         assert.ok(r.reasons.includes("INCONCLUSIVE"));
     });
+    await test("decide: any other non-passing row status never ends in ALLOW", () => {
+        for (const status of ["unavailable", "deduped", "testing", "no-baseline"]) {
+            const rows = [rowFor("total-cents", "passed"), rowFor("payment-count", "passed"), { name: "click: #ghost", status }];
+            const observations = { "total-cents": "4200", "payment-count": 0 };
+            const r = StrictRun.decide({ prepared: preparedGood(), observations, rows, verification: goodLegacyVerification() });
+            assert.strictEqual(r.decision, "HOLD", `${status}: ${JSON.stringify(r)}`);
+        }
+    });
     await test("decide: a mismatched/invalid prepared input is never ALLOW", () => {
         const r = StrictRun.decide({ prepared: { expectationInput: { journeys: [{ assertions: [] }] } }, observations: {}, rows: [], verification: goodLegacyVerification() });
         assert.notStrictEqual(r.decision, "ALLOW", JSON.stringify(r));

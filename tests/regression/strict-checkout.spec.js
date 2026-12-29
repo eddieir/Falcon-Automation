@@ -8,7 +8,9 @@ test.beforeAll(fixture.startStore);
 test.afterAll(fixture.stopStore);
 
 for (const [fault, decision] of [[null, "ALLOW"], ["wrong-amount", "BLOCK"]]) {
-    test(`strict checkout: ${fault || "correct order"} is ${decision}`, async ({}, testInfo) => {
+    // Playwright requires a destructuring pattern first, even when no fixture is used.
+    // eslint-disable-next-line no-empty-pattern
+    test(`strict checkout:${fault || "correct order"} is ${decision}`, async ({}, testInfo) => {
         testInfo.setTimeout(90_000);
         const cleanups = [];
         try {

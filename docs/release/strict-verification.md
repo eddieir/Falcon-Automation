@@ -70,6 +70,7 @@ summary. A Playwright test can attach it with
   `--single-page`, `merge` and several `--plan` flags are refused.
 - A quarantined or skipped step anywhere in the plan ends in HOLD at best.
 - An optional assertion that fails does not block; only mandatory ones do.
+- The report leaves out the expected and actual values of check steps.
 - Healing is off. A selector that no longer matches fails the step, and nothing
   is added to locator memory.
 - ALLOW needs an observed value for every mandatory assertion. Form values,

@@ -128,6 +128,16 @@ for (const [label, tests, decision, expected] of [
     else { failures++; console.error(`❌ ${label}: got exit ${actual}`); }
 }
 
+// A strict report keeps no expected or observed values from check steps.
+reportManager.startRun();
+const valueFree = reportManager.generateReport({
+    tests: [{ name: "a", status: "passed", assertion: { check: "containsText", expected: "secret-e", actual: "secret-a" } }],
+    strict: { runId: "run-1", decide: () => ({ decision: "ALLOW", reasons: [], expectationDigest: null, runId: "run-1" }) },
+});
+process.exitCode = 0;
+if (!JSON.stringify(valueFree).includes("secret-") && valueFree.tests[0].assertion.check === "containsText") console.log("✅ strict report drops check-step values");
+else { failures++; console.error("❌ strict report kept check-step values"); }
+
 if (failures > 0) {
     console.error(`\n❌ ReportManagerExitCode: ${failures} case(s) failed`);
     process.exitCode = 1;

@@ -311,7 +311,8 @@ function decide({ prepared, observations, rows, verification, result: nativeResu
         const has = (test) => rowList.some((r) => isPlainObject(r) && test(r));
         if (has((r) => r.healed === true)) downgrades.push("HEALED_STEP");
         if (has((r) => r.status === "quarantined")) downgrades.push("QUARANTINED_REQUIRED");
-        if (has((r) => r.status === "skipped")) downgrades.push("INCONCLUSIVE");
+        // skipped, unavailable and the visual-only statuses prove nothing either.
+        if (has((r) => !["passed", "failed", "quarantined", undefined].includes(r.status))) downgrades.push("INCONCLUSIVE");
 
         const fileChanged = typeof prepared.fileText === "string"
             && typeof fileTextAfter === "string"
