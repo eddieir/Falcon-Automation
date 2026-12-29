@@ -30,6 +30,7 @@
  * rewriting of `expected`.
  */
 
+const { toObservedValue, normalizeText } = require("./ObservedToken");
 const CLAMP_MIN_MS = 100;
 const CLAMP_MAX_MS = 30000;
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -62,11 +63,6 @@ function clampTimeout(timeoutMs) {
  * run of Unicode whitespace collapsed to a single ASCII space, then
  * trimmed. Comparison after normalisation is exact and case-sensitive.
  */
-function normalizeText(text) {
-    if (typeof text !== "string") return "";
-    return text.normalize("NFC").replace(/\s+/g, " ").trim();
-}
-
 function truncate(text) {
     if (typeof text !== "string") return "";
     return text.length > MAX_ACTUAL_LENGTH ? text.slice(0, MAX_ACTUAL_LENGTH) : text;
@@ -84,7 +80,7 @@ function buildResult(status, outcome, matches, reason, actual) {
     return out;
 }
 
-async function evaluatePathEquals(page, expected, deadline) {
+async function evaluatePathEquals(page, expected, deadline, options) {
     let lastPathname = null;
     let lastReadable = false;
 
@@ -94,6 +90,7 @@ async function evaluatePathEquals(page, expected, deadline) {
             lastReadable = true;
             lastPathname = parsed.pathname;
             if (lastPathname === expected) {
+                reportObserved(options, lastPathname);
                 return buildResult("passed", OUTCOME.PATH_MATCH, 1, "final pathname matched expected value");
             }
         } catch {
@@ -106,10 +103,11 @@ async function evaluatePathEquals(page, expected, deadline) {
     if (!lastReadable) {
         return buildResult("unavailable", OUTCOME.PAGE_URL_UNAVAILABLE, 0, "page url was unavailable or unparseable");
     }
+    reportObserved(options, lastPathname);
     return buildResult("failed", OUTCOME.PATH_MISMATCH, 1, "final pathname did not match expected value", lastPathname);
 }
 
-async function evaluateTextEquals(page, assertion, deadline) {
+async function evaluateTextEquals(page, assertion, deadline, options) {
     const expectedNormalized = normalizeText(assertion.expected);
     const locator = page.locator(assertion.locator);
 
@@ -150,6 +148,7 @@ async function evaluateTextEquals(page, assertion, deadline) {
             const normalized = normalizeText(text);
             lastActual = normalized;
             if (normalized === expectedNormalized) {
+                reportObserved(options, normalized);
                 return buildResult("passed", OUTCOME.TEXT_MATCH, count, "heading text matched expected value");
             }
         }
@@ -164,6 +163,7 @@ async function evaluateTextEquals(page, assertion, deadline) {
     if (lastCount > 1) {
         return buildResult("unavailable", OUTCOME.TARGET_AMBIGUOUS, lastCount, "more than one element matched the locator");
     }
+    reportObserved(options, lastActual);
     return buildResult("failed", OUTCOME.TEXT_MISMATCH, lastCount, "heading text did not match expected value", lastActual);
 }
 
@@ -192,19 +192,33 @@ async function evaluate(page, assertion, options = {}) {
             if (typeof assertion.expected !== "string") {
                 return buildResult("unavailable", OUTCOME.INTERNAL_ERROR, 0, "expected pathname is not usable");
             }
-            return await evaluatePathEquals(page, assertion.expected, deadline);
+            return await evaluatePathEquals(page, assertion.expected, deadline, options);
         }
 
         if (assertion.check === "textEquals") {
             if (typeof assertion.locator !== "string" || typeof assertion.expected !== "string") {
                 return buildResult("unavailable", OUTCOME.INTERNAL_ERROR, 0, "locator/expected is not usable");
             }
-            return await evaluateTextEquals(page, assertion, deadline);
+            return await evaluateTextEquals(page, assertion, deadline, options);
         }
 
         return buildResult("unavailable", OUTCOME.UNSUPPORTED_CHECK, 0, "check type is not supported by this evaluator");
     } catch {
         return buildResult("unavailable", OUTCOME.INTERNAL_ERROR, 0, "unexpected error during evaluation");
+    }
+}
+
+// Opt-in observed side channel (StrictRun/W5a). See DataEvaluator.js's
+// reportObserved for the full contract: off by default, never put into the
+// row this evaluator returns, silently skipped when not representable.
+function reportObserved(options, rawValue) {
+    if (!options || typeof options.onObserved !== "function") return;
+    const value = toObservedValue(rawValue);
+    if (value === undefined) return;
+    try {
+        options.onObserved(value);
+    } catch {
+        /* never let a listener break evaluation */
     }
 }
 

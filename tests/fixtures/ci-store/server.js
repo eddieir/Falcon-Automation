@@ -130,7 +130,7 @@ function createServer(options = {}) {
 
         // Strict-checkout proof: the page always shows 4200; only storage is faulted.
         if (pathname === "/checkout-proof.html") {
-            return sendHtml(res, 200, '<!doctype html><title>checkout</title><input id="total" aria-label="Total in cents" value="4200" readonly><button id="ping" type="button">Ping</button>');
+            return sendHtml(res, 200, '<!doctype html><title>checkout</title><input id="total" aria-label="Total in cents" value="4200" readonly><button id="ping" type="button">Ping</button><h1 id="title">Order  confirmed</h1><p id="money">USD 42.00</p>' + (req.url.includes("late") ? '<script>setTimeout(() => { document.body.insertAdjacentHTML("beforeend", "<b id=error>declined</b>"); }, 700)</script>' : ""));
         }
         if (pathname === "/api/order") return sendJson(res, 200, storedCheckout(state.fault));
 

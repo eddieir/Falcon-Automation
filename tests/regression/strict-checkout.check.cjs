@@ -3,11 +3,13 @@
 // where the page shows 4200 cents and only what was stored is faulted.
 
 const test = require("node:test");
+const crypto = require("node:crypto");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const Render = require("../../src/core/outcome/AllureDecision");
+const StrictTrust = require("../../src/core/outcome/StrictTrust");
 const fixture = require("../fixtures/strict-checkout/project");
 
 const { run } = fixture;
@@ -59,7 +61,7 @@ test("a correct new run can ALLOW and leaves a saved failing record as it was", 
     const p = await project(t);
     await p.fault("wrong-amount");
     await p.strict();
-    const kept = path.join(p.dir, "failing.json");
+    const kept = path.join(p.dir, "reports", "failing.json");
     fs.copyFileSync(p.reportFile, kept);
     const before = fs.readFileSync(kept, "utf8");
     await p.fault(null);
@@ -69,11 +71,123 @@ test("a correct new run can ALLOW and leaves a saved failing record as it was", 
     assert.notStrictEqual(p.report().runId, JSON.parse(before).runId);
 });
 
-test("a passing check whose value cannot be observed holds with exit 3", async (t) => {
-    const p = await project(t, { assertions: [{ id: "path", required: true, check: "pathEquals", locator: "url:pathname", expected: "/checkout-proof.html", provenance: prov }] });
+test("every UI check type reports what it observed", async (t) => {
+    const ui = (id, check, locator, expected) => ({ id, required: true, check, locator, ...(expected === undefined ? {} : { expected }), provenance: prov });
+    const p = await project(t, { assertions: [
+        ui("path", "pathEquals", "url:pathname", "/checkout-proof.html"),
+        ui("title", "textEquals", "#title", "Order confirmed"),
+        ui("value", "valueEquals", "#total", "4200"),
+        ui("buttons", "countEquals", "button", 1),
+        ui("money", "moneyEquals", "#money", { minor: 4200, currency: "USD" }),
+        ui("shown", "visible", "#title"),
+        ui("usable", "enabled", "#ping"),
+        ui("no-error", "absent", "#error"),
+    ] });
     const r = await p.strict();
-    assert.strictEqual(r.code, 3, r.out);
-    assert.strictEqual(p.report().strictDecision.decision, "HOLD");
+    assert.strictEqual(r.code, 0, r.out);
+    assert.strictEqual(p.report().strictDecision.counts.pass, 8, r.out);
+});
+
+test("something that appears after load is not missed", async (t) => {
+    const p = await project(t, { assertions: [{ id: "no-error", required: true, check: "absent", locator: "#error", provenance: prov }] });
+    p.commitPlan({ url: `${p.base}/checkout-proof.html?late=1` });
+    const r = await p.strict();
+    assert.strictEqual(r.code, 1, r.out);
+    assert.strictEqual(p.report().strictDecision.decision, "BLOCK");
+});
+
+test("an unsigned, altered or wrongly keyed expectation is refused", async (t) => {
+    const p = await project(t);
+    const expectFile = path.join(p.dir, "expect.json");
+    const signature = fs.readFileSync(`${expectFile}.sig`, "utf8");
+    const keys = path.dirname(p.key.publicFile);
+    const save = (name, text) => { const f = path.join(keys, name); fs.writeFileSync(f, text); return f; };
+    const other = fixture.operatorKey((fn) => t.after(fn));
+    const rsa = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "pem" });
+    const env = (value) => ({ env: { [StrictTrust.KEY_ENV]: value } });
+    const refused = async (name, opts) => {
+        const r = await p.strict([], opts);
+        assert.strictEqual(r.code, 2, `${name}: ${r.out}`);
+        assert.ok(!fs.existsSync(p.reportFile), name);
+    };
+
+    await refused("no key", env(""));
+    await refused("private key", env(save("private.pem", p.key.privateKey.export({ type: "pkcs8", format: "pem" }))));
+    await refused("rsa key", env(save("rsa.pem", rsa)));
+    await refused("someone else's key", env(other.publicFile));
+    const inTree = path.join(p.dir, "reports", "approval.pub.pem");
+    fs.mkdirSync(path.dirname(inTree), { recursive: true });
+    fs.copyFileSync(p.key.publicFile, inTree);
+    await refused("key inside the repository", env(inTree));
+
+    fs.appendFileSync(expectFile, " ");
+    await refused("altered after signing");
+    p.write();
+    for (const [name, bad] of [["missing", null], ["short", "AAAA"], ["not canonical", ` ${signature}`]]) {
+        if (bad === null) fs.rmSync(`${expectFile}.sig`);
+        else fs.writeFileSync(`${expectFile}.sig`, bad);
+        await refused(`${name} signature`);
+    }
+});
+
+test("uncommitted or unexpected files are refused", async (t) => {
+    const p = await project(t);
+    const at = (name) => path.join(p.dir, name);
+    const refused = async (name, undo) => {
+        const r = await p.strict();
+        assert.strictEqual(r.code, 2, `${name}: ${r.out}`);
+        undo();
+    };
+    const planText = fs.readFileSync(at("plan.json"), "utf8");
+    fs.appendFileSync(at("plan.json"), " ");
+    await refused("tracked change", () => fs.writeFileSync(at("plan.json"), planText));
+    for (const name of ["helper.js", "with space.js", "reports-evil.js"]) {
+        fs.writeFileSync(at(name), "");
+        await refused(name, () => fs.rmSync(at(name)));
+    }
+    fs.appendFileSync(at(".git/info/exclude"), ".env\nnode_modules/\n");
+    fs.writeFileSync(at(".env"), "BASE_URL=\n");
+    await refused("ignored .env", () => fs.rmSync(at(".env")));
+    for (const flag of ["--skip-worktree", "--assume-unchanged"]) {
+        p.git("update-index", flag, "plan.json");
+        fs.appendFileSync(at("plan.json"), " ");
+        await refused(flag, () => {
+            fs.writeFileSync(at("plan.json"), planText);
+            p.git("update-index", flag.replace("--", "--no-"), "plan.json");
+        });
+    }
+    // Naming a folder as the store exempts only the store's own files in it.
+    fs.mkdirSync(at("src"), { recursive: true });
+    fs.writeFileSync(at("src/planted"), "");
+    const asStore = await p.strict([`--store-root=${at("src")}`]);
+    assert.strictEqual(asStore.code, 2, asStore.out);
+    fs.rmSync(at("src"), { recursive: true });
+    fs.appendFileSync(at(".git/info/exclude"), "data/\n");
+    for (const nested of ["src/node_modules", "src/data"]) {
+        fs.mkdirSync(at(nested), { recursive: true });
+        fs.writeFileSync(at(`${nested}/x.js`), "");
+        await refused(`nested ${nested}`, () => fs.rmSync(at("src"), { recursive: true }));
+    }
+    // A repository-planted fsmonitor hook must not run.
+    const marker = at("reports/hook-ran");
+    fs.mkdirSync(at("reports"), { recursive: true });
+    p.git("config", "core.fsmonitor", `touch '${marker}'`);
+    fs.mkdirSync(at("node_modules"), { recursive: true });
+    fs.writeFileSync(at("node_modules/dep.js"), "");
+    const r = await p.strict();
+    assert.strictEqual(r.code, 0, `ignored dependencies are fine: ${r.out}`);
+    assert.ok(!fs.existsSync(marker));
+});
+
+test("a strict run leaves no history behind", async (t) => {
+    const p = await project(t);
+    const state = path.join(__dirname, "..", "..", "data");
+    const snapshot = () => ["flakiness.json", "run_history.json"].map((f) => {
+        try { return fs.readFileSync(path.join(state, f), "utf8"); } catch { return null; }
+    });
+    const before = snapshot();
+    assert.strictEqual((await p.strict([], { env: { FALCON_RUN_HISTORY: "on" } })).code, 0);
+    assert.deepStrictEqual(snapshot(), before);
 });
 
 test("refused inputs are non-green and leave no earlier report behind", async (t) => {
@@ -126,7 +240,7 @@ test("a strict report and terminal carry no raw error text", async (t) => {
         { scenarios: [{ action: "click", locator: "#gone-7731", description: "Open" }, plan.scenarios[1]] },
         { url: "http://127.0.0.1:1/" },
     ]) {
-        fs.writeFileSync(path.join(p.dir, "plan.json"), JSON.stringify({ ...plan, ...changed }));
+        p.commitPlan(changed);
         const r = await p.strict();
         assert.strictEqual(r.code, 1, r.out);
         assert.doesNotMatch(r.out + fs.readFileSync(p.reportFile, "utf8"), /Call log|waiting for|ERR_[A-Z_]+|#gone-7731.*Timeout/);
@@ -143,8 +257,7 @@ test("a killed run leaves no report", async (t) => {
 
 test("an unreachable page is non-green and the decision is not ALLOW", async (t) => {
     const p = await project(t);
-    const plan = JSON.parse(fs.readFileSync(path.join(p.dir, "plan.json"), "utf8"));
-    fs.writeFileSync(path.join(p.dir, "plan.json"), JSON.stringify({ ...plan, url: "http://127.0.0.1:1/" }));
+    p.commitPlan({ url: "http://127.0.0.1:1/" });
     const r = await p.strict();
     assert.strictEqual(r.code, 1, r.out);
     assert.strictEqual(p.report().strictDecision.decision, "BLOCK");

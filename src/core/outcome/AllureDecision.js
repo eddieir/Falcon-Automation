@@ -12,7 +12,11 @@
 const DECISIONS = Object.freeze(["ALLOW", "HOLD", "BLOCK"]);
 const LEVELS = Object.freeze(["BUSINESS_VERIFIED", "INTERACTION_ONLY", "UNVERIFIED", "FAILED"]);
 const COUNTS = Object.freeze(["required", "pass", "fail", "inconclusive", "refused", "notTested"]);
-const UNAVAILABLE = "Release decision: unavailable";
+const UNAVAILABLE = "Release decision: unavailable (treat as not allowed and run the check again)";
+const NEXT = Object.freeze({
+    HOLD: 'Next: do not release yet. There is not enough proof; look up the codes under "What to do" in the strict verification guide, fix and run again.',
+    BLOCK: 'Next: do not release. Something was wrong or forbidden; look up the codes under "What to do" in the strict verification guide.',
+});
 
 function renderBlock(verification, decided) {
     const assertions = (verification && verification.assertions) || {};
@@ -40,7 +44,8 @@ function lines(block) {
     return [
         `Release decision: ${block.decision}${block.reasons.length ? ` (${block.reasons.join(", ")})` : ""}`,
         `Verification level: ${block.level}`,
-        `Required assertions: ${c.required} (passed ${c.pass}, failed ${c.fail}, inconclusive ${c.inconclusive}, refused ${c.refused}, not tested ${c.notTested})`,
+        `Required assertions: ${c.required} (passed ${c.pass}, failed ${c.fail}, could not be checked ${c.inconclusive}, refused ${c.refused}, not tested ${c.notTested})`,
+        ...(NEXT[block.decision] ? [NEXT[block.decision]] : []),
     ];
 }
 

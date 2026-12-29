@@ -6,6 +6,7 @@ const AIHealer = require("./AIHealer/AIHealer");
 const HealingReport = require("./AIHealer/HealingReport");
 const AdaptiveRetry = require("./AIHealer/AdaptiveRetry");
 const FlakinessTracker = require("./FlakinessTracker");
+const STRICT_QUIET_MS = 1500;
 const InteractionPolicy = require("./InteractionPolicy");
 const NavigationEvaluator = require("./outcome/NavigationEvaluator");
 const DataEvaluator = require("./outcome/DataEvaluator");
@@ -200,6 +201,11 @@ class TestRunner {
         }
     }
 
+    /** Strict runs judge one build and leave no history behind. */
+    recordFlakiness(sample) {
+        if (!this.strict) FlakinessTracker.record(sample);
+    }
+
     /**
      * `expect` — a read-only check. It never goes through AIHealer: a wrong
      * expectation is a finding, not a broken locator, and must not be "healed".
@@ -307,6 +313,14 @@ class TestRunner {
             return;
         }
 
+        // A strict read waits for the page to go quiet: "absent", a zero count or a
+        // heading read too early would pass just before the page says otherwise.
+        // shortcut: a change later than this window is not seen.
+        const readsPage = binding.contract.assertions.some((a) => !BackendEvaluator.SUPPORTED.includes(a.check) && !AccessEvaluator.SUPPORTED.includes(a.check));
+        if (this.strict && this.page && readsPage) {
+            await this.page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+            await this.page.waitForTimeout(STRICT_QUIET_MS).catch(() => {});
+        }
         for (const a of binding.contract.assertions) {
             const assertionStart = Date.now();
             const timeoutMs = a.timeoutMs !== undefined ? a.timeoutMs : this.verifyTimeoutMs;
@@ -328,13 +342,13 @@ class TestRunner {
                 if (isBackend) {
                     r = await BackendEvaluator.evaluate(a, { ...observeOptions, baseDir: this.baseDir });
                 } else if (isAccess) {
-                    r = await AccessEvaluator.evaluate(a, { ...options, identities: this.identities });
+                    r = await AccessEvaluator.evaluate(a, { ...observeOptions, identities: this.identities });
                 } else if (isPermission) {
-                    r = await PermissionEvaluator.evaluate(this.page, a, options);
+                    r = await PermissionEvaluator.evaluate(this.page, a, observeOptions);
                 } else if (isData) {
                     r = await DataEvaluator.evaluate(this.page, a, observeOptions);
                 } else {
-                    r = await NavigationEvaluator.evaluate(this.page, a, options);
+                    r = await NavigationEvaluator.evaluate(this.page, a, observeOptions);
                 }
             } catch (error) {
                 // A backend or access check never surfaces `error.message`: it can
@@ -491,7 +505,7 @@ class TestRunner {
                     duration,
                     ...(this.strict && this.healer._lastHealed ? { healed: true } : {}),
                 });
-                FlakinessTracker.record({
+                this.recordFlakiness({
                     url: this.testPlan.url,
                     action: scenario.action,
                     locator: scenario.locator,
@@ -526,7 +540,7 @@ class TestRunner {
                     // failure and never conflated with "skipped" (a genuinely
                     // unknown action, handled earlier in this method).
                     const outcome = error.code === "TARGET_UNAVAILABLE" ? "unavailable" : null;
-                    FlakinessTracker.record({
+                    this.recordFlakiness({
                         url: this.testPlan.url,
                         action: scenario.action,
                         locator: scenario.locator,

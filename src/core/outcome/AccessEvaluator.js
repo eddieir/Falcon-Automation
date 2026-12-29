@@ -47,6 +47,7 @@
  * `evaluate` never throws; unexpected errors resolve to `unavailable`.
  */
 
+const { toObservedValue } = require("./ObservedToken");
 const LocalSource = require("./LocalSource");
 const { settle } = require("./DataEvaluator");
 
@@ -168,6 +169,7 @@ async function readOnce(assertion, options, deadline) {
         return result("unavailable", OUTCOME.STATUS_INCONCLUSIVE, 0);
     }
 
+    options.seen(observed);
     if (observed === assertion.expected) return result("passed", OUTCOME.ACCESS_AS_EXPECTED, 1);
     if (assertion.expected === "denied") return result("failed", OUTCOME.ACCESS_GRANTED_UNEXPECTEDLY, 1);
     return result("failed", OUTCOME.ACCESS_DENIED_UNEXPECTEDLY, 1);
@@ -191,11 +193,28 @@ async function evaluate(assertion, options = {}) {
         }
 
         const deadline = Date.now() + clampTimeout(options.timeoutMs);
-        const read = () => readOnce(assertion, options, deadline);
+        let observed;
+        const reader = { identities: options.identities, seen: (value) => { observed = value; } };
+        const read = () => { observed = undefined; return readOnce(assertion, reader, deadline); };
         const r = await settle(read, deadline);
+        if (observed !== undefined) reportObserved(options, observed);
         return r || result("unavailable", OUTCOME.INTERNAL_ERROR, 0);
     } catch {
         return result("unavailable", OUTCOME.INTERNAL_ERROR, 0);
+    }
+}
+
+// Opt-in observed side channel (StrictRun/W5a). See DataEvaluator.js's
+// reportObserved for the full contract: off by default, never put into the
+// row this evaluator returns, silently skipped when not representable.
+function reportObserved(options, rawValue) {
+    if (!options || typeof options.onObserved !== "function") return;
+    const value = toObservedValue(rawValue);
+    if (value === undefined) return;
+    try {
+        options.onObserved(value);
+    } catch {
+        /* never let a listener break evaluation */
     }
 }
 

@@ -46,6 +46,8 @@ jobs:
       - run: node scripts/playwright/verify-pin.js
       - run: npm run test:coverage
       - run: npm run test:browser
+      - name: Strict checkout proof
+        run: node scripts/ci/run-strict-proof.js
       # Stages a known, minimal allowlist of reports/ before upload (card
       # B3): canary state, raw traces, request bodies and secret-named files
       # are never staged or logged, and the test step's own exit code above

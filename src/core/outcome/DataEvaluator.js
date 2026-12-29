@@ -209,7 +209,7 @@ async function readValueOnce(page, a, options) {
         return result("unavailable", OUTCOME.UNSUPPORTED_ELEMENT, 1);
     }
     if (info.value === null) return result("unavailable", OUTCOME.READ_FAILED, 1);
-    reportObserved(options, info.value);
+    options.seen(info.value);
     return info.value === a.expected
         ? result("passed", OUTCOME.VALUE_MATCH, 1)
         : result("failed", OUTCOME.VALUE_MISMATCH, 1);
@@ -222,13 +222,13 @@ async function readCountOnce(page, a, options) {
     } catch {
         return result("unavailable", OUTCOME.READ_FAILED, 0);
     }
-    reportObserved(options, count);
+    options.seen(count);
     return count === a.expected
         ? result("passed", OUTCOME.COUNT_MATCH, count)
         : result("failed", OUTCOME.COUNT_MISMATCH, count);
 }
 
-async function readMoneyOnce(page, a) {
+async function readMoneyOnce(page, a, options) {
     const t = await readSingle(page, a.locator);
     if (t.fail) return t.fail;
     let text;
@@ -239,6 +239,7 @@ async function readMoneyOnce(page, a) {
     }
     const parsed = parseMoney(text);
     if (parsed.minor === undefined) return result("unavailable", parsed.outcome, 1);
+    options.seen(`${parsed.currency}:${parsed.minor}`);
     if (parsed.currency !== a.expected.currency) return result("failed", OUTCOME.CURRENCY_MISMATCH, 1);
     return parsed.minor === BigInt(a.expected.minor)
         ? result("passed", OUTCOME.MONEY_MATCH, 1)
@@ -288,11 +289,16 @@ async function evaluate(page, assertion, options = {}) {
         }
         if (!expectedUsable(assertion)) return result("unavailable", OUTCOME.INVALID_EXPECTED, 0);
         const deadline = Date.now() + clampTimeout(options && options.timeoutMs);
-        const read =
-            assertion.check === "valueEquals" ? () => readValueOnce(page, assertion, options)
-            : assertion.check === "countEquals" ? () => readCountOnce(page, assertion, options)
-            : () => readMoneyOnce(page, assertion);
-        return await settle(read, deadline);
+        const once =
+            assertion.check === "valueEquals" ? readValueOnce
+            : assertion.check === "countEquals" ? readCountOnce
+            : readMoneyOnce;
+        // Only the settled reading is reported: a value still loading is not a second observation.
+        let observed;
+        const reader = { seen: (value) => { observed = value; } };
+        const r = await settle(() => { observed = undefined; return once(page, assertion, reader); }, deadline);
+        if (observed !== undefined) reportObserved(options, observed);
+        return r;
     } catch {
         return result("unavailable", OUTCOME.INTERNAL_ERROR, 0);
     }

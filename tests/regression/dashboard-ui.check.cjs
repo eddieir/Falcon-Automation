@@ -182,7 +182,7 @@ test("dashboard shows the release decision as sent, and unavailable otherwise", 
   handlers.event({ name: "releaseDecision", payload: { decision: "BLOCK", level: "FAILED", reasons: ["ASSERTION_FAILED"], counts }, timestamp: Date.now() });
   assert.match(nodes.get("release-decision").textContent, /^Release decision: BLOCK \(ASSERTION_FAILED\)/);
   handlers.event({ name: "releaseDecision", payload: { decision: "ALLOW" }, timestamp: Date.now() });
-  assert.equal(nodes.get("release-decision").textContent, "Release decision: unavailable");
+  assert.equal(nodes.get("release-decision").textContent, "Release decision: unavailable (treat as not allowed and run the check again)");
   handlers.replay([]);
   assert.equal(nodes.get("release-decision").textContent, "");
 });

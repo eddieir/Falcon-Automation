@@ -98,7 +98,7 @@ const historyLedgerOptions = () => {
 const recordRun = async ({ incomplete, report, coverage, repeat, startedAt }) => {
     try {
         const { RunLedger } = require("./src/core/history/RunLedger");
-        if (!RunLedger.isEnabled(process.env)) return;
+        if (!RunLedger.isEnabled(process.env) || process.argv.includes("--require-verified")) return;
         const ledgerOptions = historyLedgerOptions();
         const { buildRunRecord } = require("./src/core/history/RunRecord");
         const { getGitInfo } = require("./src/core/history/GitInfo");

@@ -25,7 +25,8 @@
 const ExecutionBinding = require("./ExecutionBinding");
 const RM = require("./ReleaseManifest");
 const RD = require("./ReleaseDecision");
-const { isSafeInt, isToken, toObservedValue } = require("./ObservedToken");
+const { isDeepStrictEqual } = require("node:util");
+const { isSafeInt, isToken, expectedToken } = require("./ObservedToken");
 
 const MAX_FILE_BYTES = 256 * 1024;
 
@@ -133,7 +134,7 @@ function prepare({ input, fileText, binding, commit, runId } = {}) {
         const givenById = new Map(given.map((a) => [a && a.id, a]));
         for (const a of bound) {
             const g = givenById.get(a.id);
-            if (!g || g.expected !== a.expected || g.mandatory !== a.required) {
+            if (!g || !isDeepStrictEqual(g.expected, a.expected) || g.mandatory !== a.required) {
                 return { ok: false, code: PREPARE_CODES.ASSERTION_MISMATCH };
             }
         }
@@ -162,7 +163,8 @@ function prepare({ input, fileText, binding, commit, runId } = {}) {
                 contract: journey.contract,
                 proposalRevision: journey.proposalRevision,
                 shard: 1,
-                assertions: given.map((a) => ({ id: a.id, mandatory: a.mandatory, expected: toObservedValue(a.expected) })),
+                // From the contract, checked equal to the file above: the token depends on the check type.
+                assertions: bound.map((a) => ({ id: a.id, mandatory: a.required, expected: expectedToken(a.check, a.expected) })),
             }],
             forbiddenEffects: effectsInput.map((e) => ({ id: e.id })),
         };

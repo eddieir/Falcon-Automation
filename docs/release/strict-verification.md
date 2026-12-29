@@ -22,7 +22,9 @@ You need three things:
 1. A saved plan bound to a contract that has been proposed and approved.
 2. An expectation file that **you** write. Falcon never generates it: a list it
    produced itself could not catch a requirement that went missing.
-3. A git checkout. The expectation names the commit, and it must be `HEAD`.
+3. A git checkout with nothing uncommitted. The expectation names the commit,
+   and it must be `HEAD`.
+4. A signature of that file made with your own Ed25519 key.
 
 ```json
 {
@@ -46,6 +48,47 @@ You need three things:
 The assertions must be exactly those of the approved contract. A forbidden
 effect names one of its `countEquals` or `backendCountEquals` assertions.
 
+### Signing the expectation
+
+Make a key pair once. Keep the private key somewhere Falcon and the code under
+test cannot reach, and give runs only the public key.
+
+```bash
+node -e 'const c=require("crypto"),fs=require("fs");const k=c.generateKeyPairSync("ed25519");fs.writeFileSync("approval.key.pem",k.privateKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});fs.writeFileSync("approval.pub.pem",k.publicKey.export({type:"spki",format:"pem"}))'
+```
+
+Sign after every edit of the expectation:
+
+```bash
+node -e 'const c=require("crypto"),fs=require("fs");const [f,key]=process.argv.slice(1);fs.writeFileSync(f+".sig",c.sign(null,Buffer.concat([Buffer.from("falcon-expectation-v1\0"),fs.readFileSync(f)]),fs.readFileSync(key,"utf8")).toString("base64"))' expect.json ~/keys/approval.key.pem
+```
+
+Set `FALCON_APPROVAL_PUBLIC_KEY` to the path of the public key. It must be
+outside the repository being judged. To rotate or revoke a key, replace the
+public key: an expectation signed with the old one is then refused. An old
+signature stays valid for its own commit while the same public key is in use.
+
+### The working tree
+
+Tracked changes and unknown files refuse the run, ignored ones such as `.env`
+included, and so do files marked assume-unchanged or skip-worktree. Excepted:
+
+- the expectation and its `.sig`, and `reports/`;
+- the contract store's own `<journey>/events.jsonl` files (`--store-root`, or
+  the default store);
+- ignored output folders (`reports`, `data`, `allure-results`, `allure-report`,
+  `test-results`, `playwright-report`) at the repository root or the folder you
+  run from;
+- ignored `node_modules` at the root or next to a committed `package.json`.
+
+The plan must be a committed file.
+
+### Checking the run from CI
+
+`node scripts/ci/verify-current-run.js --plan=... --expectation=...` (in this
+repository) starts the strict run and accepts it only if that run wrote an
+ALLOW report of its own.
+
 | Exit | Meaning |
 |---|---|
 | 0 | ALLOW |
@@ -64,6 +107,21 @@ report, on the dashboard and, when `GITHUB_STEP_SUMMARY` is set, in the CI job
 summary. A Playwright test can attach it with
 `AllureDecision.attach(testInfo, report)`.
 
+## What to do
+
+| Code | Meaning | Next step |
+|---|---|---|
+| `WRONG_VALUE` | A required value did not match. | Do not release. Fix the application, run again. |
+| `FORBIDDEN_EFFECT` | Something that must not happen did. | Do not release. Find what produced it. |
+| `NATIVE_FAILURE` | The run itself failed. | Read the failing step. |
+| `INCOMPLETE_EVIDENCE` | A required check was not observed. | Make sure its target exists and loads in time. |
+| `HEALED_STEP` | A selector needed healing. | Update the selector, commit, sign again. |
+| `QUARANTINED_REQUIRED` | A step is quarantined. | Fix the flaky step and lift the quarantine. |
+| `INCONCLUSIVE` | A step was skipped or a check could not run. | Read the skipped or unavailable row. |
+| `CHANGED_EXPECTATION` | The expectation changed during the run. | Restore it, sign, run again. |
+| `STALE_APPROVAL`, `APPROVAL_UNPROVEN` | The contract approval does not cover this run. | Approve the contract again. |
+| `CONFLICTING_EVENT`, `UNKNOWN_EVIDENCE`, `BAD_REPORT_IDENTITY`, `UNSUPPORTED_VERSION`, `NO_CURRENT_REPORT`, `NO_REQUIRED_ASSERTIONS`, `NO_TESTS_RUN`, `MISSING_SHARD` | The evidence does not fit this run. | Run again from a clean checkout; check the expectation. |
+
 ## Limits of a strict run
 
 - One saved plan, one journey, once. `--workers`, `--shard`, `--repeat`,
@@ -71,12 +129,17 @@ summary. A Playwright test can attach it with
 - A quarantined or skipped step anywhere in the plan ends in HOLD at best.
 - An optional assertion that fails does not block; only mandatory ones do.
 - The report leaves out the expected and actual values of check steps.
+- A strict run saves no flakiness state and no run history.
+- Before reading the page, a strict run waits for the network to go quiet and
+  then 1.5 seconds. A check is still a reading at one moment: a change that
+  happens later is not seen.
 - Healing is off. A selector that no longer matches fails the step, and nothing
   is added to locator memory.
-- ALLOW needs an observed value for every mandatory assertion. Form values,
-  counts and `backend:state` checks report one. Other checks, such as
-  `moneyEquals`, `textEquals` or `pathEquals`, do not yet, so a contract that
-  requires one ends in HOLD. So does a value that changes while it is read.
+- ALLOW needs an observed value for every mandatory assertion. A check that
+  could not read its target, or one read twice with different results, ends in
+  HOLD.
+- In the expectation, `expected` is copied from the contract. Permission checks
+  (`visible`, `enabled`, `disabled`, `absent`) have none; leave it out.
 
 ## Concepts
 

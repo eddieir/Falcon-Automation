@@ -41,7 +41,7 @@ test("an absent or malformed block is unavailable everywhere, never ALLOW", () =
 });
 
 test("the status region is announced to screen readers and reachable without a pointer", () => {
-    assert.match(html, /id="release-decision" role="status" aria-live="polite" aria-label="Release decision"/);
+    assert.match(html, /id="release-decision" tabindex="0" role="status" aria-live="polite" aria-label="Release decision"/);
 });
 
 test("the Allure attachment carries the same lines", async () => {

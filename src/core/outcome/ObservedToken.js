@@ -37,6 +37,7 @@ function hashText(text) {
  */
 function toObservedValue(raw) {
     try {
+        if (raw === null) return "null";
         if (isSafeInt(raw)) return raw;
         if (typeof raw === "boolean") return raw ? "true" : "false";
         if (isToken(raw)) return raw;
@@ -47,4 +48,21 @@ function toObservedValue(raw) {
     }
 }
 
-module.exports = { TOKEN_RE, isSafeInt, isToken, hashText, toObservedValue };
+/** Heading text as `textEquals` compares it. */
+function normalizeText(text) {
+    if (typeof text !== "string") return "";
+    return text.normalize("NFC").replace(/\s+/g, " ").trim();
+}
+
+const PERMISSION_CHECKS = ["visible", "enabled", "disabled", "absent"];
+
+/** The token an approved `expected` must be matched against, per check type. */
+function expectedToken(check, expected) {
+    // Permission checks carry no `expected`: the claim is that the condition holds.
+    if (PERMISSION_CHECKS.includes(check)) return "true";
+    if (check === "moneyEquals" && expected) return `${expected.currency}:${expected.minor}`;
+    if (check === "textEquals") return toObservedValue(normalizeText(expected));
+    return toObservedValue(expected);
+}
+
+module.exports = { TOKEN_RE, isSafeInt, isToken, hashText, toObservedValue, expectedToken, normalizeText };

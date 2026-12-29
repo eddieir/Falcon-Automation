@@ -8,12 +8,25 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
+const crypto = require("node:crypto");
 
 const Contract = require("../../../src/core/outcome/Contract");
 const { createServer } = require("../ci-store/server");
+const StrictTrust = require("../../../src/core/outcome/StrictTrust");
 
 const FALCON = path.join(__dirname, "..", "..", "..", "falcon.js");
 const prov = { source: "spec", ref: "strict:checkout" };
+
+/** The operator's key pair: the public half sits outside the project being judged. */
+function operatorKey(cleanup) {
+    const keys = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-key-"));
+    cleanup(() => fs.rmSync(keys, { recursive: true, force: true }));
+    const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+    const publicFile = path.join(keys, "approval.pub.pem");
+    fs.writeFileSync(publicFile, publicKey.export({ type: "spki", format: "pem" }));
+    const sign = (file) => fs.writeFileSync(`${file}.sig`, crypto.sign(null, Buffer.concat([StrictTrust.CONTEXT, fs.readFileSync(file)]), privateKey).toString("base64"));
+    return { publicFile, privateKey, sign };
+}
 
 let server, base;
 async function startStore() {
@@ -25,7 +38,7 @@ function stopStore() { server.closeAllConnections(); server.close(); }
 
 function run(args, cwd, { killAfter, env = {} } = {}) {
     return new Promise((resolve) => {
-        const child = spawn(process.execPath, [FALCON, ...args], { cwd, env: { ...process.env, CI: "1", FALCON_RUN_HISTORY: "off", OPENAI_API_KEY: "", ...env } });
+        const child = spawn(process.execPath, [FALCON, ...args], { cwd, env: { ...process.env, CI: "1", GITHUB_STEP_SUMMARY: "", FALCON_RUN_HISTORY: "off", OPENAI_API_KEY: "", ...env } });
         let out = "";
         const take = (d) => {
             out += d;
@@ -82,16 +95,32 @@ async function project(cleanup, { assertions = DEFAULT_ASSERTIONS(), approve = t
         }],
         forbiddenEffects: assertions.some((a) => a.id === "no-payment") ? [{ id: "no-payment" }] : [],
     };
-    const write = (patch = {}) => fs.writeFileSync(path.join(dir, "expect.json"), JSON.stringify({ ...expectation, ...patch }));
+    git("add", "contract.json", "plan.json");
+    git("commit", "-q", "-m", "plan and contract");
+    expectation.commit = git("rev-parse", "HEAD");
+    const key = operatorKey(cleanup);
+    const expectFile = path.join(dir, "expect.json");
+    const write = (patch = {}) => {
+        fs.writeFileSync(expectFile, JSON.stringify({ ...expectation, ...patch }));
+        key.sign(expectFile);
+    };
     write();
     const reportFile = path.join(dir, "reports", "test-report.json");
     return {
-        dir, base, write, reportFile, expected: expectation,
-        strict: (extra = [], opts) => run(["--plan=plan.json", "--require-verified", "--expectation=expect.json", "--no-dashboard", store, ...extra], dir, opts),
+        dir, base, write, reportFile, expected: expectation, key, git,
+        strict: (extra = [], opts = {}) => run(["--plan=plan.json", "--require-verified", "--expectation=expect.json", "--no-dashboard", store, ...extra], dir, { ...opts, env: { [StrictTrust.KEY_ENV]: key.publicFile, ...opts.env } }),
         legacy: () => run(["--plan=plan.json", "--no-dashboard", store], dir),
         report: () => JSON.parse(fs.readFileSync(reportFile, "utf8")),
+        /** A different plan is only judged once it is committed and signed for. */
+        commitPlan: (patch) => {
+            const file = path.join(dir, "plan.json");
+            fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), ...patch }));
+            git("commit", "-q", "-am", "plan");
+            expectation.commit = git("rev-parse", "HEAD");
+            write();
+        },
         fault: (type) => fetch(`${base}/__fault`, { method: "POST", body: JSON.stringify({ type }) }),
     };
 }
 
-module.exports = { project, run, startStore, stopStore };
+module.exports = { project, run, operatorKey, startStore, stopStore };
