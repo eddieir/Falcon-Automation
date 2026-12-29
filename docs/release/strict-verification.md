@@ -8,16 +8,32 @@ It is off unless you ask for it with `--require-verified`. Without the flag,
 output, report and exit codes are unchanged.
 
 ```bash
-falcon --plan=checkout.plan.json --require-verified --expectation=expect.json
+falcon --plan=plan.json --require-verified --expectation=expect.json
 ```
+
+Strict mode is not in a published release yet (1.2.2 does not have it).
 
 Code: `src/core/outcome/ReleaseManifest.js` (expectation and records),
 `ReleaseDecision.js` (`evaluate`, which returns the verdict), `StrictRun.js`
 and `StrictCli.js` (what the command line adds around them).
 
+## Install Falcon outside the repository
+
+A strict run refuses a Falcon that is installed inside the repository it judges,
+so the quick start's `npm install --save-dev` does not work here. Install it
+globally, with a matching Playwright and browser:
+
+```bash
+npm install -g falcon-automation playwright@1.66
+playwright install chromium
+```
+
+Set options as environment variables, not in a `.env` file: the run refuses a
+folder that holds one.
+
 ## Running it
 
-You need three things:
+You need four things:
 
 1. A saved plan bound to a contract that has been proposed and approved.
 2. An expectation file that **you** write. Falcon never generates it: a list it
@@ -25,6 +41,52 @@ You need three things:
 3. A git checkout with nothing uncommitted. The expectation names the commit,
    and it must be `HEAD`.
 4. A signature of that file made with your own Ed25519 key.
+
+### Approving the contract
+
+The contract says what the journey must prove. Save it as `contract.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "journeyId": "checkout",
+  "requirementId": "CHECKOUT-1",
+  "revision": 1,
+  "assertions": [
+    { "id": "shown-total", "required": true, "check": "valueEquals", "locator": "#total",
+      "expected": "4200", "provenance": { "source": "spec", "ref": "CHECKOUT-1" } }
+  ]
+}
+```
+
+Create a plan with `falcon --url=<page> --single-page --save-plan=plan.json`,
+then add these to it. The assertions are checked at the `verify` step, which goes
+at the end of `scenarios`:
+
+```json
+"journey": true,
+"contract": "contract.json",
+"journeyId": "checkout",
+"scenarios": [ ...the saved steps..., { "action": "verify", "description": "Verify" } ]
+```
+
+Record and approve the contract:
+
+```bash
+falcon --contract-propose=contract.json
+falcon --contract-approve=contract.json
+```
+
+Both print the digest; `propose` also prints the revision. `approve` shows the
+assertions and asks you to type the digest. In a script, pass
+`--confirm-digest=sha256:...` instead. In the expectation, `contract` is that
+digest and `proposalRevision` is that revision.
+
+Commit `contract.json` and `plan.json` before you write the expectation.
+Approvals are kept in `data/outcome-approvals` in the folder you run from, so add
+`data/` and `reports/` to `.gitignore`. A run on another machine needs the same
+store: pass `--store-root=<absolute path>` to the approve commands and to the
+run.
 
 ```json
 {
@@ -46,6 +108,9 @@ You need three things:
   "forbiddenEffects": [{ "id": "no-payment" }]
 }
 ```
+
+`role` is a name you choose for the user the journey runs as. The example's
+`stored-cents` and `no-payment` stand for backend checks in your contract.
 
 `expiresAt` is required and at most 7 days ahead, so an old signature stops
 working by itself. Until then it can be used again on the same commit: every

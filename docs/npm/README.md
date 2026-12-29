@@ -44,7 +44,7 @@ npx playwright install chromium
 npx falcon-automation --url=https://staging.example.com --max-pages=5
 ```
 
-Run it against a local, staging or disposable environment, not production. Falcon writes `reports/` and `data/` to the folder you run it in, so add both to your `.gitignore`. Settings can go in a `.env` file there.
+Run it against a local, staging or disposable environment, not production. Falcon writes `reports/` and `data/` to the folder you run it in, so add both to your `.gitignore`. Settings can go in a `.env` file there, except for a strict run (see below).
 
 ## Safe by default
 
@@ -69,7 +69,7 @@ After a run, the CLI prints a `Business verification — <level> · N required a
 
 `PASSED` alone does not mean a business outcome was checked. Check the verification level and the required assertion count.
 
-To gate a release, add `--require-verified --expectation=<file>` to a saved-plan run. It ends in `ALLOW` (exit 0), `HOLD` (3) or `BLOCK` (4), using an expectation file you write and sign. It needs a checkout matching the commit, an expiry in the file and `FALCON_APPROVAL_PUBLIC_KEY`. See [strict verification](https://github.com/eddieir/Falcon-Automation/blob/main/docs/release/strict-verification.md) for the file format, signing and limits.
+To gate a release, add `--require-verified --expectation=<file>` to a saved-plan run. It ends in `ALLOW` (exit 0), `HOLD` (3) or `BLOCK` (4), using an expectation file you write and sign. It needs Falcon installed outside the repository (not the `--save-dev` install above), an approved contract, a checkout matching the commit with no `.env` file, an expiry in the file and `FALCON_APPROVAL_PUBLIC_KEY`. See [strict verification](https://github.com/eddieir/Falcon-Automation/blob/main/docs/release/strict-verification.md) for the file format, signing and limits.
 
 ## Common options
 
