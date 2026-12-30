@@ -59,19 +59,26 @@ test("a range clause with no comparator is ignored", () => {
 });
 
 test("preflight reports the browser only when its binary exists", async (t) => {
-    const exe = (p) => `module.exports = { chromium: { executablePath: () => ${JSON.stringify(p)} } };`;
-    const there = await inDir(t, fakePlaywright(t, { version: "1.65.0" }, exe(__filename)));
+    // The fake reads its path from a file, so no value is ever pasted into code.
+    const exe = `const at = require("path").join(__dirname, "exe.txt");
+        module.exports = { chromium: { executablePath: () => require("fs").readFileSync(at, "utf8") } };`;
+    const withExe = (version, binary) => {
+        const dir = fakePlaywright(t, { version }, exe);
+        fs.writeFileSync(path.join(dir, "node_modules", "playwright", "exe.txt"), binary);
+        return dir;
+    };
+    const there = await inDir(t, withExe("1.65.0", __filename));
     assert.strictEqual(line(there, "browser"), "browser installed: yes");
     assert.strictEqual(line(there, "playwright"), "playwright peer: ok");
     assert.ok(!there.lines.some((l) => l.includes("next step")));
-    const gone = await inDir(t, fakePlaywright(t, { version: "1.65.0" }, exe("/no/such/binary")));
+    const gone = await inDir(t, withExe("1.65.0", "/no/such/binary"));
     assert.strictEqual(line(gone, "browser"), "browser installed: no");
     assert.match(line(gone, "next step"), /playwright install chromium/);
     const bare = await inDir(t, fakePlaywright(t, { version: 165 }, "module.exports = {};"));
     assert.strictEqual(line(bare, "browser"), "browser installed: no");
     assert.strictEqual(line(bare, "playwright"), "playwright peer: not installed");
     assert.match(line(bare, "next step"), /npm install playwright/);
-    const old = await inDir(t, fakePlaywright(t, { version: "1.0.0" }, exe(__filename)));
+    const old = await inDir(t, withExe("1.0.0", __filename));
     assert.match(line(old, "next step"), /npm install playwright/);
 });
 

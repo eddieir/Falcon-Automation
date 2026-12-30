@@ -45,6 +45,8 @@ Strict verification is opt-in, so no existing run changes unless you pass `--req
 - A failed erase or compaction no longer leaves a temporary copy of the ledger behind.
 - Cancelling the local pipeline or scenario runner now stops the test command it started.
 - A contradictory result (ALLOW on a failed run) is shown as unavailable, never as ALLOW.
+- A CI evidence export now fails when a required file was not staged, or when a staged file has the manifest's name. Exclude patterns ignore case.
+- The publish check reports an unreadable candidate or approval record with a reason code instead of crashing.
 
 ### Security
 
@@ -53,6 +55,7 @@ Strict verification is opt-in, so no existing run changes unless you pass `--req
 - The publish workflow packs once, tests that tarball and publishes it only when its `sha512` matches a reviewed entry in `release/approved-candidates.json`. The publish job is the only job with `id-token: write`. A CycloneDX SBOM is written next to the tarball (#200).
 - CI installs the packed build next to Playwright 1.65 and 1.66 and rehearses upgrade and rollback against 1.2.1 and 1.2.2. A missing or empty shard fails the run (#200).
 - The publish check also rejects a tarball whose file list differs from the recorded candidate. Key files and browser state are never staged as CI artifacts.
+- Login details inside a URL are removed from parallel and shard output, not only from the observer report.
 
 ### Limits
 
