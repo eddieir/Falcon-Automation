@@ -11,7 +11,7 @@ output, report and exit codes are unchanged.
 falcon --plan=plan.json --require-verified --expectation=expect.json
 ```
 
-Strict mode is not in a published release yet (1.2.2 does not have it).
+Strict mode is new in 1.3.0; 1.2.2 does not have it.
 
 Code: `src/core/outcome/ReleaseManifest.js` (expectation and records),
 `ReleaseDecision.js` (`evaluate`, which returns the verdict), `StrictRun.js`

@@ -24,7 +24,7 @@ Falcon brings discovery, execution, recovery, and review into one workflow:
 | --- | --- |
 | Spend less time repairing selectors | Retries, approved replacements, local evidence matching, and optional AI-assisted recovery for clicks, text entry, and dropdown selection. |
 | Explore an unfamiliar application | A bounded crawl that discovers pages and generates interaction scenarios from their DOM. |
-| Understand what a run actually covered | Page-level coverage, explicit reasons for untested pages, and pass/fail/skip results. Without an approved business contract, a pass means the interaction succeeded. Approved contracts add verified-outcome reporting; a strict `--require-verified` mode is merged to `main` (PR #202) but is not in any published release yet (see [M1](#roadmap)). |
+| Understand what a run actually covered | Page-level coverage, explicit reasons for untested pages, and pass/fail/skip results. Without an approved business contract, a pass means the interaction succeeded. Approved contracts add verified-outcome reporting; a strict `--require-verified` mode is new in 1.3.0; 1.2.2 does not have it (see [M1](#roadmap)). |
 | Review recovery decisions | Scoped locator proposals, approve/reject controls, rollback, and persisted decision history. |
 | Investigate unstable tests | Repeated execution, flaky-scenario tracking, quarantine review, and run-history trends. |
 | Fit into an existing delivery workflow | CLI execution, GitHub Actions, reports, page-level parallelism, and deterministic sharding. |
@@ -439,7 +439,7 @@ All four M1 issues (#79, #125, #77, #78) are closed on GitHub. Closure is not fu
 
 - A CLI discovery flag, and `JourneyExplorer` use inside site sweeps. #78 delivered a library module only (PR #142), proven on local fixtures. See [journey discovery](docs/journey-discovery.md).
 - Real-site validation, form entry during discovery, and multi-tab exploration. Discovery follows clicks only. Signing in before a run arrived later (see [Authenticated applications](#authenticated-applications)).
-- Strict `--require-verified` CLI mode, dashboard and Allure agreement (#79 follow-up). Merged to `main` in PR #202; not in any published release. Guide: [docs/release/strict-verification.md](docs/release/strict-verification.md).
+- Strict `--require-verified` CLI mode, dashboard and Allure agreement (#79 follow-up). New in 1.3.0 (PR #202). Guide: [docs/release/strict-verification.md](docs/release/strict-verification.md).
 
 These stay planned future work without a committed date.
 
@@ -507,7 +507,7 @@ gantt
 
 #### M4 — Developer Beta · target 7 May 2027 · 🟡 Partly delivered
 
-**Delivered so far:** static import of a supported Playwright TypeScript subset, export, and `npm run demo` (#86 to #88, closed 9 Dec 2026). Falcon is installable from npm: 1.2.2 is the latest published version (22 Dec 2026). **Not met:** hosted or customer evidence; the demo and import evidence is limited to local fixtures (CAP-31, CAP-32 are PARTIAL).
+**Delivered so far:** static import of a supported Playwright TypeScript subset, export, and `npm run demo` (#86 to #88, closed 9 Dec 2026). Falcon is installable from npm as `falcon-automation`. **Not met:** hosted or customer evidence; the demo and import evidence is limited to local fixtures (CAP-31, CAP-32 are PARTIAL).
 
 **Done when:** Playwright suites import without running their code, and anything unsupported is listed rather than skipped. Exported tests compile and pass. A first run works on Node.js 22 and 24 without an API key.
 

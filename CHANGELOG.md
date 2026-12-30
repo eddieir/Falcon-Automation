@@ -8,7 +8,7 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ## 1.3.0: verified releases and tighter publishing
 
-Not yet published. `package.json` is set to 1.3.0; npm's latest is still 1.2.2. Read "Upgrading from 1.2.x" before installing this version.
+Changes since 1.2.2. Read "Upgrading from 1.2.x" before installing this version.
 
 ### Upgrading from 1.2.x
 
