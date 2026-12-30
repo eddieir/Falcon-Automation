@@ -29,6 +29,12 @@ What was checked instead: automated consumer installs with Playwright 1.65 and 1
 
 This waives only the study. It does not waive independent review, the publish dry run, or the repository and npm settings, and it is not a release approval.
 
+### Owner approval
+
+On 2026-12-30 the owner approved PR #204 for merge and asked for 1.3.0 to be published to npm. The owner also opened that pull request, so GitHub could not record the approval and it was merged with the owner's admin bypass.
+
+No independent review was done. The Release Manager's NO-GO of 2026-12-30 was not re-run; the owner is releasing over it. The signature table at the end stays unsigned.
+
 ## Status vocabulary
 
 | Status | Meaning |
