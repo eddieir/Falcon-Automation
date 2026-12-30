@@ -41,6 +41,8 @@ Strict verification is opt-in, so no existing run changes unless you pass `--req
 - The external benchmark records its version, git revision, clean or dirty state and browser from the run itself. It refuses to overwrite an existing result file.
 - Cypress is pinned to 16.7.0 in the benchmark harness, with a matching checksum.
 - A half-written last line in the approval ledger no longer swallows the next approval.
+- An approval recorded while an actor is erased or the ledger is compacted is no longer lost.
+- A failed erase or compaction no longer leaves a temporary copy of the ledger behind.
 - Cancelling the local pipeline or scenario runner now stops the test command it started.
 - A contradictory result (ALLOW on a failed run) is shown as unavailable, never as ALLOW.
 

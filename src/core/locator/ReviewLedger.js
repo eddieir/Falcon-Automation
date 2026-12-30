@@ -143,6 +143,39 @@ function _sanitize(row) {
     };
 }
 
+const LOCK_STALE_MS = 5000;
+const LOCK_WAIT_MS = 10000;
+
+/**
+ * One writer at a time: without this, a rewrite (erase or compaction) renames
+ * over a row appended after it read the file.
+ * shortcut: two waiters breaking the same stale lock can both proceed; only
+ * reachable after a crashed holder. Use an OS lock if that ever matters.
+ */
+function _locked(filePath, fn) {
+    const lock = `${filePath}.lock`;
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    let fd;
+    while (fd === undefined) {
+        try {
+            fd = fs.openSync(lock, "wx", 0o600);
+        } catch (error) {
+            if (error.code !== "EEXIST") throw error;
+            try {
+                if (Date.now() - fs.lstatSync(lock).mtimeMs > LOCK_STALE_MS) fs.rmSync(lock, { force: true });
+            } catch { /* released meanwhile */ }
+            if (Date.now() > deadline) throw Object.assign(new Error("ledger is locked; retry"), { code: "ELOCKED" });
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+        }
+    }
+    try {
+        return fn();
+    } finally {
+        fs.closeSync(fd);
+        fs.rmSync(lock, { force: true });
+    }
+}
+
 /**
  * Append one sanitised decision row as a single JSON line. Never throws and
  * never fails the caller's decision: any problem (bad shape, symlinked
@@ -160,19 +193,21 @@ function append(row, storeDir) {
         const sanitized = _sanitize(row);
         const filePath = ledgerPath(storeDir);
         fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
-        // O_NOFOLLOW closes the check-then-open race: a symlink swapped in refuses with ELOOP.
-        const fd = fs.openSync(filePath, fs.constants.O_RDWR | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
-        try {
-            // A torn last line (crash mid-write) must not swallow this row.
-            const stat = fs.fstatSync(fd);
-            if (!stat.isFile()) throw Object.assign(new Error("ledger is not a regular file"), { code: "NOT_REGULAR_FILE" });
-            const { size } = stat;
-            const last = Buffer.alloc(1);
-            const torn = size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10;
-            fs.writeSync(fd, `${torn ? "\n" : ""}${JSON.stringify(sanitized)}\n`);
-        } finally {
-            fs.closeSync(fd);
-        }
+        _locked(filePath, () => {
+            // O_NOFOLLOW closes the check-then-open race: a symlink swapped in refuses with ELOOP.
+            const fd = fs.openSync(filePath, fs.constants.O_RDWR | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
+            try {
+                // A torn last line (crash mid-write) must not swallow this row.
+                const stat = fs.fstatSync(fd);
+                if (!stat.isFile()) throw Object.assign(new Error("ledger is not a regular file"), { code: "NOT_REGULAR_FILE" });
+                const { size } = stat;
+                const last = Buffer.alloc(1);
+                const torn = size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 10;
+                fs.writeSync(fd, `${torn ? "\n" : ""}${JSON.stringify(sanitized)}\n`);
+            } finally {
+                fs.closeSync(fd);
+            }
+        });
         try {
             const size = fs.statSync(filePath).size;
             // After a compaction that freed little, wait for 25% more data before trying again.
@@ -320,23 +355,29 @@ function applyRetention(filePath = ledgerPath(), { force = false } = {}) {
     try {
         const st = fs.lstatSync(filePath);
         if (st.isSymbolicLink() || !st.isFile() || (!force && st.size <= COMPACT_THRESHOLD_BYTES)) return false;
-        // Re-parse through the capped reader (newest rows win past the cap).
-        const rows = _parse(filePath, MAX_READ_BYTES).valid;
-        const cutoffMs = Date.now() - retentionDays() * 86400000;
-        const kept = rows.filter((row) => Date.parse(row.at) >= cutoffMs);
-        if (kept.length === rows.length && st.size <= MAX_READ_BYTES) return false; // nothing to drop: do not rewrite
-        const dir = path.dirname(filePath);
-        const tmp = path.join(dir, `${path.basename(filePath)}.tmp-${process.pid}-${Date.now()}`);
-        const body = kept.map((row) => JSON.stringify(row)).join("\n") + (kept.length ? "\n" : "");
-        fs.writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
-        // Another process appended while we compacted: keep the file as is and try later,
-        // rather than rename over rows we never read.
-        if (fs.lstatSync(filePath).size !== st.size) {
-            fs.rmSync(tmp, { force: true });
-            return false;
-        }
-        fs.renameSync(tmp, filePath);
-        return true;
+        return _locked(filePath, () => {
+            const st = fs.lstatSync(filePath);
+            // Re-parse through the capped reader (newest rows win past the cap).
+            const rows = _parse(filePath, MAX_READ_BYTES).valid;
+            const cutoffMs = Date.now() - retentionDays() * 86400000;
+            const kept = rows.filter((row) => Date.parse(row.at) >= cutoffMs);
+            if (kept.length === rows.length && st.size <= MAX_READ_BYTES) return false; // nothing to drop: do not rewrite
+            const dir = path.dirname(filePath);
+            const tmp = path.join(dir, `${path.basename(filePath)}.tmp-${process.pid}-${Date.now()}`);
+            const body = kept.map((row) => JSON.stringify(row)).join("\n") + (kept.length ? "\n" : "");
+            try {
+                fs.writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
+                // Another process appended while we compacted: keep the file as is and try later,
+                // rather than rename over rows we never read.
+                if (fs.lstatSync(filePath).size !== st.size) {
+                    return false;
+                }
+                fs.renameSync(tmp, filePath);
+            } finally {
+                fs.rmSync(tmp, { force: true }); // a failed rewrite must not leave names behind
+            }
+            return true;
+        });
     } catch (error) {
         Logger.warning(`ReviewLedger: retention compaction failed — ${error.code || "unexpected error"}`);
         return false;
@@ -460,6 +501,15 @@ function _scanForActor(name) {
 
 function eraseActor(name, storeDir) {
     const filePath = ledgerPath(storeDir);
+    try {
+        return _locked(filePath, () => _eraseLocked(name, filePath));
+    } catch (error) {
+        if (error.code === "ENOENT") return 0; // no ledger folder yet
+        throw error;
+    }
+}
+
+function _eraseLocked(name, filePath) {
     let read;
     try {
         read = _openAndReadAllLines(filePath);
@@ -482,14 +532,17 @@ function eraseActor(name, storeDir) {
     const dir = path.dirname(filePath);
     const tmp = path.join(dir, `${path.basename(filePath)}.tmp-${process.pid}-${Date.now()}`);
     const body = rewritten.join("\n");
-    fs.writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
-    // Another process appended while we rewrote: keep the file as-is and let
-    // the caller retry, rather than rename over rows we never read.
-    if (fs.lstatSync(filePath).size !== st.size) {
-        fs.rmSync(tmp, { force: true });
-        throw new Error("ledger changed while erasing; retry");
+    try {
+        fs.writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
+        // Another process appended while we rewrote: keep the file as-is and let
+        // the caller retry, rather than rename over rows we never read.
+        if (fs.lstatSync(filePath).size !== st.size) {
+            throw new Error("ledger changed while erasing; retry");
+        }
+        fs.renameSync(tmp, filePath);
+    } finally {
+        fs.rmSync(tmp, { force: true }); // a failed rewrite must not leave names behind
     }
-    fs.renameSync(tmp, filePath);
     return changed;
 }
 
