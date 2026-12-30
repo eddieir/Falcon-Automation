@@ -81,10 +81,13 @@ test('a report fills in a GitHub issue link on every page', async ({page, contex
   await expect(view.issueLink).toHaveAttribute('href', url);
   await view.suggestion.check();
   await expect(view.issueLink).toHaveAttribute('href', /template=feature_request\.md&labels=enhancement&/);
-  const [popup] = await Promise.all([context.waitForEvent('page'), view.create.click()]);
-  await expect(popup).toHaveURL(/feature_request\.md/);
   await view.details.fill('\u0633'.repeat(1500));
   await expect(view.create).toBeDisabled();
+  await view.details.fill('Breaks #checkout');
+  await expect(view.create).toBeEnabled();
+  // The popup comes last: Firefox can drop typing into this page while a popup has focus.
+  const [popup] = await Promise.all([context.waitForEvent('page'), view.create.click()]);
+  await expect(popup).toHaveURL(/feature_request\.md/);
 });
 
 test('a demo request is validated, then posted to Netlify', async ({page}) => {

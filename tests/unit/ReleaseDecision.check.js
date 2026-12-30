@@ -429,5 +429,53 @@ test("a record with a missing or unknown version never allows", () => {
     }
 });
 
+test("order of records, approvals and journeys never changes the answer", () => {
+    const base = allowEnv();
+    base.records = base.records.map((r) => (r.assertion === "total-cents" ? { ...r, observed: 4100 } : r))
+        .filter((r) => !(r.kind === "forbidden_effect" && r.shard === 2));
+    const expected = RD.evaluate(base);
+    const reversed = RD.evaluate({ ...base, records: [...base.records].reverse(), approvals: [...base.approvals].reverse() });
+    assert.strictEqual(reversed.decision, expected.decision);
+    assert.deepStrictEqual(reversed.reasons, expected.reasons);
+});
+
+test("a pass record with no observed value is not a match", () => {
+    const env = allowEnv();
+    env.records = env.records.map((r) => { if (r.assertion !== "total-cents") return r; const { observed, ...rest } = r; return rest; });
+    assert.notStrictEqual(RD.evaluate(env).decision, "ALLOW");
+});
+
+test("an approval dated in the future does not approve", () => {
+    const env = allowEnv();
+    env.approvals = env.approvals.map((a) => ({ ...a, issuedAt: NOW + 60000 }));
+    assert.notStrictEqual(RD.evaluate(env).decision, "ALLOW");
+});
+
+test("a shard with only some of its cells never allows", () => {
+    const env = allowEnv();
+    env.records = env.records.filter((r) => !(r.kind === "forbidden_effect" && r.shard === 2));
+    assert.notStrictEqual(RD.evaluate(env).decision, "ALLOW");
+});
+
+test("a failed run keeps its decision when a later new run passes", () => {
+    const failed = allowEnv();
+    failed.records = failed.records.map((r) => (r.assertion === "total-cents" ? { ...r, observed: 1 } : r));
+    assert.strictEqual(RD.evaluate(failed).decision, "BLOCK");
+    assert.strictEqual(RD.evaluate(allowEnv()).decision, "ALLOW");
+    assert.strictEqual(RD.evaluate(failed).decision, "BLOCK");
+});
+
+test("a passing verdict that covers fewer journeys than expected never allows", () => {
+    const env = allowEnv();
+    env.legacy.verification.journeys = { ...env.legacy.verification.journeys, total: 1, businessVerified: 1 };
+    const r = RD.evaluate(env);
+    assert.notStrictEqual(r.decision, "ALLOW");
+    assert.ok(r.reasons.includes("INCONCLUSIVE"));
+});
+
+test("strict exit codes keep HOLD and BLOCK apart from success", () => {
+    assert.deepStrictEqual({ ...require("../../src/core/outcome/StrictCli").EXIT }, { ALLOW: 0, HOLD: 3, BLOCK: 4 });
+});
+
 console.log(`\n${passed} passed, ${failures} failed`);
 process.exit(failures > 0 ? 1 : 0);

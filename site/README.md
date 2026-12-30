@@ -8,6 +8,7 @@ Static pages built with Vite and React. Needs Node 22 or newer.
 | `/how-it-works` | `src/HowItWorks.tsx`, prerendered | React |
 | `/install` | `src/Install.tsx`, prerendered | the request popup only; no React |
 | `/demo` | `src/Demo.tsx`, prerendered | React |
+| `/request-demo` | `src/RequestDemo.tsx`, prerendered | React, once the browser is idle |
 
 The pages use Meta's Astryx components with the Falcon theme (`src/themes/falcon`). Because of that, how-it-works loads about 310 KB and the demo about 270 KB of gzipped JavaScript. Both pages load it only once the browser is idle, so their buttons respond a moment after the page appears.
 

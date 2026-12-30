@@ -76,3 +76,6 @@ fixtures/identities.json
 .falcon-demo-*/
 .falcon-compat-*/
 test-results/
+
+# falcon-automation/reporter output for a consumer suite observing Falcon
+.falcon/

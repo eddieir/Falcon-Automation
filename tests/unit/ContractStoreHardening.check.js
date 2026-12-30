@@ -66,7 +66,7 @@ async function test(name, fn) {
 
 function skip(name, reason) {
     passed++;
-    console.log(`⚠️  SKIP ${name}: ${reason}`);
+    console.log(`SKIP ${name}: ${reason}`);
 }
 
 async function tmpRoot() {

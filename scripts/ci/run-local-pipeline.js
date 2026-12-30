@@ -23,6 +23,8 @@ const { spawn } = require("child_process");
 const Logger = require("../../utils/Logger");
 const { start: startFixture } = require("../fixture/server");
 
+const waitForChild = require("./wait-for-child");
+
 const READY_DEADLINE_MS = 10000;
 
 function parseCommand(argv) {
@@ -63,11 +65,7 @@ async function run({ command, start = startFixture, spawnFn = spawn, readyTimeou
         Logger.info(`Local fixture ready at ${url}`);
 
         const [cmd, ...args] = command;
-        const exit = await new Promise((resolve, reject) => {
-            const child = spawnFn(cmd, [...args, `--url=${url}`], { stdio: "inherit" });
-            child.once("error", reject);
-            child.once("exit", (code, signal) => resolve({ code, signal }));
-        });
+        const exit = await waitForChild(spawnFn(cmd, [...args, `--url=${url}`], { stdio: "inherit" }));
 
         if (exit.signal) {
             Logger.error(`❌ Child process terminated by signal ${exit.signal}`);

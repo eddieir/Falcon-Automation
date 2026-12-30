@@ -5,6 +5,9 @@
 const USAGE = `Usage: node falcon.js --url=<url> [options]
        node falcon.js --plan=<file> [options]
        node falcon.js merge --input=<dir> [--expect-total=N] [--expect-run-id=ID] [--expect-commit=SHA]
+       node falcon.js preflight [--example]
+       node falcon.js proposals list
+       node falcon.js proposals show <key>
 
 Run      --url= --plan= --save-plan= --single-page --repeat= --max-pages= --budget-ms=
          --no-dedupe --allow-cross-origin --dashboard --no-dashboard
@@ -34,9 +37,10 @@ const OTHER = new Set(names("workers shard run-id input expect-total select-impa
 
 const wantsHelp = (args) => args.includes("--help") || args.includes("-h");
 
-/** First problem with argv, or null. `merge` validates its own arguments. */
+/** First problem with argv, or null. `merge`, `preflight` and `proposals`
+ * validate their own arguments. */
 function unknownArgError(args) {
-    if (args[0] === "merge") return null;
+    if (args[0] === "merge" || args[0] === "preflight" || args[0] === "proposals") return null;
     for (const arg of args) {
         const eq = arg.indexOf("=");
         const name = eq === -1 ? arg : arg.slice(0, eq);

@@ -1,0 +1,11 @@
+<!doctype html>
+<html>
+  <body>
+    <form>
+      <input id="username" name="username" type="text" aria-label="Username" data-testid="username-field" />
+      <input id="password" name="password" type="password" value="sekret-should-never-be-captured" data-token="leaked-token-should-never-be-captured" />
+      <button id="submit" type="button" aria-label="Submit form">Submit</button>
+    </form>
+    <iframe id="cross-origin-frame" src="https://cross-origin.invalid/frame"></iframe>
+  </body>
+</html>

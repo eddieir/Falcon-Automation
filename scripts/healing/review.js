@@ -22,6 +22,7 @@ const LocatorMemoryWriter = require(path.join("..", "..", "src", "core", "locato
 const { sanitizeField } = require(path.join("..", "..", "src", "core", "util", "OutputSafe"));
 const { buildAccountability, HISTORY_MAX } = require(path.join("..", "..", "src", "core", "locator", "AccountabilityReport"));
 const { projectRoot } = require(path.join("..", "..", "src", "core", "util", "projectRoot"));
+const ReviewCli = require(path.join("..", "..", "src", "core", "integration", "ReviewCli"));
 
 // `ReviewLedger` is a sibling module owned separately; require it lazily and
 // tolerate it not existing yet (or not yet on disk in this checkout) so
@@ -66,23 +67,13 @@ function getLocatorMemory() {
     return _locatorMemory;
 }
 
-// Age and expiry run from `firstSeen` (when the proposal was first made),
-// never `lastSeen` (when the matcher most recently re-sighted it) — a
-// recurring heal must still age and eventually expire.
+// `ageNote`/`proposedAgo` moved to ReviewCli (D4) so the read-only `falcon
+// proposals` CLI can render the same age text without this file's mutable
+// `getLocatorMemory()`. `ageNote` here is called with this store's own
+// ttl/expiry since it still has the live instance.
+const { proposedAgo } = ReviewCli;
 function ageNote(firstSeen) {
-    const seen = Date.parse(firstSeen);
-    const ttl = getLocatorMemory().proposalTtlDays();
-    const expired = getLocatorMemory().proposalExpired({ firstSeen });
-    // An unreadable time is stored as the epoch, and a time well in the future is not an age either.
-    if (!Number.isFinite(seen) || seen < 86400000 || seen - Date.now() > 86400000) return ttl > 0 ? " (age unknown: EXPIRED, cannot be approved)" : "";
-    return ttl > 0 ? ` (approvable for ${ttl}d${expired ? ": EXPIRED, cannot be approved" : ""})` : "";
-}
-
-function proposedAgo(firstSeen) {
-    const seen = Date.parse(firstSeen);
-    if (!Number.isFinite(seen) || seen < 86400000 || seen - Date.now() > 86400000) return "proposed age unknown";
-    const days = Math.floor((Date.now() - seen) / 86400000);
-    return `proposed ${days}d ago`;
+    return ReviewCli.ageNote(firstSeen, getLocatorMemory().proposalTtlDays(), getLocatorMemory().proposalExpired({ firstSeen }));
 }
 
 function printList(entries) {
@@ -119,118 +110,23 @@ function printList(entries) {
 // object key), never the hashed value itself (see ElementSignature.js's
 // "PRIVACY REWORK" doc comment, and EP-5's AC-45/AC-47).
 
-/** Dimension scores from CandidateMatcher are plain numbers — safe to print as-is. */
-function describeContributions(contributions) {
-  if (!contributions || typeof contributions !== "object") return "(no scoring recorded)";
-  const dims = ["attribute", "accessibleName", "structural", "text", "boundingBox"];
-  const parts = dims
-    .filter((dim) => typeof contributions[dim] === "number")
-    .map((dim) => `${dim}=${contributions[dim]}`);
-  const total = typeof contributions.rawTotal === "number" ? contributions.rawTotal : "(unknown)";
-  return `${parts.join(" ")} (rawTotal=${total})`;
-}
-
-/**
- * Evidence summary for one signature — NEVER renders `role` or any
- * `attributes` value (both are salted hashes); names which attribute KEYS
- * are present instead, which is exactly what AC-45/AC-47 require for
- * explainability without ever reversing or displaying a hash.
- */
-function describeSignature(signature) {
-  if (!signature || typeof signature !== "object") return ["    (no trusted signature recorded)"];
-  const attrKeys = signature.attributes && typeof signature.attributes === "object"
-    ? Object.keys(signature.attributes)
-    : [];
-  const lines = [
-    `    tagName: ${sanitizeField(signature.tagName ?? "(unknown)")}`,
-    `    role: ${signature.role ? "present (hashed — value not displayed)" : "(none)"}`,
-    `    attributes matched (keys only, values are hashed): ${attrKeys.length ? attrKeys.map(sanitizeField).join(", ") : "(none)"}`,
-  ];
-  if (signature.accessibleNameApprox) lines.push(`    accessibleNameApprox: ${sanitizeField(signature.accessibleNameApprox)}`);
-  if (signature.textApprox) lines.push(`    textApprox: ${sanitizeField(signature.textApprox)}`);
-  if (Array.isArray(signature.structuralPath) && signature.structuralPath.length) {
-    lines.push(`    structuralPath: ${signature.structuralPath.map(sanitizeField).join(" > ")}`);
-  }
-  if (signature.boundingBoxBucket) lines.push(`    boundingBoxBucket: ${sanitizeField(signature.boundingBoxBucket)}`);
-  return lines;
-}
-
-function describeIdentity(identity) {
-  if (!identity || typeof identity !== "object") return "(no identity)";
-  return `${sanitizeField(identity.action)} "${sanitizeField(identity.originalSelector)}" on ${sanitizeField(identity.origin)}${sanitizeField(identity.pathname)} [app: ${sanitizeField(identity.applicationId)}]`;
-}
-
+// printLocatorList/printLocatorEntry and their describe*/age helpers moved
+// to ReviewCli.js (D4) — unchanged output, now built as strings there so
+// the read-only `falcon proposals` CLI can render the same thing without
+// this file's mutable `getLocatorMemory()`. This store still supplies its
+// own live ttl/expiry (see `ageNote` above), so printed age text is unchanged.
 function printLocatorList(entries) {
-  const pending = entries.filter((entry) => entry.pendingCandidate);
-  if (pending.length === 0) {
-    console.log("No scoped locator candidates awaiting review.");
-    return;
-  }
-  console.log(`${pending.length} scoped locator candidate(s) awaiting review:\n`);
-  for (const entry of pending) {
-    console.log(`  ${describeIdentity(entry.identity)}`);
-    console.log(`    key: ${sanitizeField(entry.key)}`);
-    console.log(`    proposal: ${sanitizeField(entry.pendingCandidate.proposalId)}`);
-    console.log(`    revision: ${sanitizeField(entry.revision)}`);
-    console.log(`    current trust: ${sanitizeField(entry.trust)}`);
-    console.log(`    proposed: ${sanitizeField(entry.pendingCandidate.selector)}`);
-    console.log(`    scores: ${describeContributions(entry.pendingCandidate.contributions)}`);
-    console.log(`    margin: ${sanitizeField(entry.pendingCandidate.margin)}`);
-    console.log(`    runner-up: ${sanitizeField(entry.pendingCandidate.runnerUp?.selector ?? "none")}`);
-    console.log(`    evidence: ${sanitizeField(JSON.stringify(entry.pendingCandidate.evidence || {}))}`);
-    console.log(`    alternatives: ${sanitizeField(JSON.stringify(entry.pendingCandidate.alternativesConsidered || []))}`);
-    console.log(`    seen ${entry.pendingCandidate.occurrences}x, ${proposedAgo(entry.pendingCandidate.firstSeen)}, last seen ${sanitizeField(entry.pendingCandidate.lastSeen)}${ageNote(entry.pendingCandidate.firstSeen)}`);
-    const previouslyRejected = entry.pendingCandidate.previouslyRejected;
-    if (previouslyRejected && previouslyRejected.count > 0) {
-      const lastBy = sanitizeField(previouslyRejected.lastRejectedBy ?? "(unknown)");
-      console.log(`    ⚠ previously rejected ${previouslyRejected.count} time(s), last by ${lastBy} at ${sanitizeField(previouslyRejected.lastRejectedAt)}`);
-    }
-    console.log("");
-  }
+  console.log(ReviewCli.printLocatorList(entries, {
+    ttlDays: getLocatorMemory().proposalTtlDays(),
+    isExpired: (seenAt) => getLocatorMemory().proposalExpired({ firstSeen: seenAt }),
+  }));
 }
 
 function printLocatorEntry(entry) {
-  console.log(`  ${describeIdentity(entry.identity)}`);
-  console.log(`    key: ${sanitizeField(entry.key)}`);
-  console.log(`    revision: ${sanitizeField(entry.revision)}`);
-  console.log(`    trust: ${sanitizeField(entry.trust)}`);
-  console.log(`    first seen ${sanitizeField(entry.firstSeen)}, last seen ${sanitizeField(entry.lastSeen)}`);
-  console.log("    trusted signature:");
-  for (const line of describeSignature(entry.signature)) console.log(line);
-  if (entry.pendingCandidate) {
-    console.log("    pending candidate:");
-    console.log(`      proposal: ${sanitizeField(entry.pendingCandidate.proposalId)}`);
-    console.log(`      proposed: ${sanitizeField(entry.pendingCandidate.selector)}`);
-    console.log(`      scores: ${describeContributions(entry.pendingCandidate.contributions)}`);
-    console.log(`      seen ${entry.pendingCandidate.occurrences}x, last ${sanitizeField(entry.pendingCandidate.lastSeen)}${ageNote(entry.pendingCandidate.lastSeen)}`);
-    const previouslyRejected = entry.pendingCandidate.previouslyRejected;
-    if (previouslyRejected && previouslyRejected.count > 0) {
-      const lastBy = sanitizeField(previouslyRejected.lastRejectedBy ?? "(unknown)");
-      console.log(`      ⚠ previously rejected ${previouslyRejected.count} time(s), last by ${lastBy} at ${sanitizeField(previouslyRejected.lastRejectedAt)}`);
-    }
-  } else {
-    console.log("    pending candidate: (none)");
-  }
-  if (Array.isArray(entry.revocationHistory) && entry.revocationHistory.length) {
-    console.log("    revocation history:");
-    for (const row of entry.revocationHistory) {
-      const note = row && row.note ? ` — ${sanitizeField(row.note)}` : "";
-      console.log(`      ${row?.at ?? "(unknown time)"} by ${sanitizeField(row?.actor ?? "(unknown)")}${note}`);
-    }
-  }
-  // Prior decisions: this is a local review log, not proof of
-  // identity — it records what an operator did here, not who the operator
-  // actually is.
-  if (Array.isArray(entry.decisionHistory) && entry.decisionHistory.length) {
-    console.log("    prior decisions (local review log, not identity proof):");
-    for (const row of entry.decisionHistory) {
-      const note = row && row.note ? ` — ${sanitizeField(row.note)}` : "";
-      const proposed = row?.proposal?.selector ? ` proposed=${sanitizeField(row.proposal.selector)}` : "";
-      console.log(`      ${sanitizeField(row?.at ?? "(unknown time)")} ${sanitizeField(row?.kind ?? "(unknown)")} by ${sanitizeField(row?.actor ?? "(unknown)")}${proposed}${note}`);
-    }
-  } else {
-    console.log("    prior decisions: (none)");
-  }
+  console.log(ReviewCli.printLocatorEntry(entry, {
+    ttlDays: getLocatorMemory().proposalTtlDays(),
+    isExpired: (seenAt) => getLocatorMemory().proposalExpired({ firstSeen: seenAt }),
+  }));
 }
 
 // ── locator-report (repair accountability report) ──────────────────────────

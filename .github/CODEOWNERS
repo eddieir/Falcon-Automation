@@ -1,0 +1,4 @@
+# The release allow-list and the workflows that can publish need the owner
+/release/approved-candidates.json @eddieir
+/.github/workflows/ @eddieir
+/.github/CODEOWNERS @eddieir

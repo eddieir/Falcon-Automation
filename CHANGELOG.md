@@ -6,10 +6,76 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
-## Unreleased: project website
+## 1.3.0: verified releases and tighter publishing
 
-- A static website in `site/`, with its own page-object tests and CI workflow. It is not part of the npm package.
-- A "Request a session" issue form.
+Changes since 1.2.2. Read "Upgrading from 1.2.x" before installing this version.
+
+### Upgrading from 1.2.x
+
+| What changed | What you might need to do | To switch it off |
+| --- | --- | --- |
+| The run output has a `Business verification — <level> · N required assertions` line under `Test Run Complete` | Nothing. The result line, the JSON report and exit codes are unchanged | No switch |
+| Database and certificate errors in logs show a short category, not the raw message | If a script parses the raw error text in logs, match the category instead. Errors thrown by `DBClient` are unchanged | No switch |
+| CI uploads only the files on each workflow's allowlist | If a pipeline reads other files from a report artifact, add them to the allowlist | No switch |
+| An unreadable, symlinked or damaged approval ledger prints a warning once | Check the warning; it no longer looks like an empty history | No switch |
+| `preflight` and `proposals` are now command words to `falcon`/`falcon-automation` | A script invoking `falcon preflight`/`falcon proposals` as a different subcommand name will collide | No switch |
+
+Strict verification is opt-in, so no existing run changes unless you pass `--require-verified`.
+
+### Added
+
+- `falcon-automation/reporter`, a passive reporter for a Playwright suite you already have. It writes a redacted local record of failures to `.falcon/observer/` and never changes results or the exit code.
+- An opt-in target-evidence fixture. With it, the record can name a repair that Falcon has already stored for that element. Nothing is applied.
+- `falcon preflight` and the read-only `falcon proposals list` and `falcon proposals show <key>`. `preflight` and `proposals` are now command words.
+- **Opt-in strict verification.** `--require-verified --expectation=<file>` on a saved-plan run ends in ALLOW (exit 0), HOLD (3) or BLOCK (4), or exit 1 when the tests fail; refused input exits 2. The reasons show in the terminal, the report, the CI job summary, the dashboard and Allure. The expectation must be signed with an Ed25519 key, expire within 7 days and match a clean checkout. Healing is off in these runs. See [strict verification](docs/release/strict-verification.md) for setup, file format and limits.
+- **A release decision that allows only complete, matching evidence.** The evaluator answers ALLOW, HOLD or BLOCK from a caller's list of journeys, assertions and forbidden effects. Nothing calls it by default.
+- **Project website.** A static site in `site/`, with its own page-object tests and CI workflow. It is not part of the npm package. A "Request a session" issue form is included.
+
+### Fixed
+
+- `falcon proposals list|show` and `preflight` no longer cut off long output when it is piped.
+- The observer report redacts quoted and prefixed secrets, `Basic` credentials and login details in non-HTTP or slash-containing URLs, and lists a `test.fail()` test that passes.
+- The reporter and the evidence fixture print only fixed warnings, write no log file into your project and cannot fail a test.
+- CI runs the pipeline step and the required scenarios against a local fixture, not public demo sites, so a third party cannot fail a required check. Skipped browser checks are counted, and every unit check runs in CI.
+- All three package trees (root, `benchmarks/competitive`, `site`) are audited for high and critical advisories on pull requests and weekly.
+- The external benchmark records its version, git revision, clean or dirty state and browser from the run itself. It refuses to overwrite an existing result file.
+- Cypress is pinned to 16.7.0 in the benchmark harness, with a matching checksum.
+- A half-written last line in the approval ledger no longer swallows the next approval.
+- An approval recorded while an actor is erased or the ledger is compacted is no longer lost.
+- A failed erase or compaction no longer leaves a temporary copy of the ledger behind.
+- Cancelling the local pipeline or scenario runner now stops the test command it started.
+- A contradictory result (ALLOW on a failed run) is shown as unavailable, never as ALLOW.
+- A CI evidence export now fails when a required file was not staged, or when a staged file has the manifest's name. Exclude patterns ignore case.
+- The publish check reports an unreadable candidate or approval record with a reason code instead of crashing.
+
+### Security
+
+- Database logs no longer print file paths, host names, database users or SQL text (#199).
+- CI artifacts are an allowlist, staged into a clean folder first. Videos, raw error files and anything a test left behind are no longer uploaded (#199).
+- The publish workflow packs once, tests that tarball and publishes it only when its `sha512` matches a reviewed entry in `release/approved-candidates.json`. The publish job is the only job with `id-token: write`. A CycloneDX SBOM is written next to the tarball (#200).
+- CI installs the packed build next to Playwright 1.65 and 1.66 and rehearses upgrade and rollback against 1.2.1 and 1.2.2. A missing or empty shard fails the run (#200).
+- The publish check also rejects a tarball whose file list differs from the recorded candidate. Key files and browser state are never staged as CI artifacts.
+- Login details inside a URL are removed from parallel and shard output, not only from the observer report.
+
+### Limits
+
+- Strict verification checks only what is in the checkout and the signed commit. Code loaded from elsewhere on the machine is trusted, and so is the machine's clock.
+- A file swapped during a strict run and restored before the end is not noticed.
+- `node_modules`, and code outside the repository, are not compared.
+- A signed expectation can be reused until its `expiresAt`, at most 7 days after signing.
+- Falcon must be installed outside the repository being judged. A strict run refuses when it is installed inside.
+- A strict run refuses `--workers`, `--shard`, `--repeat`, `--single-page`, `merge` and more than one `--plan`. It saves no flakiness state and no run history.
+- Healing is off in strict runs. A selector that no longer matches fails the step.
+
+### Rollback
+
+To stay on the last published release, or to go back from a 1.3.0 install, run:
+
+```bash
+npm install --save-dev falcon-automation@1.2.2
+```
+
+1.2.2 has no `--require-verified` flag, so strict-run scripts fail there. Remove the flag or keep the strict job on 1.3.0. Before rolling back, remove the `falcon-automation/reporter` and `falcon-automation/fixture` lines from your Playwright config and tests — neither exists in 1.2.2.
 
 ## 1.2.2: safer defaults, lighter install
 
