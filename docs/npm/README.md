@@ -25,6 +25,8 @@ Changes since 1.2.2.
 **Fixed**
 
 - An unreadable or damaged approval history prints a warning instead of looking empty.
+- An approval is no longer lost after a half-written line, or while the history is being compacted or an actor erased.
+- A failed erase or compaction no longer leaves a temporary copy of the history, with actor names, behind.
 
 Upgrading: read [the 1.3.0 changelog](https://github.com/eddieir/Falcon-Automation/blob/main/CHANGELOG.md#130-verified-releases-and-tighter-publishing) first.
 
