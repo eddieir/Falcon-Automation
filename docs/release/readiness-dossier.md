@@ -12,10 +12,22 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 - Scope decision: the owner chose to release 1.3.0 directly and, on 2026-12-29, asked for all of the 1.4.0 work to ship inside it.
 - Run locally on 2026-12-29 (macOS, Node 24, installed Chrome), on the final working tree: unit 64/64, browser 107/107, lint, strict checkout proof, local scenarios (database smoke skipped), audits of all three package trees, package build (140 files), consumer install with Playwright 1.65 and 1.66, and the upgrade and rollback rehearsal against 1.2.2. The regression suite fails in three files on this machine only, because the pinned Chromium is not installed: `accountability-report-cli.check.cjs` (AC-8), `p19-onboarding.check.cjs` and `playwright-pin.check.cjs`.
 - Security, code and QA review were done on the working tree and their findings fixed. Some later fixes were made after the reviewer's pass.
-- Not done: the five-developer install-to-first-inspection study. No results are claimed.
+- Not done: the five-developer install-to-first-inspection study. No results are claimed. See the waiver below.
 - An external benchmark re-run on 2026-12-29 matched the 2026-12-21 counts, but its output is not committed, so it is not evidence for this release. #117 stays open.
 - Not yet run for this candidate: CI on the candidate SHA and the publish workflow dry run with its digest.
 - Release Manager, 2026-12-30: **NO-GO** to merge, tag or publish until the missing evidence exists: hosted CI on the final commit (including PostgreSQL TLS and the three browser-pinned regression files), the publish dry run, an independent human review and the owner's repository and npm settings. The missing study needs the owner's written acceptance. Opening a draft PR is acceptable. This was judged from the reported results, not by re-running them.
+
+### Waiver: five-developer timing study
+
+Date: 2026-12-30. Accepted by: the owner.
+
+1.3.0 ships without the study described in [observer-timing-study.md](observer-timing-study.md). No participants were run and there are no results.
+
+As a result, nothing shows that a developer new to Falcon can get from `npm install` to a proposal listing in under 15 minutes. The target of 4 in 5 is neither met nor missed; it is untested. No release note, README or public material may state or imply a setup time or a usability result.
+
+What was checked instead: automated consumer installs with Playwright 1.65 and 1.66, and tests of the reporter, fixture, `preflight` and `proposals` commands. These show that the commands work, not that a new user can follow the page.
+
+This waives only the study. It does not waive independent review, the publish dry run, or the repository and npm settings, and it is not a release approval.
 
 ## Status vocabulary
 
