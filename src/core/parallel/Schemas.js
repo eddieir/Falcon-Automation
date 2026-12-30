@@ -44,8 +44,9 @@ function canonicalJson(v) {
 const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const byteLen = (v) => Buffer.byteLength(JSON.stringify(v), "utf8");
 
-// Login details written into a URL (user:password@host). Stops at the first "/", so it stays linear.
-const URL_USERINFO = /(https?:\/\/)[^\s\/?#"'<>]*@/gi;
+// Login details written into a URL (user:password@host), any scheme. A password may hold "/",
+// but "host:8080/..." is a port. Both branches are bounded or stop at "/", so matching stays linear.
+const URL_USERINFO = /\b([a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s\/?#"'<>:@]{0,256}:(?!\d{1,5}\/)[^\s?#"'<>]{0,256}@|[^\s\/?#"'<>]*@)/gi;
 
 const SECRET_PATTERNS = [
     // The query part is optional so a match consumes the whole URL run: requiring it rescans from every "http://" (quadratic).
@@ -438,6 +439,7 @@ const validateJournal = wrap(_journal);
 const validateEventPayload = (type, p) => wrap((x) => _payload(type, x))(p);
 
 module.exports = {
+    URL_USERINFO,
     validateManifest, validateFragment, validateJournal, validateEventPayload,
     canonicalJson, sha256, eventId, EVENT_TYPES, HEALING_TIERS, DISPOSITIONS,
     PAYLOAD_MAX_BYTES, isJourneyId, isAssertionId, isAssertionDigest, redactText, stripUrlQueries, storedUrl, urlId,

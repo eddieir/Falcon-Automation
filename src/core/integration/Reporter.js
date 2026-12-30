@@ -28,8 +28,10 @@ const LOCATOR_PATTERN = /locator\(\s*(['"])([\s\S]*?)\1\s*\)/;
 // Beyond Schemas.redactText: the report can end up in CI artifacts. Kept here so
 // stored selectors in the parallel journals are not rewritten by these.
 const EXTRA_SECRETS = [
-  [/\b([a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/?#"'<>@]+@/gi, "$1[redacted]@"],
   [/\b(Set-Cookie|Cookie)\s*:[^\n]*/gi, "$1: [redacted]"],
+  // Quoted or prefixed values (JSON bodies, PGPASSWORD=...). Bounded, so it stays linear.
+  [/((?:token|password|passwd|secret|api[_-]?key)(?:\\?["'])?\s{0,8}[=:]\s{0,8})(?:\\?"[^"\n]{0,512}"|'[^'\n]{0,512}'|[^\s&;,"'[\\]{1,512})/gi, "$1[redacted]"],
+  [/\bBasic\s{1,8}[A-Za-z0-9+/=]{8,}/g, "Basic [redacted]"],
   [/\b(?:gh[pousr]_\w{16,}|github_pat_\w{20,}|npm_\w{20,}|AKIA[0-9A-Z]{16}|sk-[\w-]{8,}|xox[abprs]-[\w-]{8,})/g, "[redacted]"],
   [/[\w.%+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/gi, "[redacted]"],
 ];
@@ -39,8 +41,11 @@ const REDACT_INPUT_MAX = 16384;
 
 function redact(text) {
   let s = cut(String(text ?? ""), REDACT_INPUT_MAX);
+  const { redactText, URL_USERINFO } = require("../parallel/Schemas");
+  // Login details first: the email pattern would otherwise eat "password@host" and leave the rest.
+  s = s.replace(URL_USERINFO, "$1[redacted]@");
   for (const [re, to] of EXTRA_SECRETS) s = s.replace(re, to);
-  return require("../parallel/Schemas").redactText(s);
+  return redactText(s);
 }
 
 /** slice() that never ends on half of a surrogate pair. */
@@ -87,15 +92,14 @@ function readSmall(file) {
 
 const _short = (v) => v === null || (typeof v === "string" && v.length <= 128);
 
-function _safeLogger() {
-  try { return require("../../../utils/Logger"); } catch { return { warning() {}, info() {} }; }
-}
-
-function _warn(hook, err) {
+// Fixed text only: error detail can carry secrets, and Logger would write a
+// log file into the consumer's project.
+// `why` is always a literal from this file.
+function _warn(hook, why = "error") {
   try {
-    _safeLogger().warning(`FalconObserverReporter: ${hook} failed: ${err && err.message ? redact(err.message).slice(0, 200) : "unknown"}`);
+    process.stderr.write(`FalconObserverReporter: ${hook} failed (${why}); observer evidence may be incomplete.\n`);
   } catch {
-    // Logging itself must never throw out of a reporter hook.
+    // Warning must never throw out of a reporter hook.
   }
 }
 
@@ -112,9 +116,8 @@ class FalconObserverReporter {
     this._runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
-  // Tells Playwright this reporter does not print; it must never write to
-  // stdout/stderr (security requirement: sensitive detail never reaches a
-  // CI console/artifact).
+  // Tells Playwright this reporter prints no results; its only output is a
+  // fixed warning, so test detail never reaches a CI console through it.
   printsToStdio() {
     return false;
   }
@@ -126,16 +129,16 @@ class FalconObserverReporter {
   onTestEnd(test, result) {
     try {
       this._record(test, result);
-    } catch (e) {
-      _warn("onTestEnd", e);
+    } catch {
+      _warn("onTestEnd");
     }
   }
 
   async onEnd() {
     try {
       await this._write();
-    } catch (e) {
-      _warn("onEnd", e);
+    } catch {
+      _warn("onEnd");
     }
     return undefined;
   }
@@ -143,7 +146,9 @@ class FalconObserverReporter {
   _record(test, result) {
     if (test && typeof test.id === "string") this._tests.set(test.id, test);
     const status = result && result.status;
-    if (status !== "failed" && status !== "timedOut" && status !== "interrupted") return;
+    // test.fail() that passes fails the run, so it is listed too.
+    const unexpectedPass = status === "passed" && Boolean(test) && test.expectedStatus === "failed";
+    if (!unexpectedPass && status !== "failed" && status !== "timedOut" && status !== "interrupted") return;
     // test.fail() that fails exactly as expected is not a failure to report.
     if (test && status === test.expectedStatus) return;
     if (this._failures.length >= 500) {
@@ -153,7 +158,8 @@ class FalconObserverReporter {
 
     const errors = Array.isArray(result && result.errors) ? result.errors : [];
     const primary = errors[0] || (result && result.error) || {};
-    const rawMessage = typeof primary.message === "string" ? primary.message : "";
+    const rawMessage = unexpectedPass ? "Expected to fail, but passed."
+      : typeof primary.message === "string" ? primary.message : "";
     const message = cut(redact(rawMessage), MESSAGE_MAX_BYTES);
     const rawStack = typeof primary.stack === "string" ? primary.stack : "";
     const stack = redact(rawStack).split("\n").slice(0, MAX_STACK_FRAMES).join("\n").toWellFormed();
@@ -299,8 +305,8 @@ class FalconObserverReporter {
       const ttlDays = Review.ttlDaysFromEnv();
       const proposal = Observation.project({ identityKey }, read, (seenAt) => Review.isProposalExpired(seenAt, ttlDays));
       return { ...proposal, key: redact(proposal.key), proposedSelector: proposal.proposedSelector && redact(proposal.proposedSelector).slice(0, 300) };
-    } catch (e) {
-      _warn("proposal", e);
+    } catch {
+      _warn("proposal");
       return identityKey ? unavailable : none;
     }
   }
@@ -313,7 +319,7 @@ class FalconObserverReporter {
     const absDir = path.isAbsolute(this._outputDir) ? this._outputDir : path.join(process.cwd(), this._outputDir);
 
     if (await hasSymlink(fs, path, process.cwd(), absDir)) {
-      _warn("onEnd", new Error("output directory is a symlink; refusing to write"));
+      _warn("onEnd", "output directory is a symlink; refusing to write");
       return;
     }
 
@@ -337,9 +343,9 @@ class FalconObserverReporter {
       await fs.promises.mkdir(absDir, { recursive: true, mode: 0o700 });
       const target = SafeFs.resolveUnder(absDir, `run-${this._runId}.json`);
       const written = await SafeFs.writeAtomicPrivate(target, json);
-      if (!written.ok) _warn("onEnd", new Error(written.error || "write failed"));
-    } catch (e) {
-      _warn("onEnd", e);
+      if (!written.ok) _warn("onEnd", "write failed");
+    } catch {
+      _warn("onEnd");
     }
   }
 }

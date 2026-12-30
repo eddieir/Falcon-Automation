@@ -147,6 +147,14 @@ The retention owner is DevOps.
 - The run history ledger is checked before upload. A missing or unreadable ledger is not uploaded, and the job does not fail for it.
 - Caches are not changed by this work. `live-providers.yml` was not changed.
 
+### Observer run files and the review ledger (not covered by `Retention.js`)
+
+- `.falcon/observer/run-*.json` (the reporter) is never deleted by Falcon. Delete
+  old files yourself or keep the folder out of long-lived artifacts.
+- The review ledger hides rows past `RETENTION_DAYS`, but they stay on disk until
+  the file is rewritten (past 8 MiB, or by `ledger-prune`). A rejection reason is
+  stored as typed, so it must not contain secrets.
+
 ## Planned / not yet implemented
 
 - Automated scheduling of `apply` runs (e.g. a cron/CI job that prunes on a

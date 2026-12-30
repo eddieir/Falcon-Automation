@@ -11,8 +11,8 @@
  * Capture is scoped to the test lifecycle only (no page/rerun/model access
  * beyond reading already-attached element state), to approved origins only,
  * and to a fixed field set: { tag, role, accessibleNameHash, attrNames,
- * origin }. Never stores values, URLs (beyond origin), innerHTML, headers,
- * storage, or screenshots. A cross-origin frame (the locator resolves
+ * origin }. Never stores values, URLs (beyond origin, except the page path inside the
+ * identity key), innerHTML, headers, storage, or screenshots. A cross-origin frame (the locator resolves
  * against a frame whose origin differs from the Page's own, or against an
  * origin not in the allowlist) is dropped, never captured.
  */
@@ -23,10 +23,9 @@ const MAX_RECORD_BYTES = 2048;
 const EVIDENCE_ATTACHMENT_NAME = "falcon-target-evidence";
 const IDENTITY_ATTACHMENT_NAME = "falcon-target-identity";
 
-function _lazyLogger() {
-  // Lazy require so loading this module never pulls in anything beyond the
-  // tiny, dependency-free Logger.
-  try { return require("../../../utils/Logger"); } catch { return { warning() {} }; }
+// Fixed text only: error detail can carry page content.
+function _warn(step) {
+  try { process.stderr.write(`TargetFixture: ${step} failed; no target evidence recorded.\n`); } catch { /* never throw into a test */ }
 }
 
 /** Ephemeral, process-local salt. This fixture never reads or writes the
@@ -80,9 +79,9 @@ function extend(base) {
               ? (el.getAttribute("aria-label") || (el.textContent || "").trim())
               : "",
             attrNames: el && el.attributes ? Array.from(el.attributes).map((a) => a.name) : [],
-          }));
-        } catch (e) {
-          _lazyLogger().warning(`TargetFixture: capture failed: ${e && e.message ? String(e.message).slice(0, 200) : "unknown"}`);
+          }), undefined, { timeout: 1000 });
+        } catch {
+          _warn("capture");
           return false;
         }
 
@@ -109,14 +108,19 @@ function extend(base) {
         try {
           await testInfo.attach(EVIDENCE_ATTACHMENT_NAME, { body: Buffer.from(json, "utf8"), contentType: "application/json" });
           return true;
-        } catch (e) {
-          _lazyLogger().warning(`TargetFixture: attach failed: ${e && e.message ? String(e.message).slice(0, 200) : "unknown"}`);
+        } catch {
+          _warn("attach");
           return false;
         }
       }
 
+      // Evidence is best-effort: nothing in capture() may fail the consumer's test.
+      const safeCapture = async (locator, options) => {
+        try { return await capture(locator, options); } catch { _warn("capture"); return false; }
+      };
+
       try {
-        await use(capture);
+        await use(safeCapture);
       } finally {
         // No handles are held across calls to `capture()` (each call is
         // stateless beyond the process-local salt), so there is nothing to

@@ -15,7 +15,8 @@ const Logger = require("../../../utils/Logger");
  * AGE (retention days) and only rewrites the file when it has grown past a
  * size threshold. Each row carries only the minimum needed to answer "who
  * decided what, when, on a proposal first seen when" — no selectors, URLs,
- * notes or secrets.
+ * other notes. A rejection reason is stored as the reviewer typed it, so it
+ * must not contain secrets.
  */
 
 const MAX_READ_BYTES = 16 * 1024 * 1024;

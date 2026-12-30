@@ -663,6 +663,16 @@ test.describe("publish boundary: verify-package failure modes", () => {
         assert.ok(digest.length === 128);
     });
 
+    test("the candidate's recorded digest is bound to the tarball", (t) => {
+        const p = packageFixture(t);
+        const cand = JSON.parse(fs.readFileSync(p.cand, "utf8"));
+        cand.sha512 = "0".repeat(128);
+        fs.writeFileSync(p.cand, JSON.stringify(cand));
+        const r = p.check();
+        assert.strictEqual(r.status, 1);
+        assert.match(r.stderr, /recorded candidate/);
+    });
+
     test("the candidate's recorded inventory is bound to the tarball (a forged inventory is rejected)", (t) => {
         const p = packageFixture(t);
         const cand = JSON.parse(fs.readFileSync(p.cand, "utf8"));
@@ -769,4 +779,77 @@ test("login details inside a URL never survive redaction", () => {
         assert.strictEqual(fn("at https://bob:pw1@host.test/a?x=1 and HTTP://t0k@h"), "at https://host.test/a and HTTP://h");
         assert.strictEqual(fn("https://host.test/@scope/pkg"), "https://host.test/@scope/pkg");
     }
+});
+
+// ---------------------------------------------------------------- observe-only review findings
+const observerReport = async (t, result, test_ = {}) => {
+    const Reporter = require("../../src/core/integration/Reporter");
+    const out = path.join(tmp(t, "obs"), "out");
+    const reporter = new Reporter({ outputDir: out });
+    reporter.onTestEnd({ id: "a", title: "t", outcome: () => "unexpected", ...test_ }, { retry: 0, attachments: [], ...result });
+    await reporter.onEnd();
+    return fs.readFileSync(path.join(out, fs.readdirSync(out)[0]), "utf8");
+};
+
+test("observer report redacts quoted, prefixed, Basic and URL-borne secrets", async (t) => {
+    const v = ["zq", "Canary", "91"].join("");
+    const message = [`{"password":"${v}"}`, `password = '${v}'`, `PGPASSWORD=${v}`,
+        `Basic ${Buffer.from(`u:${v}`).toString("base64")}`, `postgres://u:${v}@db/x`, `https://u:ab/${v}@host/x`,
+        `https://u:ab@${v}@host/y`, `https://u:pa/${v}@host.test/z`].join("\n");
+    const raw = await observerReport(t, { status: "failed", errors: [{ message }] });
+    assert.ok(!raw.includes(v), raw);
+    assert.ok(!raw.includes(Buffer.from(`u:${v}`).toString("base64")), raw);
+});
+
+test("redaction keeps selectors in journals and ports in URLs", () => {
+    const { redactText } = require("../../src/core/parallel/Schemas");
+    for (const s of ['[data-secret="x"]', "http://localhost:3000/users/a@b", "input[name=\"password\"]"]) assert.strictEqual(redactText(s), s);
+    // Logins are assembled at run time so secret scanners do not read them as real ones.
+    const login = (scheme, userinfo, rest) => [scheme, "://", userinfo, "@", rest].join("");
+    const word = ["hunt", "er2"].join("");
+    assert.ok(!redactText(login("redis", `:${word}`, "cache:6379")).includes(word));
+    assert.strictEqual(redactText(login("https", ["user:p", "ss"].join("@"), "host.test/p")), "https://host.test/p");
+});
+
+test("observer report lists a test.fail() test that passed", async (t) => {
+    const raw = await observerReport(t, { status: "passed" }, { expectedStatus: "failed" });
+    assert.match(JSON.parse(raw).failures[0].message, /Expected to fail/);
+});
+
+test("a reporter that cannot write warns without error detail and leaves no log file", (t) => {
+    const dir = tmp(t, "warn");
+    fs.writeFileSync(path.join(dir, "blocked"), "");
+    const script = `const R = require(${JSON.stringify(path.join(ROOT, "src/core/integration/Reporter"))});
+        const r = new R({ outputDir: "blocked/out" }); r.onEnd();`;
+    const child = spawnSync(NODE, ["-e", script], { cwd: dir, encoding: "utf8" });
+    assert.strictEqual(child.status, 0, child.stderr);
+    assert.match(child.stderr, /FalconObserverReporter: onEnd failed/);
+    assert.doesNotMatch(child.stdout + child.stderr, /blocked/);
+    assert.deepStrictEqual(fs.readdirSync(dir), ["blocked"]);
+});
+
+test("target evidence never fails the consumer's test", async () => {
+    const { extend } = require("../../src/core/integration/TargetFixture");
+    let fixtures;
+    extend({ extend: (f) => { fixtures = f; } });
+    const locator = { page: () => ({ url: () => "https://a.test/x" }), count: async () => { throw new Error("gone"); } };
+    let outcome;
+    const info = { attach: async () => { throw new Error("no"); } };
+    await fixtures.targetEvidence({ falconTargetEvidence: true, falconAllowedOrigins: ["https://a.test"] },
+        async (capture) => { outcome = await capture(locator, { get action() { throw new Error("boom"); } }); }, info);
+    assert.strictEqual(outcome, false);
+});
+
+test("long proposals output is complete when piped", (t) => {
+    const dir = tmp(t, "pipe");
+    const store = path.join(dir, "memory.json");
+    const entries = {};
+    for (let i = 0; i < 1500; i++) entries[`k${i}`] = { pendingCandidate: { selector: `#b${i}`, firstSeen: new Date().toISOString() }, occurrences: 1 };
+    fs.writeFileSync(store, JSON.stringify({ schemaVersion: 1, entries }));
+    const env = { ...process.env, FALCON_TEST_MODE: "1", FALCON_TEST_LOCATOR_MEMORY_PATH: store };
+    const cli = path.join(ROOT, "falcon.js");
+    const piped = spawnSync(NODE, [cli, "proposals", "list"], { cwd: dir, env, encoding: "utf8", maxBuffer: 1 << 25 });
+    assert.strictEqual(piped.status, 0, piped.stderr);
+    assert.ok(piped.stdout.length > 200000, String(piped.stdout.length));
+    assert.match(piped.stdout, /k1499\b/);
 });

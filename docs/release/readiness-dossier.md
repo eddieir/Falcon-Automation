@@ -6,7 +6,7 @@ This dossier is a claim-to-evidence map. Every claim carries a status. A claim m
 
 ## 1.3.0 candidate
 
-- Version set: `package.json` and `package-lock.json` read 1.3.0 in the working tree, uncommitted. The candidate is based on `24f8d58`.
+- Version set: `package.json` and `package-lock.json` read 1.3.0 on the release branch. The candidate is based on `24f8d58`.
 - Nothing published: npm latest is still 1.2.2. No tag and no publish dry run exist.
 - Scope: 1.3.0 also carries the observation work first planned for 1.4.0 (passive reporter, opt-in target evidence, `preflight`, read-only `proposals`).
 - Scope decision: the owner chose to release 1.3.0 directly and, on 2026-12-29, asked for all of the 1.4.0 work to ship inside it.

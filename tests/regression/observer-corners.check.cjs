@@ -84,7 +84,7 @@ test("test.fail(): failing as expected is not reported; passing unexpectedly is 
   const bad = fakeTest({ id: "b", outcome: "unexpected", expectedStatus: "failed" });
   const { dir, report } = await observe({}, [[ok, res()], [bad, res({ status: "passed", errors: [] })]]);
   rm(t, dir);
-  assert.equal(report.failures.length, 0);
+  assert.deepEqual(report.failures.map((f) => f.testId), ["b"]);
   assert.deepEqual(report.summary, { passed: 1, failed: 1, skipped: 0, flaky: 0 });
 });
 

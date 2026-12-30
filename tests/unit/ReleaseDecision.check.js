@@ -465,5 +465,17 @@ test("a failed run keeps its decision when a later new run passes", () => {
     assert.strictEqual(RD.evaluate(failed).decision, "BLOCK");
 });
 
+test("a passing verdict that covers fewer journeys than expected never allows", () => {
+    const env = allowEnv();
+    env.legacy.verification.journeys = { ...env.legacy.verification.journeys, total: 1, businessVerified: 1 };
+    const r = RD.evaluate(env);
+    assert.notStrictEqual(r.decision, "ALLOW");
+    assert.ok(r.reasons.includes("INCONCLUSIVE"));
+});
+
+test("strict exit codes keep HOLD and BLOCK apart from success", () => {
+    assert.deepStrictEqual({ ...require("../../src/core/outcome/StrictCli").EXIT }, { ALLOW: 0, HOLD: 3, BLOCK: 4 });
+});
+
 console.log(`\n${passed} passed, ${failures} failed`);
 process.exit(failures > 0 ? 1 : 0);

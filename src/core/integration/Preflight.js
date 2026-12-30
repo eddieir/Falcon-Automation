@@ -202,7 +202,7 @@ async function run(args = [], env = process.env) {
 
   if (!node.ok) return { ok: false, exitCode: 2, lines: [...lines, "Unsupported Node version."] };
   if (unsupportedPeer) return { ok: false, exitCode: 2, lines: [...lines, "Unsupported playwright peer version."] };
-  if (!writable.writable) return { ok: false, exitCode: 1, lines: [...lines, `The project-private directory (${writable.dir}) is not writable.`] };
+  if (!writable.writable) return { ok: false, exitCode: 1, lines: [...lines, `The project-private directory (${writable.dir}) is not writable. Check permissions on it.`] };
   if (example && !example.created) return { ok: false, exitCode: 1, lines: [...lines, "Could not create the disposable example."] };
   return { ok: true, exitCode: 0, lines };
 }

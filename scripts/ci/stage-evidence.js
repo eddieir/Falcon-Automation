@@ -100,8 +100,8 @@ function compileAllowList(patterns) {
 /** Never staged, whatever the globs say: hidden files, keys and browser state. */
 function isSecretName(relPath) {
     return relPath.toLowerCase().split("/").some((seg) =>
-        seg.startsWith(".") || /^(id_(rsa|ed25519|ecdsa|dsa)|storagestate|credentials\.json)/.test(seg)
-        || /\.(pem|key|p12|pfx)$/.test(seg));
+        seg.startsWith(".") || /^(id_(rsa|ed25519|ecdsa|dsa)|storage[-_]?state|(credentials|auth|secrets)\.json|kubeconfig)/.test(seg)
+        || /\.(pem|key|p12|pfx|jks|p8|ppk)$/.test(seg));
 }
 
 function isAllowed(relPath, allowList) {

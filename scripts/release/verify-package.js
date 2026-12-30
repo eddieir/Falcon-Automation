@@ -130,7 +130,7 @@ function check(args) {
       fail("METADATA", "tarball package.json does not match the candidate record");
     }
 
-    const approved = approvedList.find((c) => c.version === candidate.version);
+    const approved = approvedList.find((c) => c && c.version === candidate.version);
     if (!approved) fail("APPROVAL", `no approved candidate for version ${candidate.version}`);
     if (approved.sha512 !== actualDigest) fail("DIGEST", "artifact digest does not match the approved candidate");
     if (approved.tag !== candidate.tag) fail("TAG", "tag does not match the approved candidate");

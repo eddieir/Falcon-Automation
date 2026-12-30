@@ -693,8 +693,9 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
     if (args[0] === "preflight") {
         const Preflight = require("./src/core/integration/Preflight");
         const result = await Preflight.run(args.slice(1), process.env);
-        for (const line of result.lines) console.log(line);
-        process.exit(result.exitCode);
+        // Exit only once the text has been flushed: exiting at once cuts off piped output.
+        process.stdout.write(`${result.lines.join("\n")}\n`, () => process.exit(result.exitCode));
+        return;
     }
     if (args[0] === "proposals") {
         const ReviewCli = require("./src/core/integration/ReviewCli");
@@ -720,15 +721,17 @@ const runSavedPlan = async (context, plan, emit, repeatCount = 1, providerContex
         if (!read.ok) fail(sanitizeField(read.error), 2);
         const ttlDays = ReviewCli.ttlDaysFromEnv(process.env);
         const deps = { ttlDays, isExpired: (seenAt) => ReviewCli.isProposalExpired(seenAt, ttlDays) };
+        let text;
         if (sub === "list") {
-            console.log(ReviewCli.printLocatorList(Array.from(read.entries.values()), deps));
+            text = ReviewCli.printLocatorList(Array.from(read.entries.values()), deps);
         } else {
             const key = args[2];
             const entry = read.entries.get(key);
             if (!entry) fail(`No tracked identity for key "${sanitizeField(key)}".`, 1);
-            console.log(ReviewCli.printLocatorEntry(entry, deps));
+            text = ReviewCli.printLocatorEntry(entry, deps);
         }
-        process.exit(0);
+        process.stdout.write(`${text}\n`, () => process.exit(0));
+        return;
     }
 
     // #89/#91 (opt-in, Phase 17): --select-impacted/--base/--full-run and the

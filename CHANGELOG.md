@@ -33,6 +33,9 @@ Strict verification is opt-in, so no existing run changes unless you pass `--req
 
 ### Fixed
 
+- `falcon proposals list|show` and `preflight` no longer cut off long output when it is piped.
+- The observer report redacts quoted and prefixed secrets, `Basic` credentials and login details in non-HTTP or slash-containing URLs, and lists a `test.fail()` test that passes.
+- The reporter and the evidence fixture print only fixed warnings, write no log file into your project and cannot fail a test.
 - CI runs the pipeline step and the required scenarios against a local fixture, not public demo sites, so a third party cannot fail a required check. Skipped browser checks are counted, and every unit check runs in CI.
 - All three package trees (root, `benchmarks/competitive`, `site`) are audited for high and critical advisories on pull requests and weekly.
 - The external benchmark records its version, git revision, clean or dirty state and browser from the run itself. It refuses to overwrite an existing result file.
