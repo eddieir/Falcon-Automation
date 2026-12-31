@@ -113,6 +113,36 @@ jobs:
           npm init --yes --scope none >/dev/null
           npm install --ignore-scripts "$GITHUB_WORKSPACE/release-candidate/package.tgz"
           node -e "require.resolve('falcon-automation/falcon.js')"
+      - name: Rehearse the exact artifact (consumer-smoke, falcon-alone)
+        env:
+          TGZ: ${{ github.workspace }}/release-candidate/package.tgz
+          SHA512: ${{ needs.pack.outputs.digest }}
+        run: node scripts/release/consumer-smoke.js --falcon-alone=default --tarball="$TGZ" --sha512="$SHA512"
+      - name: Rehearse the exact artifact (consumer-smoke, omit-optional)
+        env:
+          TGZ: ${{ github.workspace }}/release-candidate/package.tgz
+          SHA512: ${{ needs.pack.outputs.digest }}
+        run: node scripts/release/consumer-smoke.js --falcon-alone=omit-optional --tarball="$TGZ" --sha512="$SHA512"
+      - name: Rehearse the exact artifact (consumer-smoke, peer 1.65)
+        env:
+          TGZ: ${{ github.workspace }}/release-candidate/package.tgz
+          SHA512: ${{ needs.pack.outputs.digest }}
+        run: node scripts/release/consumer-smoke.js --playwright=1.65 --tarball="$TGZ" --sha512="$SHA512"
+      - name: Rehearse the exact artifact (consumer-smoke, peer 1.66)
+        env:
+          TGZ: ${{ github.workspace }}/release-candidate/package.tgz
+          SHA512: ${{ needs.pack.outputs.digest }}
+        run: node scripts/release/consumer-smoke.js --playwright=1.66 --tarball="$TGZ" --sha512="$SHA512"
+      - name: Rehearse the exact artifact (consumer-smoke, rollback)
+        env:
+          TGZ: ${{ github.workspace }}/release-candidate/package.tgz
+          SHA512: ${{ needs.pack.outputs.digest }}
+        run: node scripts/release/consumer-smoke.js --rollback --tarball="$TGZ" --sha512="$SHA512"
+      - name: Rehearse the exact artifact (packed-proof)
+        env:
+          TGZ: ${{ github.workspace }}/release-candidate/package.tgz
+          SHA512: ${{ needs.pack.outputs.digest }}
+        run: node scripts/release/packed-proof.js --tarball="$TGZ" --sha512="$SHA512"
 
   smoke:
     needs: pack
@@ -137,8 +167,36 @@ jobs:
           npm install --ignore-scripts "$GITHUB_WORKSPACE/release-candidate/package.tgz"
           node ./node_modules/falcon-automation/falcon.js --help
 
+  f4-stress:
+    needs: pack
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
+        with:
+          name: npm-release-candidate
+          path: release-candidate
+      - name: F4 concurrency stress against the exact artifact
+        env:
+          TGZ: ${{ github.workspace }}/release-candidate/package.tgz
+          SHA512: ${{ needs.pack.outputs.digest }}
+        run: node scripts/release/f4-stress.js --batches=100 --tarball="$TGZ" --sha512="$SHA512"
+
   publish:
-    needs: [pack, test, smoke]
+    needs: [pack, test, smoke, f4-stress]
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 10

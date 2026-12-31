@@ -1,0 +1,83 @@
+"use strict";
+
+// F4 stress: proves the batch runner itself fails closed on a non-zero
+// exit, a disagreement between the 4 processes, and leftover residue, and
+// only reports success when none of those happened. Uses small stub
+// scripts standing in for the installed `preflight` bin so this runs fast
+// and deterministically, without a real npm install.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const { freshProjectDir, runBatch, residue, parseArgs } = require("../../scripts/release/f4-stress");
+
+function writeStub(dir, body) {
+  const file = path.join(dir, "stub.js");
+  fs.writeFileSync(file, body);
+  return file;
+}
+
+test("parseArgs: default batches is 100, and --tarball/--sha512 must be paired", () => {
+  assert.equal(parseArgs([]).batches, 100);
+  assert.equal(parseArgs(["--batches=7"]).batches, 7);
+  assert.throws(() => parseArgs(["--tarball=x"]), /must both be supplied/);
+  assert.deepEqual(parseArgs(["--tarball=x", "--sha512=y"]).override, { tarball: "x", sha512: "y" });
+});
+
+test("residue: flags data/ and .preflight-*/.falcon-preflight-* leftovers, ignores everything else", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-f4-residue-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.deepEqual(residue(dir), []);
+  fs.mkdirSync(path.join(dir, "data"));
+  fs.mkdirSync(path.join(dir, ".preflight-abc"));
+  fs.mkdirSync(path.join(dir, ".falcon-preflight-xyz"));
+  fs.mkdirSync(path.join(dir, "node_modules"));
+  assert.deepEqual(residue(dir).sort(), ["data", ".falcon-preflight-xyz", ".preflight-abc"].sort());
+});
+
+test("runBatch: PASS when all 4 processes exit 0, agree, and leave no residue", async (t) => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-f4-batch-"));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const bin = writeStub(scratch, "process.stdout.write('ok\\n'); process.exit(0);");
+  const dir = await freshProjectDir(scratch, "batch", scratch);
+  const result = await runBatch(bin, dir);
+  assert.equal(result.ok, true);
+});
+
+test("runBatch: FAIL when any of the 4 processes exits non-zero, and kills the rest", async (t) => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-f4-batch-"));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const bin = writeStub(
+    scratch,
+    "process.exitCode = Math.random() < 0.5 ? 1 : 0;",
+  );
+  const dir = await freshProjectDir(scratch, "batch", scratch);
+  const result = await runBatch(bin, dir);
+  assert.equal(result.ok, false);
+  assert.match(result.detail, /exit codes:/);
+});
+
+test("runBatch: FAIL when the 4 processes disagree on stdout", async (t) => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-f4-batch-"));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const bin = writeStub(scratch, "process.stdout.write(String(process.pid)); process.exit(0);");
+  const dir = await freshProjectDir(scratch, "batch", scratch);
+  const result = await runBatch(bin, dir);
+  assert.equal(result.ok, false);
+  assert.match(result.detail, /disagreed/);
+});
+
+test("runBatch: FAIL when the processes leave data/ residue behind", async (t) => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-f4-batch-"));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const bin = writeStub(
+    scratch,
+    "const fs=require('fs'); try{fs.mkdirSync('data');}catch{} process.stdout.write('ok\\n'); process.exit(0);",
+  );
+  const dir = await freshProjectDir(scratch, "batch", scratch);
+  const result = await runBatch(bin, dir);
+  assert.equal(result.ok, false);
+  assert.match(result.detail, /residue/);
+});

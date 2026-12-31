@@ -108,35 +108,101 @@ function browserCheck(cwd = process.cwd()) {
   }
 }
 
-/**
- * One mkdtemp probe inside the project-private directory, then removed. If
- * the directory itself doesn't exist yet, it is created only for the
- * probe and fully removed afterward — a preflight run must leave no trace
- * on a clean checkout/install.
- */
-async function writableCheck() {
-  const dir = path.join(projectRoot(), "data");
-  let createdDir = false;
+const WRITABLE_MAX_RETRIES = 2;
+
+/** Maps a thrown fs error to a truthful, distinct reason string — never a
+ * blanket "permission denied" for something that wasn't one. */
+function _errnoReason(err) {
+  if (err && (err.code === "EACCES" || err.code === "EPERM")) return "permission denied";
+  if (err && err.code === "EROFS") return "read-only filesystem";
+  return `unexpected error (${(err && err.code) || "unknown"})`;
+}
+
+async function _lstatOrNull(p) {
   try {
-    await fs.promises.access(dir);
-  } catch {
-    try {
-      await fs.promises.mkdir(dir);
-      createdDir = true;
-    } catch {
-      return { writable: false, dir };
-    }
+    return await fs.promises.lstat(p);
+  } catch (err) {
+    if (err && err.code === "ENOENT") return null;
+    throw err;
   }
+}
+
+/** A unique mkdtemp probe inside an already-confirmed real directory,
+ * removed again — never a recursive delete of anything but that probe. */
+async function _probeInsideDir(dir) {
   let probe = null;
   try {
     probe = await fs.promises.mkdtemp(path.join(dir, ".preflight-"));
-    return { writable: true, dir };
-  } catch {
-    return { writable: false, dir };
-  } finally {
-    if (probe) await fs.promises.rm(probe, { recursive: true, force: true }).catch(() => {});
-    if (createdDir) await fs.promises.rmdir(dir).catch(() => {});
+  } catch (err) {
+    if (err && err.code === "ENOENT") return null; // dir vanished mid-probe: let the caller retry
+    return { writable: false, dir, reason: _errnoReason(err) };
   }
+  try {
+    await fs.promises.rmdir(probe);
+  } catch (err) {
+    return { writable: false, dir, reason: `created a probe but could not remove it afterward (${_errnoReason(err)})` };
+  }
+  return { writable: true, dir };
+}
+
+/**
+ * Never creates data/ itself. If it already exists as a real directory, the
+ * probe is a unique mkdtemp *inside* it, removed again — concurrent
+ * `falcon preflight` runs each use their own probe name, so they agree
+ * instead of racing each other's mkdir/rmdir of the shared directory. If it
+ * is confirmed absent, the probe is a unique sibling under the project
+ * root; afterward data/ is re-checked in case a concurrent run created it
+ * while we were probing — a directory found there is looped back through
+ * the same in-directory probe (bounded, below) rather than trusted on
+ * sight, and anything else (symlink, file) is rejected. Bounded retries
+ * only (no infinite loop) cover data/ being removed or created in the
+ * instant between the check and the probe.
+ */
+async function writableCheck() {
+  const root = projectRoot();
+  const dir = path.join(root, "data");
+  for (let attempt = 0; attempt <= WRITABLE_MAX_RETRIES; attempt++) {
+    let st;
+    try {
+      st = await _lstatOrNull(dir);
+    } catch (err) {
+      return { writable: false, dir, reason: _errnoReason(err) };
+    }
+    if (st) {
+      if (st.isSymbolicLink()) return { writable: false, dir, reason: "is a symlink" };
+      if (!st.isDirectory()) return { writable: false, dir, reason: "is a file, not a directory" };
+      const result = await _probeInsideDir(dir);
+      if (result) return result;
+      continue; // dir disappeared between lstat and the probe — retry
+    }
+
+    // data/ is confirmed absent — probe a disposable sibling instead.
+    let sibling = null;
+    try {
+      sibling = await fs.promises.mkdtemp(path.join(root, ".falcon-preflight-"));
+    } catch (err) {
+      return { writable: false, dir, reason: _errnoReason(err) };
+    }
+    try {
+      await fs.promises.rmdir(sibling);
+    } catch (err) {
+      return { writable: false, dir, reason: `created a probe but could not remove it afterward (${_errnoReason(err)})` };
+    }
+
+    // Re-check: a concurrent run may have created (or removed-and-recreated
+    // as something else) data/ while we were probing the sibling.
+    let after;
+    try {
+      after = await _lstatOrNull(dir);
+    } catch (err) {
+      return { writable: false, dir, reason: _errnoReason(err) };
+    }
+    if (!after) return { writable: true, dir }; // still absent — root itself is writable
+    if (after.isSymbolicLink()) return { writable: false, dir, reason: "is a symlink" };
+    if (!after.isDirectory()) return { writable: false, dir, reason: "is a file, not a directory" };
+    continue; // a real directory appeared concurrently — verify it with the in-directory probe, not on sight
+  }
+  return { writable: false, dir, reason: `gave up after ${WRITABLE_MAX_RETRIES + 1} attempts: data/ kept changing underneath this check` };
 }
 
 /** Presence only — never the configured value itself. */
@@ -202,9 +268,9 @@ async function run(args = [], env = process.env) {
 
   if (!node.ok) return { ok: false, exitCode: 2, lines: [...lines, "Unsupported Node version."] };
   if (unsupportedPeer) return { ok: false, exitCode: 2, lines: [...lines, "Unsupported playwright peer version."] };
-  if (!writable.writable) return { ok: false, exitCode: 1, lines: [...lines, `The project-private directory (${writable.dir}) is not writable. Check permissions on it.`] };
+  if (!writable.writable) return { ok: false, exitCode: 1, lines: [...lines, `The project-private directory (${writable.dir}) is not writable${writable.reason ? ` (${writable.reason})` : ""}. Check permissions on it.`] };
   if (example && !example.created) return { ok: false, exitCode: 1, lines: [...lines, "Could not create the disposable example."] };
   return { ok: true, exitCode: 0, lines };
 }
 
-module.exports = { run, versionSatisfies, parseVersion };
+module.exports = { run, versionSatisfies, parseVersion, writableCheckForTest: writableCheck };

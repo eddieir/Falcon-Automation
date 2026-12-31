@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync, spawn } = require("node:child_process");
+const { spawnSync, spawn, fork } = require("node:child_process");
 const { root, temp } = require("./helpers.cjs");
 
 const Reporter = require("../../src/core/integration/Reporter");
@@ -781,6 +781,79 @@ test("preflight: no FALCON_ env prints 'customized: no'; 4 concurrent runs all a
   assert.equal(new Set(codes.map((c) => c[0])).size, 1);
   const dataAfter = fs.existsSync(path.join(root, "data")) ? fs.readdirSync(path.join(root, "data")).sort() : null;
   assert.deepEqual(dataAfter, dataBefore);
+});
+
+// Reusable: N separate processes, each held at a start barrier until every
+// one of them has loaded and signalled ready, then released together — a
+// much tighter interleaving window than four independently-timed spawns,
+// which is what the shared mkdir/rmdir of data/ needs to disagree under.
+const BARRIER_CHILD_SCRIPT = `
+"use strict";
+process.on("message", async (msg) => {
+  if (msg !== "go") return;
+  const Preflight = require(process.env.FALCON_PREFLIGHT_MODULE);
+  const result = await Preflight.run([], process.env);
+  process.send({ exitCode: result.exitCode, writable: /private directory writable: yes/.test(result.lines.join("\\n")) });
+  process.exit(0);
+});
+process.send("ready");
+`;
+/** Per-test scratch dir (not a fixed name in the shared os.tmpdir()) holding
+ * the barrier child script, so concurrent test runs never collide on it. */
+function raceBarrier(n, cwd, env = {}) {
+  const scratch = temp();
+  const barrierChild = path.join(scratch, "barrier-child.cjs");
+  fs.writeFileSync(barrierChild, BARRIER_CHILD_SCRIPT);
+  const preflightModule = path.join(root, "src/core/integration/Preflight.js");
+  const children = Array.from({ length: n }, () =>
+    fork(barrierChild, [], { cwd, env: { ...process.env, NODE_ENV: "test", FALCON_TEST_MODE: "1", FALCON_PREFLIGHT_MODULE: preflightModule, ...env } }));
+  return new Promise((resolve, reject) => {
+    const results = new Array(n);
+    let readyCount = 0;
+    let exitedCount = 0;
+    const cleanup = () => fs.rmSync(scratch, { recursive: true, force: true });
+    children.forEach((c, i) => {
+      c.on("message", (msg) => {
+        if (msg === "ready") {
+          readyCount++;
+          if (readyCount === n) for (const child of children) child.send("go");
+          return;
+        }
+        results[i] = msg;
+      });
+      c.on("exit", (code, signal) => {
+        exitedCount++;
+        if (results.every((r) => r !== undefined)) { cleanup(); resolve(results); return; }
+        if (exitedCount === n) {
+          // Every child has exited but at least one never sent a result —
+          // fail the test instead of hanging forever waiting for it.
+          cleanup();
+          reject(new Error(`a barrier child exited (code=${code}, signal=${signal}) without sending a result: ${JSON.stringify(results)}`));
+        }
+      });
+    });
+  });
+}
+
+test("preflight: 4 processes released from a start barrier in one disposable cwd with no data/ yet all agree and leave nothing behind", async (t) => {
+  const d = temp(); rm(t, d);
+  const results = await raceBarrier(4, d);
+  const codes = new Set(results.map((r) => r.exitCode));
+  const writableFlags = new Set(results.map((r) => r.writable));
+  assert.equal(codes.size, 1, `exit codes disagreed: ${JSON.stringify(results)}`);
+  assert.equal(writableFlags.size, 1, `writable status disagreed: ${JSON.stringify(results)}`);
+  assert.deepEqual(fs.readdirSync(d), [], "no leftover data/ or probe artifact");
+});
+
+test("preflight: 4 processes released from a start barrier against an already-healthy data/ all report writable, no false negative", async (t) => {
+  const d = temp(); rm(t, d);
+  fs.mkdirSync(path.join(d, "data"));
+  fs.writeFileSync(path.join(d, "data", "sentinel.json"), "keep-me");
+  const results = await raceBarrier(4, d);
+  for (const r of results) assert.equal(r.writable, true, `a healthy dir must never report unwritable: ${JSON.stringify(results)}`);
+  const codes = new Set(results.map((r) => r.exitCode));
+  assert.equal(codes.size, 1);
+  assert.deepEqual(fs.readdirSync(path.join(d, "data")), ["sentinel.json"], "existing content under data/ must be untouched, no probe leftovers");
 });
 
 test("preflight in an INSTALLED copy: data path that is a file, or a read-only cwd, reports 'not writable' with exit 1 and leaves nothing", (t) => {

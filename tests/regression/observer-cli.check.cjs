@@ -358,6 +358,143 @@ test("preflight: a missing browser or peer prints exactly one next-step line, ex
   assert.equal(typeof status, "number"); // next-step line never changes the exit code
 });
 
+// ── D4.3: writableCheck race/corner coverage (instrumented fs, no sleeps) ──
+
+function freshPreflight() {
+  const preflight = require.resolve("../../src/core/integration/Preflight");
+  delete require.cache[preflight];
+  return require(preflight);
+}
+
+test("writableCheck: data/ removed between the lstat and the probe is a bounded, deterministic retry that recovers", async (t) => {
+  const dir = storeDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const projectRootMod = require.resolve("../../src/core/util/projectRoot");
+  require.cache[projectRootMod] = { id: projectRootMod, filename: projectRootMod, loaded: true, exports: { projectRoot: () => dir } };
+  t.after(() => delete require.cache[projectRootMod]);
+  fs.mkdirSync(path.join(dir, "data"));
+
+  const Preflight = freshPreflight();
+  const realMkdtemp = fs.promises.mkdtemp;
+  let attempts = 0;
+  fs.promises.mkdtemp = async (prefix, ...rest) => {
+    // Simulate: another process removed data/ after our lstat saw it, but
+    // before this mkdtemp — exactly the interleaving the old shared
+    // mkdir/rmdir of data/ raced on. Only the very first attempt is forced
+    // to fail this way; the controlled retry must then succeed.
+    if (prefix.includes(`${path.sep}data${path.sep}`) && attempts++ === 0) {
+      const err = new Error("ENOENT: simulated concurrent removal");
+      err.code = "ENOENT";
+      throw err;
+    }
+    return realMkdtemp(prefix, ...rest);
+  };
+  try {
+    const result = await Preflight.writableCheckForTest();
+    assert.equal(result.writable, true, JSON.stringify(result));
+    assert.ok(attempts >= 1, "the simulated race must actually have been hit");
+  } finally {
+    fs.promises.mkdtemp = realMkdtemp;
+  }
+});
+
+test("writableCheck: a probe that cannot be verified removed is reported as failure, not success", async (t) => {
+  const dir = storeDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const projectRootMod = require.resolve("../../src/core/util/projectRoot");
+  require.cache[projectRootMod] = { id: projectRootMod, filename: projectRootMod, loaded: true, exports: { projectRoot: () => dir } };
+  t.after(() => delete require.cache[projectRootMod]);
+  fs.mkdirSync(path.join(dir, "data"));
+
+  const Preflight = freshPreflight();
+  const realRmdir = fs.promises.rmdir;
+  fs.promises.rmdir = async (p, ...rest) => {
+    if (p.includes(".preflight-")) throw Object.assign(new Error("simulated: cannot verify cleanup"), { code: "EACCES" });
+    return realRmdir(p, ...rest);
+  };
+  try {
+    const result = await Preflight.writableCheckForTest();
+    assert.equal(result.writable, false);
+    assert.match(result.reason, /could not remove it afterward/);
+  } finally {
+    fs.promises.rmdir = realRmdir;
+  }
+});
+
+test("writableCheck: a symlinked data/ is refused as not writable with a distinct message, never followed", async (t) => {
+  const dir = storeDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const elsewhere = path.join(dir, "elsewhere");
+  fs.mkdirSync(elsewhere);
+  fs.symlinkSync(elsewhere, path.join(dir, "data"));
+  const projectRootMod = require.resolve("../../src/core/util/projectRoot");
+  require.cache[projectRootMod] = { id: projectRootMod, filename: projectRootMod, loaded: true, exports: { projectRoot: () => dir } };
+  t.after(() => delete require.cache[projectRootMod]);
+  const Preflight = freshPreflight();
+  const result = await Preflight.writableCheckForTest();
+  assert.equal(result.writable, false);
+  assert.match(result.reason, /symlink/);
+  assert.equal(fs.readdirSync(elsewhere).length, 0, "a symlinked data/ must never be probed through");
+});
+
+test("writableCheck: a concurrently-created data/ is validated, not blindly trusted", async (t) => {
+  const dir = storeDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const projectRootMod = require.resolve("../../src/core/util/projectRoot");
+  require.cache[projectRootMod] = { id: projectRootMod, filename: projectRootMod, loaded: true, exports: { projectRoot: () => dir } };
+  t.after(() => delete require.cache[projectRootMod]);
+  const Preflight = freshPreflight();
+  const realRmdir = fs.promises.rmdir;
+  fs.promises.rmdir = async (p, ...rest) => {
+    if (p.includes(".falcon-preflight-")) {
+      // Right after we clean up our sibling probe, a concurrent run wins
+      // the race and leaves a file (not a directory) in data/'s place.
+      fs.writeFileSync(path.join(dir, "data"), "i am a file");
+    }
+    return realRmdir(p, ...rest);
+  };
+  try {
+    const result = await Preflight.writableCheckForTest();
+    assert.equal(result.writable, false);
+    assert.match(result.reason, /not a directory/);
+  } finally {
+    fs.promises.rmdir = realRmdir;
+  }
+});
+
+test("writableCheck: a real directory that appears concurrently during the sibling probe is itself probed, not trusted on sight", async (t) => {
+  const dir = storeDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const projectRootMod = require.resolve("../../src/core/util/projectRoot");
+  require.cache[projectRootMod] = { id: projectRootMod, filename: projectRootMod, loaded: true, exports: { projectRoot: () => dir } };
+  t.after(() => delete require.cache[projectRootMod]);
+  const Preflight = freshPreflight();
+  const realRmdir = fs.promises.rmdir;
+  const realMkdtemp = fs.promises.mkdtemp;
+  let probedInsideData = false;
+  fs.promises.rmdir = async (p, ...rest) => {
+    if (p.includes(".falcon-preflight-") && !fs.existsSync(path.join(dir, "data"))) {
+      // Right after we clean up our sibling probe, a concurrent run wins
+      // the race and creates a genuine directory in data/'s place.
+      fs.mkdirSync(path.join(dir, "data"));
+    }
+    return realRmdir(p, ...rest);
+  };
+  fs.promises.mkdtemp = async (prefix, ...rest) => {
+    if (prefix.includes(`${path.sep}data${path.sep}`)) probedInsideData = true;
+    return realMkdtemp(prefix, ...rest);
+  };
+  try {
+    const result = await Preflight.writableCheckForTest();
+    assert.equal(result.writable, true, JSON.stringify(result));
+    assert.equal(probedInsideData, true, "the concurrently-appeared directory must be probed, not assumed writable on sight");
+    assert.deepEqual(fs.readdirSync(path.join(dir, "data")), [], "no leftover probe inside the newly-appeared data/");
+  } finally {
+    fs.promises.rmdir = realRmdir;
+    fs.promises.mkdtemp = realMkdtemp;
+  }
+});
+
 test("preflight: an unsupported Playwright peer is refused, exit 2", (t) => {
   const dir = storeDir();
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

@@ -114,6 +114,7 @@ class FalconObserverReporter {
     this._truncated = false;
     this._proposalsRead = undefined; // sentinel: loaded at most once per run, lazily
     this._runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    this._playwrightVersion = "unknown";
   }
 
   // Tells Playwright this reporter prints no results; its only output is a
@@ -122,8 +123,17 @@ class FalconObserverReporter {
     return false;
   }
 
-  onBegin() {
-    // Nothing to do eagerly; counts/failures are accumulated in onTestEnd.
+  // `config` is the host's own FullConfig, public in both Playwright 1.65 and
+  // 1.66 — this is the runner's real version, never Falcon's own resolved
+  // `playwright` package (which can differ from the consumer's runner).
+  onBegin(config) {
+    this._playwrightVersion = "unknown";
+    try {
+      const v = config && config.version;
+      if (typeof v === "string" && v.length <= 32 && /^\d+\.\d+\.\d+[\w.-]*$/.test(v)) this._playwrightVersion = v;
+    } catch {
+      _warn("onBegin");
+    }
   }
 
   onTestEnd(test, result) {
@@ -325,13 +335,10 @@ class FalconObserverReporter {
 
     let falconVersion = "unknown";
     try { falconVersion = require("../../../package.json").version; } catch { /* leave unknown */ }
-    let playwrightVersion = "unknown";
-    try { playwrightVersion = require("playwright/package.json").version; } catch { /* leave unknown */ }
-
     const envelope = {
       schema: "falcon.observer/1",
       falconVersion,
-      playwrightVersion,
+      playwrightVersion: this._playwrightVersion,
       generatedAt: new Date().toISOString(),
       summary: this._summary(),
       ...(this._truncated ? { truncated: true } : {}),
