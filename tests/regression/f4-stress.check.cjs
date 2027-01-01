@@ -65,7 +65,10 @@ test("runBatch: FAIL when any of the 4 processes exits non-zero, and kills the r
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   const bin = writeStub(
     scratch,
-    "process.exitCode = Math.random() < 0.5 ? 1 : 0;",
+    // Deterministic but still mixed: exactly one of the 4 processes wins an
+    // exclusive mkdir in the shared cwd and exits 1, the rest lose it and
+    // exit 0 — never the flaky Math.random() coin flip this replaced.
+    "const fs=require('fs'); try { fs.mkdirSync('.race-marker'); process.exitCode = 1; } catch { process.exitCode = 0; }",
   );
   const dir = await freshProjectDir(scratch, "batch", scratch);
   const result = await runBatch(bin, dir);

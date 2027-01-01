@@ -808,7 +808,10 @@ function raceBarrier(n, cwd, env = {}) {
   const children = Array.from({ length: n }, () =>
     fork(barrierChild, [], { cwd, env: { ...process.env, NODE_ENV: "test", FALCON_TEST_MODE: "1", FALCON_PREFLIGHT_MODULE: preflightModule, ...env } }));
   return new Promise((resolve, reject) => {
-    const results = new Array(n);
+    // .fill(undefined) turns every slot into a real element: a bare `new
+    // Array(n)` leaves holes, which Array#every/#map silently skip, so a
+    // child that never reported would be mistaken for "all results in".
+    const results = new Array(n).fill(undefined);
     let readyCount = 0;
     let exitedCount = 0;
     const cleanup = () => fs.rmSync(scratch, { recursive: true, force: true });
@@ -821,11 +824,18 @@ function raceBarrier(n, cwd, env = {}) {
         }
         results[i] = msg;
       });
-      c.on("exit", (code, signal) => {
+      // Use "close", not "exit": "exit" fires as soon as the process ends and
+      // can be observed before a "message" sent just before process.exit()
+      // finishes draining over the IPC pipe, which caused spurious rejects.
+      // "close" only fires once all stdio (including the IPC channel) has
+      // fully closed, so by then any message the child sent has already
+      // been delivered — and it still always fires, so this never hangs
+      // even if a child sends nothing at all.
+      c.on("close", (code, signal) => {
         exitedCount++;
         if (results.every((r) => r !== undefined)) { cleanup(); resolve(results); return; }
         if (exitedCount === n) {
-          // Every child has exited but at least one never sent a result —
+          // Every child has closed but at least one never sent a result —
           // fail the test instead of hanging forever waiting for it.
           cleanup();
           reject(new Error(`a barrier child exited (code=${code}, signal=${signal}) without sending a result: ${JSON.stringify(results)}`));
