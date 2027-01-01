@@ -1,21 +1,21 @@
 # Release readiness dossier (#104)
 
-First drafted against v1.1.2. Drafted 2026-12-15 on branch `feat/close-open-issues-m6-m9`, base `9afa3ad`. Update 2026-12-29: npm latest is **1.2.2** (published 2026-12-22). 1.3.0 work is in `main` (`24f8d58`) and is **not published or released**.
+First drafted against v1.1.2. Drafted 2026-12-15 on branch `feat/close-open-issues-m6-m9`, base `9afa3ad`. Update 2026-12-29: npm latest is **1.2.2** (published 2026-12-22). 1.3.0 work is in `main` (`24f8d58`) and is **not published or released**. Update 2027-01-01: 1.3.0 and 1.3.1 are published; see the 1.3.1 section.
 
 This dossier is a claim-to-evidence map. Every claim carries a status. A claim marked anything other than `EVIDENCED` must not be stated as fact in public material. It does **not** approve a release.
 
-## 1.3.1 candidate (2027-01-01)
+## 1.3.1 release (2027-01-01)
 
 - Scope: a patch over 1.3.0. Concurrent `preflight` runs use their own temporary directories, never create `data/`, refuse a symbolic link at `data/` with a distinct reason, and the observer report's `playwrightVersion` is the runner's version. Also the `ws` override (8.23.4), updated flagged transitive packages and removal of a stale `openai` lockfile entry. No API, CLI flag, exit code or report schema changes.
-- Release checks now test the packed tarball (proof legs, concurrency stress, Falcon-only install, upgrade and rollback from 1.3.0). These are contributor-facing only.
-- Status: not published. Not yet approved. No Release Manager decision is recorded for this candidate. npm latest is 1.3.0 (checked 2027-01-01).
+- Release checks test the packed tarball (proof legs, concurrency stress, Falcon-only install, upgrade and rollback from 1.3.0). These are contributor-facing only.
+- Status: published. npm `latest` is 1.3.1, with a provenance statement, and the [GitHub release](https://github.com/eddieir/Falcon-Automation/releases/tag/v1.3.1) `v1.3.1` is on `9acdd0e`.
+- Source: PR #206 merged as `a0455b0`; PR #207 added only the approved digest and merged as `9acdd0e`.
+- Digest (`sha512`): `2f3452e459e4e1ad4cb5c856a4a4309ef88561655bf008c1fc1aef44c5e710ce1bf0a4bc45d58311d23c97f433f6d26fc20897a5b90ec4af23a034a2171114bb`. The dry run ([53129612960](https://github.com/eddieir/Falcon-Automation/actions/runs/53129612960)), clean local builds, the publish run ([53139434117](https://github.com/eddieir/Falcon-Automation/actions/runs/53139434117)) and npm's integrity value agree.
+- Checks before publishing: hosted CI on `9acdd0e` passed 26 check runs, and the publish run passed tests, smoke and 100 stress batches on Linux and macOS. Release verdict: conditional GO.
+- Checks after publishing: a fresh install reported 1.3.1, full and runtime audits found no advisories and signatures verified. The 15 installed-package checks, the Playwright 1.65 and 1.66 checks and rollback to 1.3.0 passed. The browser checks used a locally installed Chrome on macOS 13, not Playwright's pinned browser.
+- Exceptions: PR #206 and PR #207 were merged by the owner's instruction past the required review, so neither has a recorded approving review. The owner stated they had reviewed the changes. There is no production run ledger for this release.
+- Not checked: whether token publishing is disabled in the npm package settings.
 - Rollback: `npm install falcon-automation@1.3.0`.
-- Pending, not yet observed for this candidate:
-  - hosted CI on the candidate commit, including the concurrency stress and packed-tarball legs;
-  - the publish workflow dry run and its `sha512` digest, and a reviewed entry in `release/approved-candidates.json`;
-  - upgrade and rollback from 1.3.0 run against the packed tarball in CI;
-  - independent human review of the 1.3.1 changes;
-  - the owner's repository and npm settings.
 - The 1.3.0 waiver and owner approval below are unchanged and do not cover 1.3.1.
 
 ## 1.3.0 candidate
