@@ -117,8 +117,8 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  if (!Number.isInteger(batches) || batches < 1) {
-    process.stderr.write(`--batches must be a positive integer, got: ${batches}\n`);
+  if (!Number.isInteger(batches) || batches < 1 || batches > 1000) {
+    process.stderr.write(`--batches must be an integer between 1 and 1000, got: ${batches}\n`);
     process.exitCode = 2;
     return;
   }

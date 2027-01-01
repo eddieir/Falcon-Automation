@@ -10,8 +10,22 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 
 const { freshProjectDir, runBatch, residue, parseArgs } = require("../../scripts/release/f4-stress");
+
+test("CLI: --batches over 1000 is rejected, never silently clamped or accepted", () => {
+  const script = path.join(__dirname, "..", "..", "scripts", "release", "f4-stress.js");
+  let threw = false;
+  try {
+    execFileSync("node", [script, "--batches=1001"], { encoding: "utf8" });
+  } catch (err) {
+    threw = true;
+    assert.equal(err.status, 2);
+    assert.match(err.stderr, /--batches must be an integer between 1 and 1000/);
+  }
+  assert.ok(threw, "batches=1001 must exit non-zero, never run");
+});
 
 function writeStub(dir, body) {
   const file = path.join(dir, "stub.js");

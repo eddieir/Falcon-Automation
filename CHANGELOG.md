@@ -6,6 +6,39 @@ See [README.md](README.md) for the current feature set, architecture, and usage.
 
 ---
 
+## 1.3.1: concurrent preflight and packed-tarball release checks
+
+Patch release over 1.3.0. Changes since 1.3.0. There are no API, CLI flag, exit code or report schema changes. Node.js 22 or later and Playwright `>=1.65.0 <1.67.0` are unchanged.
+
+### Upgrading from 1.3.0
+
+| What changed | What you might need to do | To switch it off |
+| --- | --- | --- |
+| Concurrent `falcon preflight` runs in one project no longer interfere with each other | Nothing. If you run on 1.3.0, run `preflight` once before you fan out parallel jobs | No switch |
+| The observer report's `playwrightVersion` is the version of the Playwright runner that ran the tests | If a script compared this field with Falcon's own Playwright copy, compare with the runner instead. A value that is not a valid version is reported as `unknown` | No switch |
+
+### Fixed
+
+- Concurrent `preflight` runs in one project could disagree, exit non-zero or leave probe files behind. Each run now uses its own temporary directory.
+- `preflight` never creates `data/`. If `data/` is a symbolic link, the run refuses and reports a distinct reason.
+
+### Changed
+
+- The `ws` override is now 8.23.4. Flagged transitive packages are updated, and a stale `openai` lockfile entry is removed.
+- The observer report's `playwrightVersion` comes from the runner's own configuration, not from Falcon's resolved copy of Playwright.
+
+### Release checks (contributors)
+
+- Release checks now test the packed tarball: the proof legs, a concurrency stress run, a Falcon-only install, and an upgrade and rollback from 1.3.0. This does not change what users install.
+
+### Rollback
+
+To go back from a 1.3.1 install to 1.3.0, run:
+
+```bash
+npm install --save-dev falcon-automation@1.3.0
+```
+
 ## 1.3.0: verified releases and tighter publishing
 
 Changes since 1.2.2. Read "Upgrading from 1.2.x" before installing this version.

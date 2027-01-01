@@ -4,6 +4,20 @@ First drafted against v1.1.2. Drafted 2026-12-15 on branch `feat/close-open-issu
 
 This dossier is a claim-to-evidence map. Every claim carries a status. A claim marked anything other than `EVIDENCED` must not be stated as fact in public material. It does **not** approve a release.
 
+## 1.3.1 candidate (2027-01-01)
+
+- Scope: a patch over 1.3.0. Concurrent `preflight` runs use their own temporary directories, never create `data/`, refuse a symbolic link at `data/` with a distinct reason, and the observer report's `playwrightVersion` is the runner's version. Also the `ws` override (8.23.4), updated flagged transitive packages and removal of a stale `openai` lockfile entry. No API, CLI flag, exit code or report schema changes.
+- Release checks now test the packed tarball (proof legs, concurrency stress, Falcon-only install, upgrade and rollback from 1.3.0). These are contributor-facing only.
+- Status: not published. Not yet approved. No Release Manager decision is recorded for this candidate. npm latest is 1.3.0 (checked 2027-01-01).
+- Rollback: `npm install falcon-automation@1.3.0`.
+- Pending, not yet observed for this candidate:
+  - hosted CI on the candidate commit, including the concurrency stress and packed-tarball legs;
+  - the publish workflow dry run and its `sha512` digest, and a reviewed entry in `release/approved-candidates.json`;
+  - upgrade and rollback from 1.3.0 run against the packed tarball in CI;
+  - independent human review of the 1.3.1 changes;
+  - the owner's repository and npm settings.
+- The 1.3.0 waiver and owner approval below are unchanged and do not cover 1.3.1.
+
 ## 1.3.0 candidate
 
 - Version set: `package.json` and `package-lock.json` read 1.3.0 on the release branch. The candidate is based on `24f8d58`.

@@ -6,6 +6,16 @@ Falcon explores a web app, generates interaction scenarios from the live page an
 
 Technical preview · Node.js 22+ · Apache 2.0
 
+## What's new in 1.3.1
+
+A patch over 1.3.0. No API, CLI flag, exit code or report format changes.
+
+- Running `falcon preflight` several times at once in one project no longer gives conflicting results, exit codes or leftover probe files. Each run uses its own temporary directory and never creates `data/`. A symbolic link at `data/` is refused with its own reason.
+- The observer report's `playwrightVersion` now shows the version of the Playwright runner in your config.
+- Dependency updates, including the `ws` override.
+
+Upgrading from 1.3.0 needs no changes. Read [the 1.3.1 changelog](https://github.com/eddieir/Falcon-Automation/blob/main/CHANGELOG.md#131-concurrent-preflight-and-packed-tarball-release-checks) for details.
+
 ## What's new in 1.3.0
 
 Changes since 1.2.2.

@@ -849,6 +849,36 @@ jobs:
       - name: Run the F4 concurrency stress against the packed tarball
         run: node scripts/release/f4-stress.js --batches=3 --tarball="$TGZ" --sha512="$SHA512"
 
+  f4-stress:
+    # Card PROOF/F4: a fuller concurrency stress of the installed tarball's
+    # `preflight` command, across both supported OS families.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - name: Pack the working tree and record its digest
+        run: |
+          set -euo pipefail
+          npm pack --ignore-scripts --json > pack.json
+          TGZ="$(node -p 'require("./pack.json")[0].filename')"
+          SHA512="$(node -e "console.log(require('crypto').createHash('sha512').update(require('fs').readFileSync(process.argv[1])).digest('hex'))" "$TGZ")"
+          echo "TGZ=$TGZ" >> "$GITHUB_ENV"
+          echo "SHA512=$SHA512" >> "$GITHUB_ENV"
+      - name: Run the F4 concurrency stress against the packed tarball
+        run: node scripts/release/f4-stress.js --batches=100 --tarball="$TGZ" --sha512="$SHA512"
+
   # Full (all deps) and runtime (--omit=dev) advisory audits for every
   # directory that carries its own package-lock.json. Never runs `npm ci`
   # or `npm install` here -- `npm audit` reads package.json/package-lock.json
@@ -907,6 +937,7 @@ jobs:
       - consumer-rollback
       - falcon-alone
       - packed-proof
+      - f4-stress
       - npm-audit
     if: always()
     runs-on: ubuntu-latest

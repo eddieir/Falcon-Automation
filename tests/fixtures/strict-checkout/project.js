@@ -42,8 +42,13 @@ function run(args, cwd, { killAfter, env = {}, falconPath } = {}) {
     // Never exposed as an env var or production override — a direct function
     // parameter only, and the caller must realpath-check it before passing it in.
     const bin = falconPath || FALCON;
+    // Installed-tarball proof: the real CLI only needs a small allowlist, not the whole test process's env.
+    const ALLOWLIST = ["PATH", "HOME", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH", "NODE_OPTIONS", "FALCON_SYSTEM_CHROME"];
+    const baseEnv = falconPath
+        ? Object.fromEntries(ALLOWLIST.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]))
+        : { ...process.env };
     return new Promise((resolve) => {
-        const child = spawn(process.execPath, [bin, ...args], { cwd, env: { ...process.env, CI: "1", GITHUB_STEP_SUMMARY: "", FALCON_RUN_HISTORY: "off", OPENAI_API_KEY: "", ...env } });
+        const child = spawn(process.execPath, [bin, ...args], { cwd, env: { ...baseEnv, CI: "1", GITHUB_STEP_SUMMARY: "", FALCON_RUN_HISTORY: "off", OPENAI_API_KEY: "", ...env } });
         let out = "";
         const take = (d) => {
             out += d;
