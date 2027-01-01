@@ -36,9 +36,19 @@ async function startStore() {
 }
 function stopStore() { server.closeAllConnections(); server.close(); }
 
-function run(args, cwd, { killAfter, env = {} } = {}) {
+function run(args, cwd, { killAfter, env = {}, falconPath } = {}) {
+    // Test-only: lets packed-proof.check.cjs point this fixture at an installed
+    // tarball's falcon.js instead of the checkout's own, to judge the real CLI.
+    // Never exposed as an env var or production override — a direct function
+    // parameter only, and the caller must realpath-check it before passing it in.
+    const bin = falconPath || FALCON;
+    // Installed-tarball proof: the real CLI only needs a small allowlist, not the whole test process's env.
+    const ALLOWLIST = ["PATH", "HOME", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH", "NODE_OPTIONS", "FALCON_SYSTEM_CHROME"];
+    const baseEnv = falconPath
+        ? Object.fromEntries(ALLOWLIST.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]))
+        : { ...process.env };
     return new Promise((resolve) => {
-        const child = spawn(process.execPath, [FALCON, ...args], { cwd, env: { ...process.env, CI: "1", GITHUB_STEP_SUMMARY: "", FALCON_RUN_HISTORY: "off", OPENAI_API_KEY: "", ...env } });
+        const child = spawn(process.execPath, [bin, ...args], { cwd, env: { ...baseEnv, CI: "1", GITHUB_STEP_SUMMARY: "", FALCON_RUN_HISTORY: "off", OPENAI_API_KEY: "", ...env } });
         let out = "";
         const take = (d) => {
             out += d;
@@ -64,7 +74,7 @@ const DEFAULT_ASSERTIONS = () => [
 ];
 
 /** A git repo holding an approved contract, its plan and the operator's expectation. */
-async function project(cleanup, { assertions = DEFAULT_ASSERTIONS(), approve = true } = {}) {
+async function project(cleanup, { assertions = DEFAULT_ASSERTIONS(), approve = true, falconPath } = {}) {
     await fetch(`${base}/__reset`, { method: "POST" });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-strict-"));
     cleanup(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -78,7 +88,7 @@ async function project(cleanup, { assertions = DEFAULT_ASSERTIONS(), approve = t
     const digest = Contract.digestOf(contract);
     if (approve) {
         for (const args of [[`--contract-propose=contract.json`], [`--contract-approve=contract.json`, `--confirm-digest=${digest}`]]) {
-            const r = await run([...args, store], dir);
+            const r = await run([...args, store], dir, { falconPath });
             assert.strictEqual(r.code, 0, r.out);
         }
     }
@@ -108,8 +118,8 @@ async function project(cleanup, { assertions = DEFAULT_ASSERTIONS(), approve = t
     const reportFile = path.join(dir, "reports", "test-report.json");
     return {
         dir, base, write, reportFile, expected: expectation, key, git,
-        strict: (extra = [], opts = {}) => run(["--plan=plan.json", "--require-verified", "--expectation=expect.json", "--no-dashboard", store, ...extra], dir, { ...opts, env: { [StrictTrust.KEY_ENV]: key.publicFile, ...opts.env } }),
-        legacy: () => run(["--plan=plan.json", "--no-dashboard", store], dir),
+        strict: (extra = [], opts = {}) => run(["--plan=plan.json", "--require-verified", "--expectation=expect.json", "--no-dashboard", store, ...extra], dir, { ...opts, falconPath, env: { [StrictTrust.KEY_ENV]: key.publicFile, ...opts.env } }),
+        legacy: () => run(["--plan=plan.json", "--no-dashboard", store], dir, { falconPath }),
         report: () => JSON.parse(fs.readFileSync(reportFile, "utf8")),
         /** A different plan is only judged once it is committed and signed for. */
         commitPlan: (patch) => {

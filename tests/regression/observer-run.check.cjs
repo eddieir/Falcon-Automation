@@ -80,6 +80,25 @@ test("reporter on and off give the same native result, and a minimal diagnostic"
     }
 });
 
+test("playwrightVersion matches the real runner's own FullConfig.version, not Falcon's resolved copy", () => {
+    const dir = project();
+    try {
+        const on = run(dir, true);
+        assert.equal(on.status, 1);
+        const nativeRaw = fs.readFileSync(path.join(dir, "native.json"), "utf8");
+        const native = JSON.parse(nativeRaw);
+        const [file] = fs.readdirSync(observerDir(dir));
+        const report = JSON.parse(fs.readFileSync(path.join(observerDir(dir), file), "utf8"));
+        // native.json's config.version is Playwright's own report of the runner it ran under
+        // (the same `playwright/cli.js` the test above drives, which can silently be a
+        // different copy than Falcon's own resolved `playwright` package).
+        assert.equal(report.playwrightVersion, native.config.version);
+        assert.notEqual(report.playwrightVersion, "unknown");
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test("an unwritable destination cannot turn the failure green", () => {
     const dir = project();
     try {

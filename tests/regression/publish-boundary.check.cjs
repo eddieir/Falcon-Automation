@@ -151,7 +151,7 @@ test("R1.1: negative control - --ignore-scripts removed from publish is flagged"
 });
 
 test("R1.1: negative control - publish losing needs: pack is flagged", () => {
-  const mutated = workflowText.replace("needs: [pack, test, smoke]", "needs: [test, smoke]");
+  const mutated = workflowText.replace("needs: [pack, test, smoke, f4-stress]", "needs: [test, smoke, f4-stress]");
   assert.notEqual(mutated, workflowText, "mutation did not apply; fixture text drifted");
   assert.notDeepEqual(checkWorkflowRules(mutated), []);
 });

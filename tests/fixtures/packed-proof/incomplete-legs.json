@@ -1,0 +1,10 @@
+{
+  "comment": "A deliberately shrunk leg list — one entry short of scripts/release/packed-proof.js's EXPECTED_LEGS — used by tests/regression/packed-proof.check.cjs to prove an incomplete matrix is never read as a pass.",
+  "actualNames": [
+    "t1-all-green-control", "t1-same-native-result", "t1-expected-counts",
+    "t1-three-failed-attempts", "t1-actual-version", "t1-observer-evidence", "t1-no-raw-marker-echo",
+    "t2-resolvable-target-evidence", "t2-zero-match-no-evidence", "t2-duplicate-match-no-evidence",
+    "t2-disallowed-origin-no-evidence",
+    "t3-t4-installed-cli", "t3-t4-allow", "t3-t4-block-wrong-value"
+  ]
+}

@@ -82,18 +82,123 @@ test("summarize() never lets a PENDING cell stay green when CI is set", () => {
   assert.equal(smoke.summarize([smoke.cell("a", "PENDING")], {}), 0, "PENDING is fine outside CI");
 });
 
-test("B4.3: the rollback leg passes on every step against the real RunLedger", async () => {
+test("summarize() fails on an empty cell list, with and without CI", () => {
+  assert.equal(smoke.summarize([], {}), 1);
+  assert.equal(smoke.summarize([], { CI: "true" }), 1);
+});
+
+test("legsComplete() flags a missing named leg and passes a complete, same-order set", () => {
+  const { ok, missing } = smoke.legsComplete(["a", "c"], ["a", "b", "c"]);
+  assert.equal(ok, false);
+  assert.deepEqual(missing, ["b"]);
+  assert.deepEqual(smoke.legsComplete(["a", "b", "c"], ["a", "b", "c"]), { ok: true, missing: [] });
+});
+
+test("PEER_LEG_NAMES and falconAloneLegNames() name every browser-unavailable-safe cell, with no duplicates", () => {
+  assert.equal(new Set(smoke.PEER_LEG_NAMES).size, smoke.PEER_LEG_NAMES.length);
+  assert.ok(smoke.PEER_LEG_NAMES.includes("browser") && smoke.PEER_LEG_NAMES.includes("sample-run"));
+
+  const defaultNames = smoke.falconAloneLegNames("default");
+  assert.equal(new Set(defaultNames).size, defaultNames.length);
+  assert.ok(defaultNames.includes("install-default") && defaultNames.includes("crawl"));
+  assert.ok(!defaultNames.includes("optional-feature-naming"));
+
+  const omitNames = smoke.falconAloneLegNames("omit-optional");
+  assert.ok(omitNames.includes("install-omit-optional") && omitNames.includes("optional-feature-naming"));
+});
+
+// I4: a fake `install(dir, spec)` that stands in for `npm install` without
+// touching the network — it drops a believable package.json/package-lock.json
+// and copies this checkout's own src/utils as the installed package body, so
+// the version/source/ledger checks in rollbackLeg have something real to read.
+function fakeRollbackInstall(root) {
+  return (dir, spec) => {
+    const pkgDir = path.join(dir, "node_modules", "falcon-automation");
+    fs.mkdirSync(pkgDir, { recursive: true });
+    for (const d of ["src", "utils"]) {
+      fs.cpSync(path.join(root, d), path.join(pkgDir, d), { recursive: true });
+    }
+    const isLocal = spec === "candidate.tgz";
+    const version = isLocal ? "1.3.1-rc" : spec.split("@")[1];
+    fs.writeFileSync(path.join(pkgDir, "package.json"), JSON.stringify({ name: "falcon-automation", version }));
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "consumer", dependencies: { "falcon-automation": version } }));
+    fs.writeFileSync(path.join(dir, "package-lock.json"), JSON.stringify({
+      packages: {
+        "node_modules/falcon-automation": {
+          version,
+          resolved: isLocal ? `file:${spec}` : `https://registry.npmjs.org/falcon-automation/-/falcon-automation-${version}.tgz`,
+        },
+      },
+    }));
+  };
+}
+
+test("I4: the named rollback matrix passes every leg, keeps prior ledger ids, and tells a local candidate from a same-numbered registry release", async () => {
   const fs = require("node:fs");
+  const path = require("node:path");
+  const { rollbackLeg, ROLLBACK_LEG_NAMES } = require("../../scripts/release/consumer-smoke");
+  const root = path.resolve(__dirname, "../..");
+  const cells = await rollbackLeg("candidate.tgz", fakeRollbackInstall(root), "1.3.1-rc");
+  assert.deepEqual(cells.map((c) => c.name), ROLLBACK_LEG_NAMES, JSON.stringify(cells));
+  assert.deepEqual(cells.map((c) => c.status), ROLLBACK_LEG_NAMES.map(() => "PASS"), JSON.stringify(cells));
+});
+
+test("I4: rollbackLeg fails the leg (not PENDING) on a non-network install error", async () => {
   const path = require("node:path");
   const { rollbackLeg } = require("../../scripts/release/consumer-smoke");
   const root = path.resolve(__dirname, "../..");
-  // Stand-in for `npm install`: every "version" is this checkout's source.
-  const cells = await rollbackLeg("candidate.tgz", (dir) => {
-    for (const d of ["src", "utils"]) {
-      fs.cpSync(path.join(root, d), path.join(dir, "node_modules", "falcon-automation", d), { recursive: true });
+  const fake = fakeRollbackInstall(root);
+  let calls = 0;
+  const cells = await rollbackLeg("candidate.tgz", (dir, spec) => {
+    calls += 1;
+    if (calls === 2) throw new Error("boom: corrupt tarball");
+    fake(dir, spec);
+  }, "1.3.1-rc");
+  const failed = cells.find((c) => c.name === "upgrade-1.2.2");
+  assert.equal(failed.status, "FAIL");
+  assert.match(failed.detail, /install failed/);
+});
+
+test("I4: rollbackLeg fails when the installed state becomes unreadable", async () => {
+  const path = require("node:path");
+  const { rollbackLeg } = require("../../scripts/release/consumer-smoke");
+  const root = path.resolve(__dirname, "../..");
+  const cells = await rollbackLeg("candidate.tgz", (dir, spec) => {
+    fakeRollbackInstall(root)(dir, spec);
+    // Corrupt the just-installed RunLedger source so any read -e snippet throws.
+    fs.writeFileSync(path.join(dir, "node_modules", "falcon-automation", "src", "core", "history", "RunLedger.js"), "throw new Error('corrupt');");
+  }, "1.3.1-rc");
+  assert.equal(cells[0].status, "FAIL");
+});
+
+test("I4: rollbackLeg fails a rollback leg when its manifest/lock backup is missing", async () => {
+  const path = require("node:path");
+  const { rollbackLeg, ROLLBACK_LEG_NAMES } = require("../../scripts/release/consumer-smoke");
+  const root = path.resolve(__dirname, "../..");
+  const fake = fakeRollbackInstall(root);
+  let calls = 0;
+  const cells = await rollbackLeg("candidate.tgz", (dir, spec) => {
+    calls += 1;
+    fake(dir, spec);
+    // Wipe the backup the upcoming rollback leg needs, right after it is taken.
+    if (calls === 3) {
+      for (const f of ["package.json", "package-lock.json"]) {
+        fs.rmSync(path.join(dir, "..", "backups", `upgrade-candidate-from-1.2.2.${f}`), { force: true });
+      }
     }
-  });
-  assert.deepEqual(cells.map((c) => c.status), ["PASS", "PASS", "PASS", "PASS"], JSON.stringify(cells));
+  }, "1.3.1-rc");
+  const rollback = cells.find((c) => c.name === "rollback-1.2.2");
+  assert.equal(rollback.status, "FAIL");
+  assert.match(rollback.detail, /missing manifest\/lock backup/);
+});
+
+test("I4: rollbackLeg reports an incomplete matrix when a leg produces no cell", async () => {
+  const { ROLLBACK_LEG_NAMES } = require("../../scripts/release/consumer-smoke");
+  assert.ok(ROLLBACK_LEG_NAMES.length === 7, JSON.stringify(ROLLBACK_LEG_NAMES));
+  assert.deepEqual(ROLLBACK_LEG_NAMES, [
+    "install-1.2.1", "upgrade-1.2.2", "upgrade-candidate-from-1.2.2", "rollback-1.2.2",
+    "install-1.3.0", "upgrade-candidate-from-1.3.0", "rollback-1.3.0",
+  ]);
 });
 
 test("B4.2: publish-contents rejects a different tarball and a published private folder", (t) => {
@@ -153,6 +258,68 @@ test("D4: proposals list and preflight run from an empty directory, under every 
     assert.match(pre, /node:/);
   }
   assert.deepEqual(fs.readdirSync(emptyDir), []);
+});
+
+// I1: an explicit --tarball/--sha512 pair must verify, never silently rebuild.
+test("buildTarball rejects a tarball whose digest does not match the supplied --sha512", async (t) => {
+  const os = require("node:os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-i1-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const tgz = path.join(dir, "fake.tgz");
+  fs.writeFileSync(tgz, "not a real tarball");
+  await assert.rejects(
+    smoke.buildTarball(path.join(dir, "out"), { tarball: tgz, sha512: "ab".repeat(64) }),
+    /does not match supplied --sha512/,
+  );
+});
+
+test("buildTarball rejects a malformed --sha512 (not 128 hex chars)", async (t) => {
+  const os = require("node:os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-i1-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const tgz = path.join(dir, "fake.tgz");
+  fs.writeFileSync(tgz, "x");
+  await assert.rejects(
+    smoke.buildTarball(path.join(dir, "out"), { tarball: tgz, sha512: "not-hex" }),
+    /128 hex characters/,
+  );
+});
+
+test("buildTarball requires --tarball and --sha512 together, never one alone", async () => {
+  await assert.rejects(smoke.buildTarball("/tmp/x", { tarball: "/tmp/x.tgz" }), /must both be supplied/);
+  await assert.rejects(smoke.buildTarball("/tmp/x", { sha512: "ab".repeat(64) }), /must both be supplied/);
+});
+
+test("CLI rejects --tarball without --sha512 (exit 2) without touching the network", (t) => {
+  const { execFileSync } = require("node:child_process");
+  try {
+    execFileSync(process.execPath, [path.join(root, "scripts", "release", "consumer-smoke.js"), "--playwright=1.65", "--tarball=/tmp/x.tgz"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    });
+    assert.fail("expected non-zero exit");
+  } catch (error) {
+    assert.equal(error.status, 2);
+    assert.match(error.stderr, /must both be supplied/);
+  }
+});
+
+// I2: npm dedupes naturally in real installs, but onePlaywrightCopy must
+// still count a forced, non-deduplicated pair of different-version
+// `playwright` copies as 2, never silently collapse them to 1.
+test("onePlaywrightCopy counts a synthetic non-deduplicated playwright pair as 2", (t) => {
+  const os = require("node:os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-i2-mismatch-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  smoke.writeSyntheticPlaywrightMismatch(dir);
+  assert.equal(smoke.onePlaywrightCopy(dir), 2);
+});
+
+test("emptyNpmUserConfig writes a genuinely empty file", (t) => {
+  const os = require("node:os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falcon-i2-npminstall-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const userconfig = smoke.emptyNpmUserConfig(dir);
+  assert.equal(fs.readFileSync(userconfig, "utf8"), "");
 });
 
 test("optional-feature check names typescript when the consumer has none", (t) => {

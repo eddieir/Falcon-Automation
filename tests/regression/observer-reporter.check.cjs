@@ -236,6 +236,56 @@ test("URL query redaction is unchanged and stays fast on repeated URLs", () => {
   assert.ok(Date.now() - start < 1000, `took ${Date.now() - start} ms`);
 });
 
+test("playwrightVersion comes from FullConfig.version passed to onBegin, not from Falcon's own resolved playwright", async () => {
+  const dir = temp();
+  const reporter = new Reporter({ outputDir: path.join(dir, "out") });
+  reporter.onBegin({ version: "1.65.2" });
+  reporter.onTestEnd(fakeTest(), failedResult());
+  await reporter.onEnd();
+  const file = fs.readdirSync(path.join(dir, "out")).find((f) => f.startsWith("run-"));
+  const envelope = JSON.parse(fs.readFileSync(path.join(dir, "out", file), "utf8"));
+  assert.equal(envelope.playwrightVersion, "1.65.2");
+});
+
+test("playwrightVersion defaults to unknown when onBegin is never called", async () => {
+  const dir = temp();
+  const reporter = new Reporter({ outputDir: path.join(dir, "out") });
+  reporter.onTestEnd(fakeTest(), failedResult());
+  await reporter.onEnd();
+  const file = fs.readdirSync(path.join(dir, "out")).find((f) => f.startsWith("run-"));
+  const envelope = JSON.parse(fs.readFileSync(path.join(dir, "out", file), "utf8"));
+  assert.equal(envelope.playwrightVersion, "unknown");
+});
+
+test("onBegin rejects malformed, oversized, non-string or throwing-getter config.version", () => {
+  const reporter = new Reporter({ outputDir: temp() });
+  const bad = [
+    { version: "not-a-version" },
+    { version: "1.2" },
+    { version: "1.2.3.".repeat(10) + "0" }, // over 32 chars
+    { version: 165 },
+    { version: null },
+    { get version() { throw new Error("boom"); } },
+    null,
+    undefined,
+  ];
+  for (const config of bad) {
+    reporter._playwrightVersion = "1.65.2"; // poison it so a no-op wouldn't accidentally pass
+    assert.doesNotThrow(() => reporter.onBegin(config));
+    assert.equal(reporter._playwrightVersion, "unknown");
+  }
+});
+
+test("onBegin called twice (repeated input) always resets from the latest config", () => {
+  const reporter = new Reporter({ outputDir: temp() });
+  reporter.onBegin({ version: "1.65.2" });
+  assert.equal(reporter._playwrightVersion, "1.65.2");
+  reporter.onBegin({ version: "bogus" });
+  assert.equal(reporter._playwrightVersion, "unknown");
+  reporter.onBegin({ version: "1.66.1-beta" });
+  assert.equal(reporter._playwrightVersion, "1.66.1-beta");
+});
+
 test("a proposal lookup that throws after an identity was found reads as unavailable, not none", () => {
   const Review = require("../../src/core/integration/ReviewCli");
   const saved = Review.loadProposalsReadOnly;
