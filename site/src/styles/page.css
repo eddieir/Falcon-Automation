@@ -62,7 +62,7 @@
 .ask::backdrop { background: rgba(0,0,0,.75); }
 .ask h2 { font-size: var(--text-lg); }
 .ask p { margin-top: 12px; }
-.ask p a { text-decoration: underline; }
+.ask p a, #install p a, #install dd a { text-decoration: underline; }
 .ask label { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
 .ask input, .ask textarea { background: #000; color: inherit; border: 1px solid #777; padding: 10px; }
 .ask-link { font-size: var(--text-sm); overflow-wrap: anywhere; max-height: 6.5em; overflow-y: auto; }
