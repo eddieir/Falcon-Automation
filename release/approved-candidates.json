@@ -6,6 +6,13 @@
       "tag": "v1.3.0",
       "repo": "eddieir/Falcon-Automation",
       "sha512": "835c6a6fe72f011c53f9ff24d9f1a6447d7e96561d9033d44515839da3fd0a4768f7d87ce61434397c91909c4ad56627d45114951bfc3d26595d34df6e1527ea"
+    },
+    {
+      "name": "falcon-automation",
+      "version": "1.3.1",
+      "tag": "v1.3.1",
+      "repo": "eddieir/Falcon-Automation",
+      "sha512": "2f3452e459e4e1ad4cb5c856a4a4309ef88561655bf008c1fc1aef44c5e710ce1bf0a4bc45d58311d23c97f433f6d26fc20897a5b90ec4af23a034a2171114bb"
     }
   ]
 }
