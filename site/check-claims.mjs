@@ -46,6 +46,11 @@ assert.ok(data.includes(`'${categories.indexOf('Agents') + 1}th of ${categories.
 assert.ok(demo.includes('seven steps'), 'demo doc step count');
 assert.equal(data.match(/export const STEPS = \[([\s\S]*?)\];/)[1].match(/'[^']+'/g).length, 7, 'seven demo steps');
 
+// Release facts against the published package.
+const pkg = JSON.parse(read('../package.json'));
+assert.equal(pkg.peerDependencies.playwright, '>=1.65.0 <1.67.0', 'update the Playwright line in Install.tsx');
+for (const f of ['dist/index.html', 'dist/install.html']) assert.ok(read(f).includes(`v${pkg.version} on npm`), `${f} should show v${pkg.version}`);
+
 const banned = [/production-ready/i, /impossible to miss/i, /AI-powered/i, /\bmagic/i, /seamless/i, /supercharge/i, /14\/29|48%|14\/16|0 false heals/i];
 for (const f of readdirSync(new URL('dist/', import.meta.url)).filter((n) => n.endsWith('.html') && !n.startsWith('hairline'))) {
   const text = read(`dist/${f}`);

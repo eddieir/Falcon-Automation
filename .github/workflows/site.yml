@@ -3,9 +3,9 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/benchmarks/**', 'docs/demo/**', '.github/workflows/site.yml']
+    paths: ['site/**', 'package.json', 'docs/benchmarks/**', 'docs/demo/**', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', 'docs/benchmarks/**', 'docs/demo/**', '.github/workflows/site.yml']
+    paths: ['site/**', 'package.json', 'docs/benchmarks/**', 'docs/demo/**', '.github/workflows/site.yml']
 
 permissions:
   contents: read

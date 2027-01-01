@@ -1,12 +1,15 @@
 // Facts for the prototype. Sources (Falcon main 5eb28d3):
-// docs/demo/CUSTOMER-DEMO.md (sources rechecked at main a8f7b52, npm 1.2.2), docs/demo/ai-agency/03-test-hook-rename.patch,
+// docs/demo/CUSTOMER-DEMO.md (sources rechecked at main a8f7b52, npm 1.3.1), docs/demo/ai-agency/03-test-hook-rename.patch,
 // docs/benchmarks/healing-postchange.json, docs/npm/README.md.
+// The published version; read from the package so a release cannot leave the site behind.
+export {version as VERSION} from '../../package.json';
 export const OLD_SELECTOR = '[data-testid="news-category-agents"]';
 export const NEW_SELECTOR = '#news-category-agents';
 export const INSTALL = 'npm install --save-dev falcon-automation';
 export const QUICKSTART = [
   'npm install --save-dev falcon-automation',
   'npx playwright install chromium',
+  'npx falcon-automation preflight',
   'npx falcon-automation --url=https://staging.example.com --max-pages=5',
 ].join('\n');
 
